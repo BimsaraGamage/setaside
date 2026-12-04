@@ -2,6 +2,7 @@ import type { Minor } from "./amount";
 import { type CommitmentEntry, inThisCycle, stillToPayMinor } from "./commitment";
 import { type CycleEntries, daysLeft, todayView } from "./cycle";
 import { addDays, type Day, daysBetween } from "./days";
+import { debtProgress, type PersonDebtEntry } from "./people";
 import type { PotEntry } from "./pot";
 import { potVerdict, type Speed, type Verdict } from "./speed";
 
@@ -84,6 +85,19 @@ export type Reminder =
       stillMinor: Minor;
       currency: string;
     }
+  /**
+   * 2 · Money lent not back by its back-by date (SAB-91), from that day on, like a
+   * late payback; under the same switch. `lateDays` 0: due back today.
+   */
+  | {
+      kind: "back_late";
+      id: string;
+      personName: string;
+      backBy: Day;
+      lateDays: number;
+      owedMinor: Minor;
+      currency: string;
+    }
   /** 1 · Bill due soon: in 1 to N days. */
   | {
       kind: "due_soon";
@@ -135,6 +149,8 @@ export interface ReminderInput {
   /** The time of day in the home time zone, "HH:MM". */
   time: string;
   settings: ReminderSettings;
+  /** Every person entry (SAB-91): lent ones past their back-by date are reminded of. */
+  people?: Pick<PersonDebtEntry, "id" | "personName" | "direction" | "currency" | "amountMinor" | "backMinor" | "settledOn" | "backBy">[];
 }
 
 const byDue = (a: Named, b: Named) =>
@@ -159,6 +175,24 @@ export function reminders(input: ReminderInput): Reminder[] {
         lateDays: daysBetween(c.dueOn, today),
         stillMinor: stillToPayMinor(c),
         currency: c.currency,
+      });
+    }
+  }
+
+  if (on.dueToday) {
+    const late = (input.people ?? [])
+      .filter((p) => p.direction === "lent" && p.backBy !== null && p.backBy <= today && !debtProgress(p).closed)
+      .sort((a, b) => ((a.backBy ?? "") < (b.backBy ?? "") ? -1 : (a.backBy ?? "") > (b.backBy ?? "") ? 1 : a.personName.localeCompare(b.personName)));
+    for (const p of late) {
+      if (p.backBy === null) continue;
+      out.push({
+        kind: "back_late",
+        id: p.id,
+        personName: p.personName,
+        backBy: p.backBy,
+        lateDays: daysBetween(p.backBy, today),
+        owedMinor: debtProgress(p).owedMinor,
+        currency: p.currency,
       });
     }
   }

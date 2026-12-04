@@ -438,6 +438,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
   "people": [
     {
       "amountMinor": 500000,
+      "backBy": null,
       "backMinor": 250000,
       "currency": "LKR",
       "cycleId": "full-cycle-last",
@@ -466,6 +467,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
     },
     {
       "amountMinor": 2000,
+      "backBy": null,
       "backMinor": 0,
       "currency": "USD",
       "cycleId": "full-cycle-last",
@@ -479,6 +481,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
     },
     {
       "amountMinor": 400000,
+      "backBy": null,
       "backMinor": 130100,
       "currency": "LKR",
       "cycleId": "full-cycle-cur",

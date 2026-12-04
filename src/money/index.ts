@@ -25,6 +25,7 @@ export * from "./salary-day";
 export * from "./savings";
 export * from "./savings-goal";
 export * from "./speed";
+export * from "./split";
 export * from "./spend";
 export * from "./spends-csv";
 export * from "./unsent";

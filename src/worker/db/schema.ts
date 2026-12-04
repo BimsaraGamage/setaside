@@ -208,6 +208,8 @@ export const spend = sqliteTable(
     placeId: text("place_id"),
     /** A spend to finish (SAB-76): saved quickly, counts like any spend, asked about until finished. */
     toFinish: integer("to_finish", { mode: "boolean" }).notNull().default(false),
+    /** My share of a split bill (SAB-91): its entries share this id (`person_debt.split_id`). */
+    splitId: text("split_id"),
     ...appTimestamps,
   },
   (t) => [
@@ -604,6 +606,10 @@ export const personDebt = sqliteTable(
     settledOn: text("settled_on"),
     /** Lent: the place the money came out of (SAB-52); none moves no place. Borrowed: its income has the place. */
     placeId: text("place_id"),
+    /** Lent: when it should be back (SAB-91); a reminder says so once it is late. */
+    backBy: text("back_by"),
+    /** Made by Split a bill (SAB-91): its entries share this id, so the split's Undo deletes them as one. */
+    splitId: text("split_id"),
     ...appTimestamps,
   },
   (t) => [

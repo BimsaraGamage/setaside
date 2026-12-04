@@ -323,6 +323,31 @@ const probes: Record<string, Probe> = {
     path: `/api/people/${firstRow(o, "person_debt")}/payback`,
     init: { body: JSON.stringify({ id: firstRow(o, "commitment"), plannedMinor: 1, dueOn: "2999-01-01" }) },
   }),
+  // Split a bill (SAB-91): aimed at the first user's split (their spend's id), spend, person entry,
+  // income and commitment ids: must not take any over or delete the split.
+  "POST /api/splits": (o) => ({
+    path: "/api/splits",
+    init: {
+      body: JSON.stringify({
+        id: firstRow(o, "spend"),
+        what: "x",
+        on: "2026-11-12",
+        totalMinor: 2,
+        myShareMinor: 1,
+        spendId: firstRow(o, "spend"),
+        paidBy: {
+          kind: "other",
+          personName: "x",
+          backBy: "2999-01-01",
+          debtId: firstRow(o, "person_debt"),
+          incomeId: firstRow(o, "income"),
+          paybackId: firstRow(o, "commitment"),
+        },
+        shares: [],
+      }),
+    },
+  }),
+  "DELETE /api/splits/:id": (o) => ({ path: `/api/splits/${firstRow(o, "spend")}` }),
   // Aimed at the first user's cycle, income, commitment, template and pot: must not take any over.
   // Past (item 21): must not list or open the first user's cycles.
   "GET /api/past": () => ({ path: "/api/past" }),
