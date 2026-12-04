@@ -59,6 +59,11 @@ const signedIn = new Hono<SignedIn>()
 
 const app = new Hono<{ Bindings: Bindings }>()
   .basePath("/api")
+  // Every answer names the build that made it, so an app left open sees a newer release (SAB-92, spec 11).
+  .use(async (c, next) => {
+    await next();
+    c.res.headers.set("x-setaside-build", __BUILD_ID__);
+  })
   .get("/health", async (c) => {
     const db = drizzle(c.env.DB);
     const row = await db.get<{ ok: number }>(sql`select 1 as ok`);

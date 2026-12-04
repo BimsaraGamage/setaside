@@ -8,6 +8,16 @@ describe("GET /api/health", () => {
     expect(await res.json()).toEqual({ app: "setaside", database: true });
   });
 
+  it("names the build on every answer, signed in or not (SAB-92)", async () => {
+    const health = await exports.default.fetch("https://setaside.test/api/health");
+    expect(health.headers.get("x-setaside-build")).toBe("1");
+    const refused = await exports.default.fetch("https://setaside.test/api/current");
+    expect(refused.status).toBe(401);
+    expect(refused.headers.get("x-setaside-build")).toBe("1");
+    const auth = await exports.default.fetch("https://setaside.test/api/auth/get-session");
+    expect(auth.headers.get("x-setaside-build")).toBe("1");
+  });
+
   it("has the first migration applied", async () => {
     const { env } = await import("cloudflare:workers");
     const row = await env.DB.prepare("select count(*) as n from app_meta").first<{ n: number }>();

@@ -5,6 +5,8 @@
  * connection going and coming back. Nothing typed into a field is kept.
  */
 
+import { noteServed } from "./update";
+
 export type Step = { at: number } & (
   | { kind: "screen"; name: string }
   | { kind: "tap"; label: string }
@@ -66,6 +68,7 @@ export const trailFetch: typeof fetch = async (input, init) => {
   try {
     const res = await fetch(input, init);
     note({ kind: "api", method, path, status: res.status, ms: ms() });
+    noteServed(res);
     return res;
   } catch (e) {
     note({ kind: "api", method, path, status: null, ms: ms() });
