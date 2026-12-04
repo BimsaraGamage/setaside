@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.28](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.27...setaside-v0.1.28) (2026-12-04)
+
+
+### Bug Fixes
+
+* an open app picks up a new release by itself ([#142](https://github.com/BimsaraGamage/setaside/issues/142)) ([0f5150c](https://github.com/BimsaraGamage/setaside/commit/0f5150c72d9c02922126cef5b2b3f2edca6c7522))
+
 ## [0.1.27](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.26...setaside-v0.1.27) (2026-12-04)
 
 
