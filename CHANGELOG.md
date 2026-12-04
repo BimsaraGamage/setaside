@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.26](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.25...setaside-v0.1.26) (2026-12-04)
+
+
+### Features
+
+* income list with who it came from, delete and Undo ([#138](https://github.com/BimsaraGamage/setaside/issues/138)) ([77c04e3](https://github.com/BimsaraGamage/setaside/commit/77c04e36a8ea53a5fdd09862422da4439e659238))
+
 ## [0.1.25](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.24...setaside-v0.1.25) (2026-11-23)
 
 
