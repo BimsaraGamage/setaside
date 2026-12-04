@@ -232,6 +232,13 @@
       "when": 1795366856311,
       "tag": "0032_goal_spends",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1796379724251,
+      "tag": "0033_income_note",
+      "breakpoints": true
     }
   ]
 }

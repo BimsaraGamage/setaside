@@ -2,6 +2,7 @@ import { combinedSavingsMinor, formatMoney, hasNoAmount } from "../money";
 import { MoneyCards } from "./Cards";
 import { currencyContext } from "./CurrencyChoice";
 import { dayLabel, type Ready, type Spend, useToday } from "./data";
+import { MoneyIncomeRow } from "./Incomes";
 import { MoneyPeople } from "./People";
 import { MoneyPlacesRow } from "./Places";
 import { MoneyPlans } from "./Plans";
@@ -46,7 +47,7 @@ export function SpendRow({
   );
 }
 
-/** Money (spec 10): Spends, Savings, Where my money is (ticket SAB-50), Change dollars (two currencies), Add income, cards (item 18), plans (item 19), People (item 20). */
+/** Money (spec 10): Spends, Savings, Where my money is (ticket SAB-50), Change dollars (two currencies), Income (SAB-90), Add income, cards (item 18), plans (item 19), People (item 20). */
 export function Money({ data }: { data: Ready }) {
   const n = data.spends.length;
   const cur = data.settings.spendingCurrency;
@@ -80,6 +81,7 @@ export function Money({ data }: { data: Ready }) {
             </span>
           </a>
         )}
+        <MoneyIncomeRow data={data} />
         <a className="li tap link" href="#AddIncome">
           <span className="grow">Add income</span>
           <span className="small mute">›</span>

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { suggestSalaryDay, todayIn } from "../../src/money";
+import { addDays, suggestSalaryDay, todayIn } from "../../src/money";
 import { call, signIn } from "./helpers";
 
 // Item 10 · Savings and extra income (spec 5).
@@ -51,7 +51,15 @@ interface Line {
 async function currentOf(cookie: string) {
   return (await call("/api/current", {}, cookie)).json<{
     savings: Line[];
-    incomes: { id: string; kind: string; amountMinor: number; toSavingsMinor: number; receivedOn: string }[];
+    incomes: {
+      id: string;
+      kind: string;
+      amountMinor: number;
+      toSavingsMinor: number;
+      receivedOn: string;
+      note: string | null;
+      placeId: string | null;
+    }[];
     commitments: { id: string; kind: string }[];
   }>();
 }
@@ -180,6 +188,40 @@ describe("add income (item 10, spec 5)", () => {
     const [opening] = (await currentOf(cookie)).incomes;
     expect(opening?.kind).toBe("opening");
     expect((await send("DELETE", `/api/incomes/${opening?.id}`, undefined, cookie)).status).toBe(404);
+  });
+});
+
+describe("Income list (SAB-90)", () => {
+  it("keeps who or what it came from, trimmed; blank is none; too long is refused", async () => {
+    const { cookie } = await setUp();
+    const id = crypto.randomUUID();
+    const body = { kind: "extra", amountMinor: 269_753, toSavingsMinor: 0 };
+    expect(
+      (await send("POST", "/api/incomes", { id, ...body, note: "  Harsha, drinks night " }, cookie)).status,
+    ).toBe(201);
+    const blank = crypto.randomUUID();
+    expect((await send("POST", "/api/incomes", { id: blank, ...body, note: "  " }, cookie)).status).toBe(201);
+    const long = { id: crypto.randomUUID(), ...body, note: "x".repeat(81) };
+    expect((await send("POST", "/api/incomes", long, cookie)).status).toBe(400);
+    const { incomes } = await currentOf(cookie);
+    expect(incomes.find((i) => i.id === id)?.note).toBe("Harsha, drinks night");
+    expect(incomes.find((i) => i.id === blank)?.note).toBeNull();
+  });
+
+  it("Undo of a delete puts it back with the same id on its own day, only inside this cycle", async () => {
+    const { cookie } = await setUp();
+    const id = crypto.randomUUID();
+    const body = { id, kind: "loan", amountMinor: 100, toSavingsMinor: 40, note: "Bank loan" };
+    await send("POST", "/api/incomes", body, cookie);
+    expect((await send("DELETE", `/api/incomes/${id}`, undefined, cookie)).status).toBe(200);
+    // The cycle started today: yesterday and tomorrow are outside it.
+    for (const receivedOn of [addDays(today(), -1), addDays(today(), 1), "4 Dec"]) {
+      expect((await send("POST", "/api/incomes", { ...body, receivedOn }, cookie)).status).toBe(400);
+    }
+    expect((await send("POST", "/api/incomes", { ...body, receivedOn: today() }, cookie)).status).toBe(201);
+    expect((await currentOf(cookie)).incomes.find((i) => i.id === id)).toEqual(
+      expect.objectContaining({ kind: "loan", amountMinor: 100, toSavingsMinor: 40, note: "Bank loan" }),
+    );
   });
 });
 

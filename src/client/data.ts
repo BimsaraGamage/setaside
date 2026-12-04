@@ -59,6 +59,12 @@ export interface Current {
     amountMinor: number;
     toSavingsMinor: number;
     receivedOn: string;
+    /** Who or what it came from (SAB-90). */
+    note: string | null;
+    /** The place it landed in (SAB-52). */
+    placeId: string | null;
+    /** Borrowed money and money paid back: their person entry (item 20). */
+    personDebtId: string | null;
   }[];
   spends: Spend[];
   commitments: Commitment[];

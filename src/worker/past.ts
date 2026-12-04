@@ -96,7 +96,18 @@ export const past = new Hono<SignedIn>()
     if (at < 1 || !k || !next) return c.json({ error: "not_found" as const }, 404);
     const incomes = await db.query.income.findMany({
       where: and(mine(income), eq(income.cycleId, id)),
-      columns: { kind: true, currency: true, amountMinor: true, toSavingsMinor: true, receivedOn: true },
+      columns: {
+        id: true,
+        kind: true,
+        currency: true,
+        amountMinor: true,
+        toSavingsMinor: true,
+        receivedOn: true,
+        note: true,
+        placeId: true,
+        personDebtId: true,
+      },
+      orderBy: [income.receivedOn, income.createdAt],
     });
     const spends = await db.query.spend.findMany({
       where: and(mine(spend), eq(spend.cycleId, id)),

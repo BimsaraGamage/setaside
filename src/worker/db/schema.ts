@@ -174,6 +174,8 @@ export const income = sqliteTable(
     personDebtId: text("person_debt_id"),
     /** The place the money landed in (SAB-52); none moves no place. Never set on a leftover. */
     placeId: text("place_id"),
+    /** Who or what it came from (SAB-90), typed on Add income; none for salary and the rest. */
+    note: text("note"),
     ...appTimestamps,
   },
   (t) => [

@@ -1,5 +1,5 @@
 import { type Currencies, isUsersCurrency, type Minor } from "./amount";
-import type { Day } from "./days";
+import { type Day, isDay } from "./days";
 import { atRate, type Rate } from "./rate";
 
 /**
@@ -41,9 +41,14 @@ export interface IncomeInput {
   currency: string;
   amountMinor: number;
   toSavingsMinor: number;
+  /** Who or what it came from (SAB-90), e.g. "Harsha, drinks night"; optional. */
+  note?: string | null;
 }
 
-export type IncomeProblem = "kind" | "currency" | "amount" | "to_savings";
+/** The longest income note (SAB-90). */
+export const INCOME_NOTE_MAX = 80;
+
+export type IncomeProblem = "kind" | "currency" | "amount" | "to_savings" | "note";
 
 /** Checks Add income (spec 5): the split is to savings, the rest to free money. */
 export function checkIncome(input: IncomeInput, ctx: Currencies): IncomeProblem[] {
@@ -60,7 +65,16 @@ export function checkIncome(input: IncomeInput, ctx: Currencies): IncomeProblem[
   ) {
     out.push("to_savings");
   }
+  if (input.note != null && input.note.length > INCOME_NOTE_MAX) out.push("note");
   return out;
+}
+
+/**
+ * The day an income is saved on (SAB-90): today, or its own earlier day when an Undo of a
+ * delete puts it back; never before this cycle started, never after today.
+ */
+export function checkIncomeDay(on: string, cycle: { startedOn: Day; today: Day }): boolean {
+  return isDay(on) && on >= cycle.startedOn && on <= cycle.today;
 }
 
 export interface SavingsMoveInput {

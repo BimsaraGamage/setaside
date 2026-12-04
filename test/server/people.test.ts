@@ -191,6 +191,12 @@ describe("Got it back (spec 9)", () => {
     expect((await send("DELETE", `/api/incomes/${back.id}`, undefined, cookie)).status).toBe(200);
     cur = await currentOf(cookie);
     expect(cur.people[0]?.backMinor).toBe(0);
+    // The Income list's Undo of that delete (SAB-90): same id, its own day, never before the cycle.
+    const before = { ...back, receivedOn: "2000-01-01" };
+    expect((await send("POST", `/api/people/${b.id}/back`, before, cookie)).status).toBe(400);
+    const again = { ...back, receivedOn: addDays(today(), -5) };
+    expect((await send("POST", `/api/people/${b.id}/back`, again, cookie)).status).toBe(201);
+    expect((await currentOf(cookie)).people[0]?.backMinor).toBe(300_000);
   });
 
   it("only on money lent", async () => {

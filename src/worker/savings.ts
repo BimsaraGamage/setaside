@@ -5,6 +5,7 @@ import {
   checkGoalSpend,
   checkGoalTakeOut,
   checkIncome,
+  checkIncomeDay,
   checkSavingsMove,
   placeUsable,
   savingsTotal,
@@ -273,6 +274,10 @@ const newIncome = z.object({
   toSavingsMinor: z.number().int(),
   /** The place the money landed in (SAB-52), the part sent to savings too; null moves no place. */
   placeId,
+  /** Who or what it came from (SAB-90); blank is none. */
+  note: z.string().nullish(),
+  /** Its own day when an Undo of a delete puts it back (SAB-90); none: today. */
+  receivedOn: z.string().optional(),
 });
 
 /** The place a Put in names (SAB-52), for `readForWrite`; `?2` is its id (null: none). */
@@ -391,8 +396,16 @@ export const savings = new Hono<SignedIn>()
       places: [PLACE, b.placeId ?? null],
     });
     if (!now) return c.json({ error: "not_set_up" as const }, 404);
-    const row = { ...b, currency: b.currency ?? now.settings.spendingCurrency };
+    const row = {
+      ...b,
+      currency: b.currency ?? now.settings.spendingCurrency,
+      note: b.note?.trim() || null,
+      receivedOn: b.receivedOn ?? now.today,
+    };
     const problems: string[] = checkIncome(row, now.currencies);
+    if (!checkIncomeDay(row.receivedOn, { startedOn: now.cycle.startedOn, today: now.today })) {
+      problems.push("received_on");
+    }
     // Borrowed money and money paid back go with their person entry (item 20, /api/people).
     if (row.kind === "borrowed" || row.kind === "paid_back") problems.push("kind");
     if (
@@ -414,7 +427,6 @@ export const savings = new Hono<SignedIn>()
         placeId: row.placeId ?? null,
         userId,
         cycleId: now.cycle.id,
-        receivedOn: now.today,
       });
     } catch {
       // The id is already in use.
