@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { getAuth, googleConfigured } from "./auth";
 import { cards } from "./cards";
 import { commitments } from "./commitments";
@@ -31,6 +31,12 @@ export type Bindings = Env;
 /** Routes anyone can call. Everything else is behind the user check (see the shared server test). */
 export const PUBLIC_ROUTES = ["/api/health", "/api/sign-in-options", "/api/auth/*"] as const;
 
+/** Every answer names the build that made it, so an app left open sees a newer release (SAB-92, spec 11). */
+export const buildHeader: MiddlewareHandler = async (c, next) => {
+  await next();
+  c.res.headers.set("x-setaside-build", __BUILD_ID__);
+};
+
 /** Private API: every route here runs behind the one shared user check. */
 const signedIn = new Hono<SignedIn>()
   .use(userCheck)
@@ -59,11 +65,7 @@ const signedIn = new Hono<SignedIn>()
 
 const app = new Hono<{ Bindings: Bindings }>()
   .basePath("/api")
-  // Every answer names the build that made it, so an app left open sees a newer release (SAB-92, spec 11).
-  .use(async (c, next) => {
-    await next();
-    c.res.headers.set("x-setaside-build", __BUILD_ID__);
-  })
+  .use(buildHeader)
   .get("/health", async (c) => {
     const db = drizzle(c.env.DB);
     const row = await db.get<{ ok: number }>(sql`select 1 as ok`);
