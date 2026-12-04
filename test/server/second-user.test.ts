@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
-import { app, PUBLIC_ROUTES } from "../../src/worker";
+import { app, buildHeader, PUBLIC_ROUTES } from "../../src/worker";
 import { userCheck } from "../../src/worker/user-check";
 import { call, ownedTables, seedEveryTable, signIn } from "./helpers";
 
@@ -466,7 +466,9 @@ function isPublic(path: string) {
 
 /** Every handler route of the app ("METHOD /path"), without middleware. */
 function appRoutes(): string[] {
-  const keys = app.routes.filter((r) => r.handler !== userCheck).map((r) => `${r.method} ${r.path}`);
+  const keys = app.routes
+    .filter((r) => r.handler !== userCheck && r.handler !== buildHeader)
+    .map((r) => `${r.method} ${r.path}`);
   return [...new Set(keys)];
 }
 

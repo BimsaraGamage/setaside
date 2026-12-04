@@ -3,8 +3,10 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./styles.css";
 import { startTrail } from "./trail";
+import { startUpdateCheck } from "./update";
 
 startTrail();
+startUpdateCheck();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root");

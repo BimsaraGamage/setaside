@@ -5,8 +5,13 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
-/** Changes with every build: a phone's saved copy from another build is not used (src/client/offline-copy.ts). */
-const buildId = String(Date.now());
+/**
+ * Changes with every build: a phone's saved copy from another build is not used (src/client/offline-copy.ts),
+ * and the Worker names it on every answer so an open app sees a newer release (SAB-92). This file is loaded
+ * more than once per build (the Worker's build loads it again), so the first load's time is kept for all.
+ */
+process.env.SETASIDE_BUILD_ID ??= String(Date.now());
+const buildId = process.env.SETASIDE_BUILD_ID;
 /** The release, sent with feedback (ticket SAB-55). */
 const appVersion: string = JSON.parse(
   readFileSync(path.join(import.meta.dirname, "package.json"), "utf8"),

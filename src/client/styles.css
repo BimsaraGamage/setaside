@@ -567,3 +567,11 @@ textarea {
 .feedback-pick > .btn.pri {
   flex: 2;
 }
+
+/* "New version · Update" (SAB-92). */
+.update-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}

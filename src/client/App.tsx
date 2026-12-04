@@ -34,6 +34,7 @@ import { useToast } from "./toast";
 import { dayChoiceActions } from "./Underspend";
 import { UnsentCards } from "./Unsent";
 import { useUnsent, waiting, withUnsent } from "./unsent";
+import { update, useNewVersion } from "./update";
 import { zoneActions } from "./ZoneSwitch";
 
 const tabs = ["Today", "Plan", "Money", "Past", "Settings"] as const;
@@ -120,6 +121,19 @@ function OfflineBar({ since, unsent, signIn }: { since: number | null; unsent: n
   );
 }
 
+/** "New version · Update" once a newer release is live and the app couldn't reload by itself (SAB-92). */
+function UpdateBar() {
+  if (!useNewVersion()) return null;
+  return (
+    <p className="offline-bar update-bar small" data-testid="new-version">
+      New version
+      <button type="button" className="btn ghost" onClick={() => update()}>
+        Update
+      </button>
+    </p>
+  );
+}
+
 function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => void }) {
   const { data: served, error, offlineSince, reload } = useCurrent(userId);
   const unsent = useUnsent(userId, reload);
@@ -201,6 +215,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
   return (
     <>
       <main className={isPage ? "with-tabs page" : "with-tabs"}>
+        <UpdateBar />
         {(offlineSince !== null || waiting(unsent.state).length > 0) && (
           <OfflineBar
             since={offlineSince}

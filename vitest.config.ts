@@ -34,6 +34,8 @@ export default defineConfig({
             },
           })),
         ],
+        // The build every API answer names (SAB-92); a fixed one in the tests.
+        define: { __BUILD_ID__: JSON.stringify("1") },
         test: {
           name: "server",
           include: ["test/server/**/*.test.ts"],
