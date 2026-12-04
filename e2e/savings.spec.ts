@@ -4,6 +4,38 @@ import { signInToToday } from "./helpers";
 // Savings and extra income (backlog item 10). A local run shares one demo user
 // between the two browsers, so totals are not checked exactly.
 
+test("income list (SAB-90): who it came from, where it landed, delete and Undo", async ({ page }) => {
+  const who = `Harsha ${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  await signInToToday(page);
+  const tabs = page.getByRole("navigation", { name: "Main" });
+
+  // Add income with a note: who it came from.
+  await tabs.getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: /^Add income/ }).click();
+  await page.getByLabel("From whom or what (optional)").fill(who);
+  await page.getByLabel("Amount (LKR)").fill("7");
+  await page.getByLabel("To savings (LKR)").fill("2");
+  await page.getByRole("button", { name: "Add income" }).click();
+  await expect(page.getByRole("status")).toContainText("Income added");
+
+  // Money › Income lists it, newest first, with its kind and split.
+  await expect(page.getByTestId("money-incomes")).toContainText("this cycle");
+  await page.getByRole("link", { name: /^Income/ }).click();
+  await expect(page.getByRole("heading", { name: "Income" })).toBeVisible();
+  const row = page.getByTestId("income").filter({ hasText: who });
+  await expect(row).toContainText("Extra income");
+  await expect(row).toContainText("Rs 2 to savings · Rs 5 to free money");
+  await expect(row).toContainText("Rs 7");
+
+  // Tap, Delete: gone; Undo: back again.
+  await row.click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("status")).toContainText("Income deleted");
+  await expect(row).toHaveCount(0);
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+  await expect(row).toHaveCount(1);
+});
+
 test("add extra income split to savings, put in, take out, a savings set-aside moved", async ({ page }) => {
   const name = `Savings ${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   await signInToToday(page);

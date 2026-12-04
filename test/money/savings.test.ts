@@ -4,8 +4,10 @@ import {
   addDays,
   type CycleEntries,
   checkIncome,
+  checkIncomeDay,
   checkSavingsMove,
   freeMoney,
+  INCOME_NOTE_MAX,
   type IncomeEntry,
   type SavingsMove,
   type SpendEntry,
@@ -165,6 +167,23 @@ describe("checks (spec 5)", () => {
     for (const kind of ["salary", "opening", "leftover"] as const) {
       expect(checkIncome({ ...ok, kind }, ctx)).toContain("kind");
     }
+  });
+
+  it("income note (SAB-90): optional, up to its limit, who or what it came from", () => {
+    const ok = { kind: "extra" as const, currency: "LKR", amountMinor: 1_000_000, toSavingsMinor: 0 };
+    expect(checkIncome({ ...ok, note: "Harsha, drinks night" }, ctx)).toEqual([]);
+    expect(checkIncome({ ...ok, note: null }, ctx)).toEqual([]);
+    expect(checkIncome({ ...ok, note: "x".repeat(INCOME_NOTE_MAX) }, ctx)).toEqual([]);
+    expect(checkIncome({ ...ok, note: "x".repeat(INCOME_NOTE_MAX + 1) }, ctx)).toContain("note");
+  });
+
+  it("income day (SAB-90): an Undo puts it back on its own day, inside this cycle and not after today", () => {
+    const cycle = { startedOn: "2026-11-25", today: "2026-12-04" };
+    expect(checkIncomeDay("2026-11-25", cycle)).toBe(true);
+    expect(checkIncomeDay("2026-12-04", cycle)).toBe(true);
+    expect(checkIncomeDay("2026-11-24", cycle)).toBe(false);
+    expect(checkIncomeDay("2026-12-05", cycle)).toBe(false);
+    expect(checkIncomeDay("4 Dec", cycle)).toBe(false);
   });
 
   it("put in: any amount above zero", () => {

@@ -13,6 +13,7 @@ import {
 } from "../money";
 import { api } from "./api";
 import { dayLabel, type Ready } from "./data";
+import { PastIncomes } from "./Incomes";
 
 /** `GET /api/past`: ended cycles, newest first, with sums per currency. */
 interface PastList {
@@ -30,11 +31,15 @@ interface PastList {
 interface PastCycle {
   cycle: { id: string; startedOn: string; expectedSalaryOn: string; nextStartedOn: string };
   incomes: {
+    id: string;
     kind: IncomeKind;
     currency: string;
     amountMinor: number;
     toSavingsMinor: number;
     receivedOn: string;
+    note: string | null;
+    placeId: string | null;
+    personDebtId: string | null;
   }[];
   spends: {
     id: string;
@@ -263,6 +268,7 @@ function PastCycleView({ data, past }: { data: Ready; past: PastCycle }) {
           </div>
         ))}
       </section>
+      <PastIncomes data={data} incomes={past.incomes} />
       {v.commitments.length > 0 && (
         <section className="card" aria-labelledby="past-commitments-h">
           <h3 id="past-commitments-h">Commitments</h3>

@@ -9,6 +9,7 @@ import { EveryCyclePage, everyCycleActions } from "./EveryCycle";
 import { FeedbackHost, openFeedback } from "./Feedback";
 import { FirstUse } from "./FirstUse";
 import { GoalPage, GoalSpendPage, goalActions } from "./Goals";
+import { IncomesPage } from "./Incomes";
 import { agoLabel, clearCopy, readCopy } from "./offline-copy";
 import { PastCyclePage, PastList } from "./Past";
 import { PayPage } from "./Pay";
@@ -43,6 +44,7 @@ const pages = {
   Goal: "Money",
   GoalSpend: "Money",
   AddIncome: "Money",
+  Incomes: "Money",
   ChangeDollars: "Money",
   Card: "Money",
   Places: "Money",
@@ -307,6 +309,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
               <p className="mute">This goal is no longer here.</p>
             </>
           ))}
+        {tab === "Incomes" && <IncomesPage data={ready} actions={savings} />}
         {tab === "AddIncome" && (
           // "#AddIncome/borrowed", "#AddIncome/paid_back/<person id>" (item 20).
           <AddIncomePage

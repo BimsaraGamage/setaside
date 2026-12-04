@@ -11,6 +11,7 @@ import {
   debtProgress,
   formatMoney,
   goalUnspentMinor,
+  INCOME_NOTE_MAX,
   MONTHS_MAX,
   NAME_MAX,
   PERSON_NAME_MAX,
@@ -54,11 +55,47 @@ const addIncome = (
   toSavingsMinor: number,
   currency: string,
   placeId: string | null,
-) => ok(api.api.incomes.$post({ json: { id, kind, amountMinor, toSavingsMinor, currency, placeId } }));
+  note: string | null = null,
+  receivedOn?: string,
+) =>
+  ok(
+    api.api.incomes.$post({
+      json: { id, kind, amountMinor, toSavingsMinor, currency, placeId, note, receivedOn },
+    }),
+  );
 
 /** What Add income records (spec 5): extra income, loan money received as cash (item 19), borrowed and paid back to me (item 20). */
 type IncomeKindAdded = (typeof ADD_INCOME_KINDS)[number];
 const removeIncome = (id: string) => ok(api.api.incomes[":id"].$delete({ param: { id } }));
+
+/** One income of this cycle as the Income list has it (SAB-90). */
+type IncomeRow = Ready["incomes"][number];
+
+/** Puts a deleted income back as it was, same id and day (SAB-90): Got it back with its person entry. */
+const putIncomeBack = (i: IncomeRow) =>
+  i.kind === "paid_back" && i.personDebtId
+    ? ok(
+        api.api.people[":id"].back.$post({
+          param: { id: i.personDebtId },
+          json: {
+            id: i.id,
+            amountMinor: i.amountMinor,
+            toSavingsMinor: i.toSavingsMinor,
+            placeId: i.placeId ?? null,
+            receivedOn: i.receivedOn,
+          },
+        }),
+      )
+    : addIncome(
+        i.id,
+        i.kind as IncomeKindAdded,
+        i.amountMinor,
+        i.toSavingsMinor,
+        i.currency,
+        i.placeId ?? null,
+        i.note ?? null,
+        i.receivedOn,
+      );
 const addPrepayment = (json: {
   id: string;
   movementId: string;
@@ -128,15 +165,19 @@ export function savingsActions({ done }: Toaster) {
       toSavingsMinor: number,
       currency: string,
       placeId: string | null = null,
+      note: string | null = null,
     ) => {
       const id = newId();
-      return addIncome(id, kind, amountMinor, toSavingsMinor, currency, placeId).then((ok) =>
+      return addIncome(id, kind, amountMinor, toSavingsMinor, currency, placeId, note).then((ok) =>
         done(ok, {
           text: kind === "loan" ? "Loan money added" : "Income added",
           undo: () => removeIncome(id),
         }),
       );
     },
+    /** Deletes extra income, loan money or a Got it back from the Income list (SAB-90); Undo puts it back. */
+    deleteIncome: (i: IncomeRow) =>
+      removeIncome(i.id).then((ok) => done(ok, { text: "Income deleted", undo: () => putIncomeBack(i) })),
   };
 }
 
@@ -604,6 +645,7 @@ export function AddIncomePage({
   const [text, setText] = useState(who ? toText(debtProgress(who).owedMinor, who.currency) : "");
   const [savedText, setSavedText] = useState("");
   const [name, setName] = useState("");
+  const [note, setNote] = useState("");
   const [paybackOn, setPaybackOn] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -676,7 +718,14 @@ export function AddIncomePage({
           })
         : kind === "paid_back" && who
           ? await people.gotBack(who, amountMinor, toSavingsMinor, place.placeId)
-          : await actions.addIncome(kind, amountMinor, toSavingsMinor, cur, place.placeId);
+          : await actions.addIncome(
+              kind,
+              amountMinor,
+              toSavingsMinor,
+              cur,
+              place.placeId,
+              note.trim() || null,
+            );
     setBusy(false);
     if (ok) window.location.hash = kind === "borrowed" || kind === "paid_back" ? "People" : "Money";
     else setFailed(true);
@@ -721,6 +770,17 @@ export function AddIncomePage({
               maxLength={PERSON_NAME_MAX}
               placeholder="Name"
               onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+        )}
+        {(kind === "extra" || kind === "loan") && (
+          <label className="field">
+            From whom or what (optional)
+            <input
+              value={note}
+              maxLength={INCOME_NOTE_MAX}
+              placeholder="Harsha, drinks night"
+              onChange={(e) => setNote(e.target.value)}
             />
           </label>
         )}

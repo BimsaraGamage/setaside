@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import * as z from "zod";
 import {
   checkGotBack,
+  checkIncomeDay,
   checkPayback,
   checkPersonDebt,
   type PersonDebtEntry,
@@ -144,6 +145,8 @@ const newBack = z.object({
   toSavingsMinor: z.number().int(),
   /** The place the money landed in (SAB-52); null moves no place. */
   placeId,
+  /** Its own day when an Undo of a delete puts it back (SAB-90); none: today. */
+  receivedOn: z.string().optional(),
 });
 
 const newPayback = z.object({ id: z.uuid(), plannedMinor: z.number().int(), dueOn: z.string() });
@@ -251,6 +254,10 @@ export const people = new Hono<SignedIn>()
     const d = (await personDebtLines(c)).find((x) => x.id === id);
     if (!now || !d) return c.json({ error: "not_found" as const }, 404);
     const problems: string[] = checkGotBack(b, d);
+    const receivedOn = b.receivedOn ?? now.today;
+    if (!checkIncomeDay(receivedOn, { startedOn: now.cycle.startedOn, today: now.today })) {
+      problems.push("received_on");
+    }
     if (!(await placesUsable(c, [{ placeId: b.placeId, currency: d.currency }]))) problems.push("place");
     if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
     try {
@@ -262,7 +269,7 @@ export const people = new Hono<SignedIn>()
         currency: d.currency,
         amountMinor: b.amountMinor,
         toSavingsMinor: b.toSavingsMinor,
-        receivedOn: now.today,
+        receivedOn,
         personDebtId: id,
         placeId: b.placeId ?? null,
       });

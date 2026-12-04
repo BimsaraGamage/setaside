@@ -115,7 +115,7 @@ const SQL = {
   cycles: `select id, started_on as startedOn, expected_salary_on as expectedSalaryOn, reserve_rate as reserveRate
     from cycle where user_id = ?1 order by started_on desc, created_at desc limit 2`,
   incomes: `${CUR} select id, kind, currency, amount_minor as amountMinor, to_savings_minor as toSavingsMinor,
-      received_on as receivedOn
+      received_on as receivedOn, note, place_id as placeId, person_debt_id as personDebtId
     from income where user_id = ?1 and cycle_id = ${CUR_ID}`,
   spends: `${CUR} select id, spent_on as spentOn, currency, amount_minor as amountMinor, note, pot_id as potId,
       card_id as cardId, one_off as oneOff, place_id as placeId, to_finish as toFinish
@@ -242,6 +242,9 @@ export interface TodayRows {
     amountMinor: number;
     toSavingsMinor: number;
     receivedOn: string;
+    note: string | null;
+    placeId: string | null;
+    personDebtId: string | null;
   };
   spends: {
     id: string;
