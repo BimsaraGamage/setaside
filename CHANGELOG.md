@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.27](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.26...setaside-v0.1.27) (2026-12-04)
+
+
+### Features
+
+* split a bill in one step, with a back-by date for each person ([#140](https://github.com/BimsaraGamage/setaside/issues/140)) ([b2de9b4](https://github.com/BimsaraGamage/setaside/commit/b2de9b409bb28790db0239ce92966a0bf528d465))
+
 ## [0.1.26](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.25...setaside-v0.1.26) (2026-12-04)
 
 
