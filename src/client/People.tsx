@@ -32,6 +32,8 @@ export interface PersonDraft {
   payback: { plannedMinor: number; dueOn: string } | null;
   /** Lent: the place the money came out of. Borrowed: the place it landed in (spec 6). */
   placeId?: string | null;
+  /** Lent: when they should pay it back (SAB-91); none for no date. */
+  backBy?: string | null;
 }
 
 const add = (id: string, d: PersonDraft) =>
@@ -138,7 +140,7 @@ export function MoneyPeople({ data }: { data: Ready }) {
   );
 }
 
-function AmountField({
+export function AmountField({
   label,
   text,
   currency,
@@ -186,6 +188,7 @@ function PersonRow({ data, p }: { data: Ready; p: Person }) {
         <span className="tiny mute block">
           {whatLabel(p)}
           {due ? ` · pay back ${dayLabel(due)}` : ""}
+          {p.backBy && !g.closed ? ` · back by ${dayLabel(p.backBy)}` : ""}
         </span>
       </span>
       <span className="small mute" data-testid={`person-owed-${p.personName}`}>
@@ -221,6 +224,9 @@ export function PeoplePage({ data }: { data: Ready }) {
             I borrowed
           </a>
         </div>
+        <a className="btn link" href="#Split">
+          Split a bill
+        </a>
       </section>
       {closed.length > 0 && (
         <section className="card" aria-labelledby="people-closed-h">
@@ -241,6 +247,8 @@ export function LendPage({ data, actions }: { data: Ready; actions: PeopleAction
   const [name, setName] = useState("");
   const [cur, setCur] = useState(spendCur);
   const [text, setText] = useState("");
+  /** When they should pay it back (SAB-91); "" for no date. */
+  const [backBy, setBackBy] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const amountMinor = parseAmount(text, cur) ?? 0;
@@ -253,6 +261,7 @@ export function LendPage({ data, actions }: { data: Ready; actions: PeopleAction
     toSavingsMinor: 0,
     payback: null,
     placeId: place.placeId,
+    backBy: backBy || null,
   };
   const problems = checkPersonDebt(draft, { ...currencyContext(data), cycleStartedOn: data.cycle.startedOn });
   const entries = entriesOf(data);
@@ -295,6 +304,16 @@ export function LendPage({ data, actions }: { data: Ready; actions: PeopleAction
         />
         <AmountField label="Amount" text={text} currency={cur} onChange={setText} />
         <PlaceChoice label="Paid from" choice={place} />
+        <label className="field">
+          Back by (optional)
+          <input
+            type="date"
+            value={backBy}
+            min={data.cycle.startedOn}
+            onChange={(e) => setBackBy(e.target.value)}
+          />
+          <span className="tiny mute">A reminder shows on Today if it is not back by then.</span>
+        </label>
         <p className="small" data-testid="lend-after">
           It comes out of free money now. You can spend today after this:{" "}
           <b>{formatMoney(after.allowanceMinor, spendCur)}</b>

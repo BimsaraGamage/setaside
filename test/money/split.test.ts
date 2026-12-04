@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  type CycleEntries,
   checkPersonDebt,
   checkSplit,
-  type CycleEntries,
   DEFAULT_REMINDERS,
   equalShares,
   freeMoney,
@@ -87,7 +87,10 @@ describe("checking a split (SAB-91)", () => {
   it("a back-by date is optional, and never before the bill's day", () => {
     const noDate = { ...paidByMe, shares: paidByMe.shares.map((s) => ({ ...s, backBy: null })) };
     expect(checkSplit(noDate, ctx)).toEqual([]);
-    const early = { ...paidByMe, shares: [{ ...paidByMe.shares[0]!, backBy: "2026-12-02" }, paidByMe.shares[1]!] };
+    const early = {
+      ...paidByMe,
+      shares: [{ ...paidByMe.shares[0]!, backBy: "2026-12-02" }, paidByMe.shares[1]!],
+    };
     expect(checkSplit(early, ctx)).toEqual(["back_by"]);
   });
 
@@ -102,16 +105,19 @@ describe("checking a split (SAB-91)", () => {
 
   it("someone else paid: their name, my share above zero and at most the total, no one else's shares", () => {
     expect(checkSplit(paidByOther, ctx)).toEqual([]);
-    expect(checkSplit({ ...paidByOther, paidBy: { kind: "other", personName: "", backBy: "2026-12-10" } }, ctx)).toEqual([
-      "payer",
-    ]);
+    expect(
+      checkSplit({ ...paidByOther, paidBy: { kind: "other", personName: "", backBy: "2026-12-10" } }, ctx),
+    ).toEqual(["payer"]);
     expect(checkSplit({ ...paidByOther, myShareMinor: 0 }, ctx)).toEqual(["my_share"]);
     expect(checkSplit({ ...paidByOther, myShareMinor: 1_300_000 }, ctx)).toEqual(["sum"]);
     expect(checkSplit({ ...paidByOther, shares: paidByMe.shares }, ctx)).toEqual(["shares"]);
   });
 
   it("someone else paid needs a back-by date: its payback is what takes my share out of free money", () => {
-    const noDate = { ...paidByOther, paidBy: { kind: "other" as const, personName: "Shameera", backBy: null } };
+    const noDate = {
+      ...paidByOther,
+      paidBy: { kind: "other" as const, personName: "Shameera", backBy: null },
+    };
     expect(checkSplit(noDate, ctx)).toEqual(["back_by"]);
   });
 });
@@ -121,7 +127,15 @@ describe("what a split saves and what it does to free money (SAB-91)", () => {
     spendingCurrency: "LKR",
     expectedSalaryOn: "2026-12-25",
     startedOn: "2026-11-25",
-    incomes: [{ kind: "salary", currency: "LKR", amountMinor: 30_000_000, toSavingsMinor: 0, receivedOn: "2026-11-25" }],
+    incomes: [
+      {
+        kind: "salary",
+        currency: "LKR",
+        amountMinor: 30_000_000,
+        toSavingsMinor: 0,
+        receivedOn: "2026-11-25",
+      },
+    ],
     spends: [],
   };
 
@@ -152,10 +166,18 @@ describe("what a split saves and what it does to free money (SAB-91)", () => {
       ...base,
       incomes: [
         ...base.incomes,
-        { kind: "borrowed", currency: "LKR", amountMinor: 300_000, toSavingsMinor: 0, receivedOn: "2026-12-03" },
+        {
+          kind: "borrowed",
+          currency: "LKR",
+          amountMinor: 300_000,
+          toSavingsMinor: 0,
+          receivedOn: "2026-12-03",
+        },
       ],
       spends: [{ spentOn: "2026-12-03", currency: "LKR", amountMinor: 300_000 }],
-      commitments: [{ currency: "LKR", plannedMinor: 300_000, dueOn: "2026-12-10", state: "open", payments: [] }],
+      commitments: [
+        { currency: "LKR", plannedMinor: 300_000, dueOn: "2026-12-10", state: "open", payments: [] },
+      ],
     });
     expect(after).toBe(30_000_000 - 300_000);
   });
@@ -192,7 +214,15 @@ describe("money lent not back by its date (SAB-91: like a late payback)", () => 
     spendingCurrency: "LKR",
     startedOn: "2026-11-01",
     expectedSalaryOn: "2026-11-25",
-    incomes: [{ kind: "salary", currency: "LKR", amountMinor: 3_000_000, toSavingsMinor: 0, receivedOn: "2026-11-01" }],
+    incomes: [
+      {
+        kind: "salary",
+        currency: "LKR",
+        amountMinor: 3_000_000,
+        toSavingsMinor: 0,
+        receivedOn: "2026-11-01",
+      },
+    ],
     spends: [],
   };
   const run = (people: (typeof janith)[], today = "2026-11-10", settings = DEFAULT_REMINDERS) =>

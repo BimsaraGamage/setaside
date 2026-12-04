@@ -1,6 +1,6 @@
 import type { Minor } from "./amount";
-import { PERSON_NAME_MAX } from "./people";
 import { type Day, isDay } from "./days";
+import { PERSON_NAME_MAX } from "./people";
 import { NOTE_MAX } from "./spend";
 
 /**

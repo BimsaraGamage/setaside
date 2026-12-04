@@ -38,7 +38,9 @@ const newSplit = z.object({
     }),
   ]),
   /** Paid by me: each other person's share, as money lent. */
-  shares: z.array(z.object({ id: z.uuid(), personName: name, amountMinor: z.number().int(), backBy: day })).max(30),
+  shares: z
+    .array(z.object({ id: z.uuid(), personName: name, amountMinor: z.number().int(), backBy: day }))
+    .max(30),
 });
 
 /**
@@ -162,11 +164,13 @@ export const splits = new Hono<SignedIn>()
     });
     if (rows.length === 0 && spends.length === 0) return c.json({ error: "not_found" as const }, 404);
     // Ended cycles are locked.
-    if ([...rows, ...spends].some((r) => r.cycleId !== now.cycle.id)) return c.json({ error: "locked" as const }, 409);
+    if ([...rows, ...spends].some((r) => r.cycleId !== now.cycle.id))
+      return c.json({ error: "locked" as const }, 409);
     const ids = rows.map((r) => r.id);
     if (ids.length) {
       const lines = (await personDebtLines(c)).filter((d) => ids.includes(d.id));
-      if (lines.some((d) => d.backMinor > 0 || d.gotBack.length > 0)) return c.json({ error: "paid" as const }, 409);
+      if (lines.some((d) => d.backMinor > 0 || d.gotBack.length > 0))
+        return c.json({ error: "paid" as const }, 409);
       const paybacks = await db.query.commitment.findMany({
         where: and(mine(commitment), inArray(commitment.personDebtId, ids)),
         columns: { id: true, cycleId: true },

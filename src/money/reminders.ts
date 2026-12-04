@@ -150,7 +150,10 @@ export interface ReminderInput {
   time: string;
   settings: ReminderSettings;
   /** Every person entry (SAB-91): lent ones past their back-by date are reminded of. */
-  people?: Pick<PersonDebtEntry, "id" | "personName" | "direction" | "currency" | "amountMinor" | "backMinor" | "settledOn" | "backBy">[];
+  people?: Pick<
+    PersonDebtEntry,
+    "id" | "personName" | "direction" | "currency" | "amountMinor" | "backMinor" | "settledOn" | "backBy"
+  >[];
 }
 
 const byDue = (a: Named, b: Named) =>
@@ -181,8 +184,16 @@ export function reminders(input: ReminderInput): Reminder[] {
 
   if (on.dueToday) {
     const late = (input.people ?? [])
-      .filter((p) => p.direction === "lent" && p.backBy !== null && p.backBy <= today && !debtProgress(p).closed)
-      .sort((a, b) => ((a.backBy ?? "") < (b.backBy ?? "") ? -1 : (a.backBy ?? "") > (b.backBy ?? "") ? 1 : a.personName.localeCompare(b.personName)));
+      .filter(
+        (p) => p.direction === "lent" && p.backBy !== null && p.backBy <= today && !debtProgress(p).closed,
+      )
+      .sort((a, b) =>
+        (a.backBy ?? "") < (b.backBy ?? "")
+          ? -1
+          : (a.backBy ?? "") > (b.backBy ?? "")
+            ? 1
+            : a.personName.localeCompare(b.personName),
+      );
     for (const p of late) {
       if (p.backBy === null) continue;
       out.push({

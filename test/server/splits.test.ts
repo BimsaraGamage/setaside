@@ -11,7 +11,13 @@ const id = () => crypto.randomUUID();
 
 interface Current {
   spends: { id: string; amountMinor: number; note: string | null; placeId: string | null; oneOff: boolean }[];
-  incomes: { id: string; kind: string; amountMinor: number; toSavingsMinor: number; placeId: string | null }[];
+  incomes: {
+    id: string;
+    kind: string;
+    amountMinor: number;
+    toSavingsMinor: number;
+    placeId: string | null;
+  }[];
   people: {
     id: string;
     personName: string;
@@ -21,7 +27,14 @@ interface Current {
     backMinor: number;
     incomeId: string | null;
   }[];
-  commitments: { id: string; kind: string; name: string; plannedMinor: number; dueOn: string; personDebtId: string | null }[];
+  commitments: {
+    id: string;
+    kind: string;
+    name: string;
+    plannedMinor: number;
+    dueOn: string;
+    personDebtId: string | null;
+  }[];
   places: { id: string; name: string; balanceMinor: number | null; movedMinor: number }[];
 }
 
@@ -52,9 +65,16 @@ async function setUp() {
     u.cookie,
   );
   expect(res.status).toBe(201);
-  await env.DB.prepare("update cycle set started_on = ? where id = ?").bind(addDays(today(), -20), cycleId).run();
+  await env.DB.prepare("update cycle set started_on = ? where id = ?")
+    .bind(addDays(today(), -20), cycleId)
+    .run();
   const placeId = id();
-  const p = await send("POST", "/api/places", { id: placeId, name: "In hand", balance: { id: id(), amountMinor: 2_000_000 } }, u.cookie);
+  const p = await send(
+    "POST",
+    "/api/places",
+    { id: placeId, name: "In hand", balance: { id: id(), amountMinor: 2_000_000 } },
+    u.cookie,
+  );
   expect(p.status).toBe(201);
   const current = async () => (await call("/api/current", {}, u.cookie)).json<Current>();
   return { ...u, placeId, current };
@@ -85,7 +105,8 @@ describe("Split a bill paid by me (SAB-91)", () => {
     expect(cur.spends.find((s) => s.id === b.spendId)).toEqual(
       expect.objectContaining({ amountMinor: 269_755, note: "Drinks night food", placeId, oneOff: true }),
     );
-    expect(cur.people.map((p) => [p.personName, p.direction, p.amountMinor, p.backBy])).toEqual([
+    const lent = cur.people.map((p) => [p.personName, p.direction, p.amountMinor, p.backBy]);
+    expect(lent.sort((a, b) => String(a[0]).localeCompare(String(b[0])))).toEqual([
       ["Janith", "lent", 269_752, addDays(today(), 7)],
       ["Niyomal", "lent", 269_752, null],
     ]);
@@ -144,14 +165,27 @@ describe("Split a bill someone else paid (SAB-91)", () => {
       spendId: id(),
       // Ignored: someone else paid, no place moves.
       placeId,
-      paidBy: { kind: "other", personName: "Shameera", backBy: addDays(today(), 3), debtId, incomeId, paybackId },
+      paidBy: {
+        kind: "other",
+        personName: "Shameera",
+        backBy: addDays(today(), 3),
+        debtId,
+        incomeId,
+        paybackId,
+      },
       shares: [],
     };
     expect((await send("POST", "/api/splits", b, cookie)).status).toBe(201);
     const cur = await current();
     expect(cur.spends.find((s) => s.id === b.spendId)?.placeId).toBeNull();
     expect(cur.people).toEqual([
-      expect.objectContaining({ id: debtId, personName: "Shameera", direction: "borrowed", amountMinor: 300_000, incomeId }),
+      expect.objectContaining({
+        id: debtId,
+        personName: "Shameera",
+        direction: "borrowed",
+        amountMinor: 300_000,
+        incomeId,
+      }),
     ]);
     expect(cur.incomes.find((i) => i.id === incomeId)).toEqual(
       expect.objectContaining({ kind: "borrowed", amountMinor: 300_000, toSavingsMinor: 0, placeId: null }),
@@ -181,11 +215,16 @@ describe("Split a bill someone else paid (SAB-91)", () => {
 describe("a back-by date on I lent money (SAB-91)", () => {
   it("is saved with the entry; money borrowed has none", async () => {
     const { cookie, current } = await setUp();
-    const lend = { id: id(), direction: "lent", personName: "Nimal", amountMinor: 500_000, backBy: addDays(today(), 5) };
+    const lend = {
+      id: id(),
+      direction: "lent",
+      personName: "Nimal",
+      amountMinor: 500_000,
+      backBy: addDays(today(), 5),
+    };
     expect((await send("POST", "/api/people", lend, cookie)).status).toBe(201);
     expect((await current()).people[0]?.backBy).toBe(addDays(today(), 5));
     const borrow = { ...lend, id: id(), direction: "borrowed", incomeId: id() };
     expect((await send("POST", "/api/people", borrow, cookie)).status).toBe(400);
   });
 });
-

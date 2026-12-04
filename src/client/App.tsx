@@ -26,6 +26,7 @@ import { Settings } from "./Settings";
 import { SignIn } from "./SignIn";
 import { SpendSheet } from "./SpendSheet";
 import { Money, SpendsPage } from "./Spends";
+import { SplitPage, splitActions } from "./Split";
 import { spendActions } from "./spend-actions";
 import { cycleActions } from "./ThisCycle";
 import { Today } from "./Today";
@@ -52,6 +53,7 @@ const pages = {
   Instalments: "Money",
   People: "Money",
   Lend: "Money",
+  Split: "Money",
   Person: "Money",
   Commitment: "Plan",
   Pay: "Plan",
@@ -135,6 +137,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
   const places = placeActions(toaster);
   const goals = goalActions(toaster);
   const people = peopleActions(toaster);
+  const split = splitActions(toaster);
   const salaryDay = salaryDayActions(toaster);
   const everyCycle = everyCycleActions(toaster);
   const thisCycle = cycleActions(toaster);
@@ -323,6 +326,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
         )}
         {tab === "People" && <PeoplePage data={ready} />}
         {tab === "Lend" && <LendPage data={ready} actions={people} />}
+        {tab === "Split" && <SplitPage data={ready} actions={split} />}
         {tab === "Person" &&
           (person ? (
             <PersonPage key={person.id} data={ready} person={person} actions={people} />
