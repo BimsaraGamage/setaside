@@ -42,7 +42,9 @@ Working terms from charting (2026-11-10), sharpened by tickets 04, 11, 08 and 10
 - **Place**: somewhere the user's money sits: a bank account or cash in hand, in one currency. Its balance is what the user last typed (Set balance), moved by the entries saved since that name it (money paid from it, money that landed in it, Move money). For spending or Kept aside. Avoid: account (that is the person's sign-in account), wallet.
 - **Can spend** (of a place): the part of a place's balance that is free money; free money is shared out to For spending places first.
 - **Person debt**: money lent to or borrowed from a person (not a bank). Lent money lowers free money and is split like extra income when paid back; borrowed money is added like extra income and paid back by a commitment.
-- **Reminder**: a message from the app about something that needs attention: a commitment due soon, due today or overdue, a verdict turning Tight or Runs out, a late salary, a question waiting, or spends not yet logged today. Shown as a phone notification when the user has turned alerts on, and always in the app.
+- **Back by**: the day money lent should be back; from then a reminder says who still owes it.
+- **Split a bill**: one step that records a shared bill: my share as a spend, and each other person's share as money lent (paid by me) or my share as money owed to the payer (someone else paid). Avoid: group expense.
+- **Reminder**: a message from the app about something that needs attention: a commitment due soon, due today or overdue, money lent not back by its date, a verdict turning Tight or Runs out, a late salary, a question waiting, or spends not yet logged today. Shown as a phone notification when the user has turned alerts on, and always in the app.
 - **Morning summary**: the one daily notification that gathers all of the morning's reminders. Nothing to say means none is sent.
 - **Spend nudge**: the evening reminder to log the day's spends; skipped on days with a spend already entered.
 - **Unsent**: an entry made on the phone without a connection, not yet saved by the server. Only unsent entries can be changed or removed while offline.

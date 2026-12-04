@@ -175,6 +175,8 @@ export interface Person {
   madeOn: string;
   /** Settled on this day: closed, whatever is still owed. */
   settledOn: string | null;
+  /** Lent: when it should be back (SAB-91); null for no date. */
+  backBy: string | null;
   /** Lent: got back so far. Borrowed: what payments on its paybacks cover. All cycles. */
   backMinor: number;
   /** Lent: each Got it back (a `paid_back` income), oldest first. */

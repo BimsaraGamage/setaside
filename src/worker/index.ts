@@ -23,6 +23,7 @@ import { salaryDay } from "./salary-day";
 import { savings } from "./savings";
 import { savingsGoals } from "./savings-goals";
 import { spends } from "./spends";
+import { splits } from "./splits";
 import { type SignedIn, userCheck } from "./user-check";
 
 export type Bindings = Env;
@@ -47,6 +48,7 @@ const signedIn = new Hono<SignedIn>()
   .route("/", cards)
   .route("/", plans)
   .route("/", people)
+  .route("/", splits)
   .route("/", places)
   .route("/", past)
   .route("/", push)

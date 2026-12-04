@@ -114,6 +114,7 @@ export function personDebtLinesOf({ debts, incomes, paid }: PersonDebtRows): Per
       amountMinor: d.amountMinor,
       madeOn: d.madeOn,
       settledOn: d.settledOn,
+      backBy: d.backBy ?? null,
       backMinor,
       gotBack,
       incomeId: own.find((i) => i.kind === "borrowed")?.id ?? null,
@@ -137,6 +138,8 @@ const newDebt = z.object({
   payback: z.object({ id: z.uuid(), plannedMinor: z.number().int(), dueOn: z.string() }).nullish(),
   /** Lent: the place the money came out of. Borrowed: the place it landed in (SAB-52). Null moves no place. */
   placeId,
+  /** Lent: when it should be back (SAB-91); null or none for no date. */
+  backBy: z.string().nullish(),
 });
 
 const newBack = z.object({
@@ -186,6 +189,7 @@ export const people = new Hono<SignedIn>()
           madeOn: now.today,
           // Money lent leaves its place here; money borrowed lands with its income.
           placeId: b.direction === "lent" ? (b.placeId ?? null) : null,
+          backBy: b.backBy ?? null,
         }),
         ...(b.direction === "borrowed" && b.incomeId
           ? [

@@ -17,13 +17,13 @@ import { lastPlace, placesFor, rememberPlace } from "./last-place";
 import type { SpendActions } from "./spend-actions";
 
 /** Days a spend can be dated: today back to the cycle's first day (spec 2). */
-function cycleDays(today: string, startedOn: string): string[] {
+export function cycleDays(today: string, startedOn: string): string[] {
   const out: string[] = [];
   for (let d = today; d >= startedOn && out.length < 62; d = addDays(d, -1)) out.push(d);
   return out;
 }
 
-function dayName(day: string, today: string): string {
+export function dayName(day: string, today: string): string {
   if (day === today) return "Today";
   if (day === addDays(today, -1)) return "Yesterday";
   return dayLabel(day);
@@ -188,6 +188,12 @@ export function SpendSheet({
           <h2 id="sheet-h" className="grow">
             {editing ? "Change spend" : "Add a spend"}
           </h2>
+          {!editing && !offline && (
+            // A shared bill (SAB-91): its own page makes the spend and what each person owes.
+            <a className="btn ghost link" href="#Split" onClick={onClose}>
+              Split with others
+            </a>
+          )}
           <button type="button" className="btn ghost" onClick={onClose}>
             Close
           </button>

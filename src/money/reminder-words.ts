@@ -44,6 +44,8 @@ export function reminderText(r: Reminder): string {
   switch (r.kind) {
     case "due_today":
       return `${r.name} ${r.lateDays === 0 ? "due today" : inDaysLabel(-r.lateDays)} · ${formatMoney(r.stillMinor, r.currency)}`;
+    case "back_late":
+      return `${r.personName} owes ${formatMoney(r.owedMinor, r.currency)} · ${r.lateDays === 0 ? "back by today" : `back by ${dayLabel(r.backBy, false)}, ${inDaysLabel(-r.lateDays)}`}`;
     case "due_soon":
       return `${r.name} ${inDaysLabel(r.inDays)} · ${formatMoney(r.stillMinor, r.currency)}`;
     case "running_out": {
@@ -80,7 +82,7 @@ export function reminderText(r: Reminder): string {
 
 /** A reminder's subject, for "send once" (spec 12): the commitment, the pot or free money, or none. */
 export function reminderSubject(r: Reminder): string | null {
-  if (r.kind === "due_today" || r.kind === "due_soon") return r.id;
+  if (r.kind === "due_today" || r.kind === "due_soon" || r.kind === "back_late") return r.id;
   if (r.kind === "running_out") return r.potId ?? "free";
   return null;
 }
@@ -106,7 +108,17 @@ export interface CurrentData {
     currency: string;
     extras: { cycleId: string; amountMinor: Minor; paidFrom: "free" | "savings" }[];
   }[];
-  people: { direction: "lent" | "borrowed"; cycleId: string; currency: string; amountMinor: Minor }[];
+  people: {
+    id: string;
+    personName: string;
+    direction: "lent" | "borrowed";
+    cycleId: string;
+    currency: string;
+    amountMinor: Minor;
+    backMinor: Minor;
+    settledOn: Day | null;
+    backBy: Day | null;
+  }[];
 }
 
 /** A pot as the money rules need it. */
@@ -169,5 +181,6 @@ export function remindersOfCurrent(data: CurrentData, today: Day, time: string):
     today,
     time,
     settings: data.settings.reminders,
+    people: data.people,
   });
 }

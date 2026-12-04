@@ -185,7 +185,7 @@ const SQL = {
     from plan_extra_payment where user_id = ?1 order by paid_on, created_at`,
   // People (item 20): the rows of `personDebtLines`.
   debts: `select id, cycle_id as cycleId, person_name as personName, direction, currency,
-      amount_minor as amountMinor, made_on as madeOn, settled_on as settledOn
+      amount_minor as amountMinor, made_on as madeOn, settled_on as settledOn, back_by as backBy
     from person_debt where user_id = ?1 order by made_on, created_at, id`,
   debtIncomes: `select id, kind, cycle_id as cycleId, amount_minor as amountMinor,
       to_savings_minor as toSavingsMinor, received_on as receivedOn, person_debt_id as personDebtId

@@ -63,8 +63,9 @@ export async function seedEveryTable(ownerId: string, endpoint: string) {
       "insert into income (id, user_id, cycle_id, kind, currency, amount_minor, received_on, created_at, updated_at) values (?, ?, ?, 'opening', 'LKR', 9000000, '2026-11-12', ?, ?)",
     ).bind(i, ownerId, c, now, now),
     env.DB.prepare(
-      "insert into spend (id, user_id, cycle_id, spent_on, amount_minor, currency, note, created_at, updated_at) values (?, ?, ?, '2026-11-12', 185000, 'LKR', 'lunch', ?, ?)",
-    ).bind(sp, ownerId, c, now, now),
+      // Its split (SAB-91) is the spend's own id, shared with the person entry below.
+      "insert into spend (id, user_id, cycle_id, spent_on, amount_minor, currency, note, split_id, created_at, updated_at) values (?, ?, ?, '2026-11-12', 185000, 'LKR', 'lunch', ?, ?, ?)",
+    ).bind(sp, ownerId, c, sp, now, now),
     env.DB.prepare(
       "insert into commitment (id, user_id, cycle_id, name, kind, currency, planned_minor, due_on, state, created_at, updated_at) values (?, ?, ?, 'Rent', 'bill', 'LKR', 3600000, '2026-11-20', 'open', ?, ?)",
     ).bind(k, ownerId, c, now, now),
@@ -111,8 +112,8 @@ export async function seedEveryTable(ownerId: string, endpoint: string) {
       "insert into plan_extra_payment (id, user_id, cycle_id, plan_id, currency, amount_minor, paid_from, pays_off, paid_on, created_at, updated_at) values (?, ?, ?, ?, 'LKR', 100000, 'free', 0, '2026-11-12', ?, ?)",
     ).bind(px, ownerId, c, pl, now, now),
     env.DB.prepare(
-      "insert into person_debt (id, user_id, cycle_id, person_name, direction, currency, amount_minor, made_on, created_at, updated_at) values (?, ?, ?, 'Nimal', 'lent', 'LKR', 500000, '2026-11-12', ?, ?)",
-    ).bind(pd, ownerId, c, now, now),
+      "insert into person_debt (id, user_id, cycle_id, person_name, direction, currency, amount_minor, made_on, split_id, back_by, created_at, updated_at) values (?, ?, ?, 'Nimal', 'lent', 'LKR', 500000, '2026-11-12', ?, '2026-11-20', ?, ?)",
+    ).bind(pd, ownerId, c, sp, now, now),
     env.DB.prepare(
       "insert into place (id, user_id, name, currency, kind, sort_order, archived, created_at, updated_at) values (?, ?, 'In hand', 'LKR', 'spending', 0, 0, ?, ?)",
     ).bind(plc, ownerId, now, now),

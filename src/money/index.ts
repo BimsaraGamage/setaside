@@ -27,5 +27,6 @@ export * from "./savings-goal";
 export * from "./speed";
 export * from "./spend";
 export * from "./spends-csv";
+export * from "./split";
 export * from "./unsent";
 export * from "./zone-names";

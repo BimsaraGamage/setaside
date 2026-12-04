@@ -21,6 +21,8 @@ export interface PersonDebtEntry {
   madeOn: Day;
   /** Settled on this day: closed, whatever is still owed. */
   settledOn: Day | null;
+  /** Lent: when it should be back (SAB-91); null for no date. Late after it, a reminder says so. */
+  backBy: Day | null;
   /**
    * Back so far, all cycles. Lent: Got it back (`paid_back` incomes). Borrowed:
    * what payments on its paybacks cover, in its currency.
@@ -60,6 +62,8 @@ export interface PersonDebtInput {
   toSavingsMinor?: number;
   /** Borrowed: the payback commitment, when a date is given. */
   payback?: { plannedMinor: number; dueOn: string } | null;
+  /** Lent: when it should be back (SAB-91); none for no date. */
+  backBy?: string | null;
 }
 
 export type PersonDebtProblem =
@@ -69,7 +73,8 @@ export type PersonDebtProblem =
   | "amount"
   | "to_savings"
   | "payback_amount"
-  | "payback_on";
+  | "payback_on"
+  | "back_by";
 
 const whole = (n: number) => Number.isSafeInteger(n) && n > 0;
 
@@ -77,7 +82,7 @@ const whole = (n: number) => Number.isSafeInteger(n) && n > 0;
  * Checks I lent money and I borrowed (spec 9). Either of the user's currencies.
  * Lent money comes out of free money, so it has no split and no payback. Borrowed
  * money is split like extra income; its payback is due in this cycle or later and
- * is at most what was borrowed.
+ * is at most what was borrowed. Only lent money has a back-by date (SAB-91).
  */
 export function checkPersonDebt(
   input: PersonDebtInput,
@@ -107,6 +112,8 @@ export function checkPersonDebt(
     }
     if (lent || !isDay(p.dueOn) || p.dueOn < ctx.cycleStartedOn) out.push("payback_on");
   }
+  const by = input.backBy;
+  if (by != null && (!lent || !isDay(by) || by < ctx.cycleStartedOn)) out.push("back_by");
   return out;
 }
 
