@@ -124,7 +124,8 @@ export interface HeldEntries {
  * What the app counts as held in one currency (spec 6): free money + still set
  * aside for commitments + what is left in the pots in use + savings + money
  * held for card balances. It is what the places should add up to. Each currency
- * apart (spec 8): rupees short are counted as short, not covered from dollars.
+ * apart (spec 8): rupees short are counted as short; `placesView` then moves the
+ * reserved dollars the dollar places miss over to rupees.
  */
 export function appCountsMinor({ entries, savings, cards }: HeldEntries, currency: string): Minor {
   let total = freeIn(entries, currency);
@@ -150,12 +151,58 @@ export function freeHeldMinor(entries: CycleEntries, currency: string): Minor {
   if (!other) return currency === cur ? own : 0;
   if (currency !== cur && currency !== other) return 0;
   const dollars = freeIn(entries, other);
+  const r = reservedForRupees(entries);
+  if (!r) return currency === other ? dollars : own;
+  return currency === other ? dollars - r.dollarsMinor : own + r.rupeesMinor;
+}
+
+/** The free dollars reserved for rupees short, and the rupees they cover (spec 8). */
+interface Reserved {
+  rate: string;
+  dollarsMinor: Minor;
+  rupeesMinor: Minor;
+}
+
+/**
+ * With two currencies and the rupees held below zero (spec 8): that much is
+ * reserved from the free dollars at the reserve rate, rounded up to the cent,
+ * as far as they go. Null when nothing is reserved.
+ */
+function reservedForRupees(entries: CycleEntries): Reserved | null {
+  const cur = entries.spendingCurrency;
+  const other = otherCurrency(entries);
+  if (!other) return null;
+  const own = freeIn(entries, cur);
+  const dollars = freeIn(entries, other);
   const rate = entries.reserveRate ?? entries.countingRate;
-  if (own >= 0 || dollars <= 0 || !rate || !entries.countingRate) return currency === other ? dollars : own;
+  if (own >= 0 || dollars <= 0 || !rate || !entries.countingRate) return null;
   const reserved = minorAtLeast(-own, rate, other, cur);
-  if (dollars >= reserved) return currency === other ? dollars - reserved : 0;
+  if (dollars >= reserved) return { rate, dollarsMinor: reserved, rupeesMinor: -own };
   // Not dollars enough: every dollar is reserved, the rest of the rupees are short.
-  return currency === other ? 0 : own + atRate(dollars, rate, other, cur);
+  return { rate, dollarsMinor: dollars, rupeesMinor: atRate(dollars, rate, other, cur) };
+}
+
+/**
+ * The difference with rupees short (spec 6, 8): the reserved dollars may still
+ * be dollars, or already changed into rupees and not entered. Dollars missing
+ * from the dollar places, up to the reserved dollars, count as changed into
+ * rupees at the reserve rate: what the app counts moves from dollars to rupees.
+ * Nothing moves while a dollar place has no balance.
+ */
+function moveReserved(totals: PlaceTotal[], entries: CycleEntries): void {
+  const r = reservedForRupees(entries);
+  const other = otherCurrency(entries);
+  const rupees = totals.find((t) => t.currency === entries.spendingCurrency);
+  const dollars = totals.find((t) => t.currency === other);
+  if (!r || !other || !rupees || !dollars || dollars.differenceMinor === null) return;
+  const changed = Math.min(r.dollarsMinor, Math.max(0, -dollars.differenceMinor));
+  if (changed === 0) return;
+  const into =
+    changed === r.dollarsMinor ? r.rupeesMinor : atRate(changed, r.rate, other, entries.spendingCurrency);
+  dollars.appMinor -= changed;
+  dollars.differenceMinor += changed;
+  rupees.appMinor += into;
+  if (rupees.differenceMinor !== null) rupees.differenceMinor -= into;
 }
 
 /** One place in use, as Where my money is shows it (spec 6). */
@@ -251,6 +298,7 @@ export function placesView<P extends PlaceEntry>(places: P[], held: HeldEntries)
       differenceMinor: mine.every((p) => p.balanceMinor !== null) ? totalMinor - appMinor : null,
     });
   }
+  moveReserved(totals, entries);
 
   const totalOf = (currency: string) => totals.find((t) => t.currency === currency)?.totalMinor ?? 0;
   return {
