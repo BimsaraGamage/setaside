@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.29](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.28...setaside-v0.1.29) (2026-12-05)
+
+
+### Bug Fixes
+
+* places difference counts dollars reserved for rupees short ([#144](https://github.com/BimsaraGamage/setaside/issues/144)) ([1b3c405](https://github.com/BimsaraGamage/setaside/commit/1b3c4050b17b68e6c5ce94afa2e79fe0a483b4d0))
+
 ## [0.1.28](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.27...setaside-v0.1.28) (2026-12-04)
 
 
