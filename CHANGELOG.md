@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.31](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.30...setaside-v0.1.31) (2026-12-05)
+
+
+### Bug Fixes
+
+* **app:** an open app shows the latest numbers when opened again ([#149](https://github.com/BimsaraGamage/setaside/issues/149)) ([285d54c](https://github.com/BimsaraGamage/setaside/commit/285d54c9c8612bc736356e1a3977f0f8abdbf8ac))
+
 ## [0.1.30](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.29...setaside-v0.1.30) (2026-12-05)
 
 
