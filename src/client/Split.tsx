@@ -13,6 +13,7 @@ import {
 import { api } from "./api";
 import { dayLabel, type Ready, useToday } from "./data";
 import { newId } from "./id";
+import { BackLink, moveOn } from "./nav";
 import { AmountField } from "./People";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
 import { cycleDays, dayName, toText } from "./SpendSheet";
@@ -164,16 +165,14 @@ export function SplitPage({ data, actions }: { data: Ready; actions: SplitAction
       oneOff,
     });
     setBusy(false);
-    if (done) window.location.hash = "People";
+    if (done) moveOn("People");
     else setFailed(true);
   }
 
   return (
     <>
       <div className="row">
-        <a className="btn ghost link" href="#People">
-          ← Back
-        </a>
+        <BackLink parent="People" />
       </div>
       <h1>Split a bill</h1>
       <section className="card stack">

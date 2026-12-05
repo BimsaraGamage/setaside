@@ -27,6 +27,7 @@ import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice"
 import { dayLabel, entriesOf, type Ready, type SavingsLine, useToday } from "./data";
 import { GoalsCard, goalEntry } from "./Goals";
 import { newId } from "./id";
+import { BackLink, moveOn } from "./nav";
 import type { PeopleActions } from "./People";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
 import { toText } from "./SpendSheet";
@@ -235,9 +236,7 @@ function AmountField({
 function Back({ to }: { to: string }) {
   return (
     <div className="row">
-      <a className="btn ghost link" href={`#${to}`}>
-        ← Back
-      </a>
+      <BackLink parent={to} />
     </div>
   );
 }
@@ -459,7 +458,7 @@ export function SavingsMovePage({
         })
       : await actions.move(kind, amountMinor, cur, place.placeId, fromGoal?.g.id ?? null);
     setBusy(false);
-    if (ok) window.location.hash = "Savings";
+    if (ok) moveOn("Savings");
     else setFailed(true);
   }
 
@@ -727,7 +726,7 @@ export function AddIncomePage({
               note.trim() || null,
             );
     setBusy(false);
-    if (ok) window.location.hash = kind === "borrowed" || kind === "paid_back" ? "People" : "Money";
+    if (ok) moveOn(kind === "borrowed" || kind === "paid_back" ? "People" : "Money");
     else setFailed(true);
   }
 

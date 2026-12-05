@@ -3,6 +3,7 @@ import { MoneyCards } from "./Cards";
 import { currencyContext } from "./CurrencyChoice";
 import { dayLabel, type Ready, type Spend, useToday } from "./data";
 import { MoneyIncomeRow } from "./Incomes";
+import { BackLink } from "./nav";
 import { MoneyPeople } from "./People";
 import { MoneyPlacesRow } from "./Places";
 import { MoneyPlans } from "./Plans";
@@ -103,9 +104,7 @@ export function SpendsPage({ data, onOpen }: { data: Ready; onOpen: (s: Spend, t
   return (
     <>
       <div className="row">
-        <a className="btn ghost link" href="#Money">
-          ← Back
-        </a>
+        <BackLink parent="Money" />
       </div>
       <h1>Spends</h1>
       <p className="small mute">

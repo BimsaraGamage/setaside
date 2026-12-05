@@ -12,6 +12,7 @@ import {
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
 import { entriesOf, type Pot, potEntry, type Ready, type Spend, useToday } from "./data";
 import { newId } from "./id";
+import { BackLink, goBack } from "./nav";
 import type { PotActions } from "./pot-actions";
 import { toText } from "./SpendSheet";
 import { SpendRow } from "./Spends";
@@ -176,9 +177,7 @@ export function PotPage({
     { ...entriesOf(data), pots: [...data.pots.filter((p) => p.id !== editing?.id).map(potEntry), mine] },
     today,
   );
-  const back = () => {
-    window.location.hash = "Plan";
-  };
+  const back = () => goBack("Plan");
 
   async function run(job: () => Promise<boolean>, error = "Not saved. Check the connection and try again.") {
     setBusy(true);
@@ -208,9 +207,7 @@ export function PotPage({
   return (
     <>
       <div className="row">
-        <a className="btn ghost link" href="#Plan">
-          ← Back
-        </a>
+        <BackLink parent="Plan" />
       </div>
       <h1>{editing ? editing.name : "New pot"}</h1>
       {stopped && <p className="small mute">Not in use. What was left in it went back to free money.</p>}

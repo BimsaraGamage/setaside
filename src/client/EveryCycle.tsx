@@ -2,6 +2,7 @@ import { useState } from "react";
 import { formatMoney } from "../money";
 import { api } from "./api";
 import type { Ready, Recurring } from "./data";
+import { BackLink } from "./nav";
 import type { Toaster } from "./toast";
 
 const ok = async (res: Promise<Response | { ok: boolean }>) => (await res.catch(() => null))?.ok ?? false;
@@ -42,9 +43,7 @@ export function EveryCyclePage({ data, actions }: { data: Ready; actions: EveryC
   return (
     <>
       <div className="row">
-        <a className="btn ghost link" href="#Plan">
-          ← Back
-        </a>
+        <BackLink parent="Plan" />
       </div>
       <h1>Every cycle</h1>
       <section className="card" aria-labelledby="usual-h">

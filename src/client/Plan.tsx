@@ -15,6 +15,7 @@ import { type Commitment, cardBalance, dayLabel, entriesOf, type Ready, useToday
 import { goalShareNote } from "./Goals";
 import { newId } from "./id";
 import { NextCycleCard } from "./NextCycle";
+import { BackLink, goBack } from "./nav";
 import { plannedGap } from "./Pay";
 import { paybackNote } from "./People";
 import { planPaymentNote } from "./Plans";
@@ -294,9 +295,7 @@ export function CommitmentPage({
     today,
   );
   const comingUp = problems.length === 0 && !inThisCycle(dueOn, data.cycle.expectedSalaryOn);
-  const back = () => {
-    window.location.hash = "Plan";
-  };
+  const back = () => goBack("Plan");
 
   async function run(job: () => Promise<boolean>) {
     setBusy(true);
@@ -310,9 +309,7 @@ export function CommitmentPage({
   return (
     <>
       <div className="row">
-        <a className="btn ghost link" href="#Plan">
-          ← Back
-        </a>
+        <BackLink parent="Plan" />
       </div>
       <h1>{editing ? "Change commitment" : "New commitment"}</h1>
       <section className="card stack">

@@ -14,6 +14,7 @@ import { api } from "./api";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
 import { type Commitment, dayLabel, entriesOf, type Person, type Ready, useToday } from "./data";
 import { newId } from "./id";
+import { BackLink, moveOn } from "./nav";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
 import { toText } from "./SpendSheet";
 import type { Toaster } from "./toast";
@@ -172,9 +173,7 @@ export function AmountField({
 
 const back = (to: string) => (
   <div className="row">
-    <a className="btn ghost link" href={`#${to}`}>
-      ← Back
-    </a>
+    <BackLink parent={to} />
   </div>
 );
 
@@ -276,7 +275,7 @@ export function LendPage({ data, actions }: { data: Ready; actions: PeopleAction
     place.remember();
     const done = await actions.add(draft);
     setBusy(false);
-    if (done) window.location.hash = "People";
+    if (done) moveOn("People");
     else setFailed(true);
   }
 
@@ -354,7 +353,7 @@ export function PersonPage({
     const done = await f();
     setBusy(false);
     if (!done) setFailed(true);
-    else if (to) window.location.hash = to;
+    else if (to) moveOn(to);
   }
 
   return (
