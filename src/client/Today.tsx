@@ -39,7 +39,10 @@ function speedLine(view: ReturnType<typeof todayView>): string {
   return parts.join(" · ");
 }
 
-/** One Next up row: date, weekday and "in N days", the name, an optional note, the amount. */
+/**
+ * One Next up row: date, weekday and "in N days", the name, an optional note, the amount. A commitment's row
+ * opens its page, where Pay is (SAB-96); the salary row opens nothing.
+ */
 function NextUpRow({
   name,
   day,
@@ -47,6 +50,7 @@ function NextUpRow({
   amount,
   note,
   coming,
+  href,
 }: {
   name: string;
   day: string;
@@ -54,9 +58,11 @@ function NextUpRow({
   amount?: string;
   note?: string;
   coming?: boolean;
+  href?: string;
 }) {
-  return (
-    <div className={`li${coming ? " coming" : ""}`}>
+  const className = `li${coming ? " coming" : ""}${href ? " tap link" : ""}`;
+  const inner = (
+    <>
       <span className="date">
         <b>{dayLabel(day)}</b>
         <span className={`tiny${inDays < 0 ? " bad" : " mute"}`}>{inDaysLabel(inDays)}</span>
@@ -66,7 +72,14 @@ function NextUpRow({
         {note && <span className="tiny mute block">{note}</span>}
       </span>
       {amount && <b className="small">{amount}</b>}
-    </div>
+    </>
+  );
+  return href ? (
+    <a className={className} href={href}>
+      {inner}
+    </a>
+  ) : (
+    <div className={className}>{inner}</div>
   );
 }
 
@@ -252,6 +265,7 @@ export function Today({
             inDays={inDays}
             amount={formatMoney(stillToPayMinor(c), c.currency)}
             note={commitmentNote(data, c)}
+            href={`#Commitment/${encodeURIComponent(c.id)}`}
           />
         ))}
         <NextUpRow name="Salary expected" day={cycle.expectedSalaryOn} inDays={up.salaryInDays} />
@@ -264,6 +278,7 @@ export function Today({
             amount={formatMoney(c.plannedMinor, c.currency)}
             note="Coming up · next cycle"
             coming
+            href={`#Commitment/${encodeURIComponent(c.id)}`}
           />
         ))}
       </section>

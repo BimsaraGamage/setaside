@@ -50,11 +50,19 @@ export function RemindersCard({
   return (
     <section className="card stack" aria-labelledby="reminders-h" data-testid="reminders">
       <h3 id="reminders-h">Reminders</h3>
-      {list.map((r) => (
-        <div key={reminderKey(r)} className="li small" data-kind={r.kind}>
-          <span className="grow">{reminderText(r)}</span>
-        </div>
-      ))}
+      {list.map((r) => {
+        const href = reminderHref(r);
+        const text = <span className="grow">{reminderText(r)}</span>;
+        return href ? (
+          <a key={reminderKey(r)} className="li small tap link" data-kind={r.kind} href={href}>
+            {text}
+          </a>
+        ) : (
+          <div key={reminderKey(r)} className="li small" data-kind={r.kind}>
+            {text}
+          </div>
+        );
+      })}
       {!settings.reminderBannerDismissed && (
         <div className="stack" data-testid="reminders-banner">
           <p className="tiny mute">
@@ -69,6 +77,14 @@ export function RemindersCard({
       )}
     </section>
   );
+}
+
+/** Where a reminder opens (SAB-96): the commitment, the person entry or the pot it is about; else nowhere. */
+function reminderHref(r: Reminder): string | null {
+  if (r.kind === "due_today" || r.kind === "due_soon") return `#Commitment/${encodeURIComponent(r.id)}`;
+  if (r.kind === "back_late") return `#Person/${encodeURIComponent(r.id)}`;
+  if (r.kind === "running_out" && r.potId) return `#Pot/${encodeURIComponent(r.potId)}`;
+  return null;
 }
 
 function reminderKey(r: Reminder): string {
