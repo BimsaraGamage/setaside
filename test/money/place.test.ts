@@ -265,3 +265,68 @@ describe("a dollar place (spec 6, 8)", () => {
     expect(v.totalCountedMinor).toBe(1_000_000 + 12_609_900);
   });
 });
+
+describe("the difference with rupees short, covered from the dollars (spec 6, 8)", () => {
+  /** Rs 10,000 and $1,000 held, Rs 40,000 rent: Rs 30,000 short, $100 reserved at Rs 300. */
+  const short: CycleEntries = {
+    ...two,
+    commitments: [{ dueOn: "2026-12-20", currency: "LKR", plannedMinor: 4_000_000, state: "open" }],
+  };
+  const diffs = (lkr: number | null, usd: number | null, entries = short) =>
+    view([place("Bank", lkr), place("Dollar account", usd, { currency: "USD" })], entries).totals.map((t) => [
+      t.currency,
+      t.appMinor,
+      t.differenceMinor,
+    ]);
+
+  it("matches while the reserved dollars are still dollars", () => {
+    expect(diffs(1_000_000, 100_000)).toEqual([
+      ["LKR", 1_000_000, 0],
+      ["USD", 100_000, 0],
+    ]);
+  });
+
+  it("matches once the reserved dollars were changed into rupees and not entered", () => {
+    expect(diffs(4_000_000, 90_000)).toEqual([
+      ["LKR", 4_000_000, 0],
+      ["USD", 90_000, 0],
+    ]);
+  });
+
+  it("matches with part of them changed", () => {
+    expect(diffs(2_500_000, 95_000)).toEqual([
+      ["LKR", 2_500_000, 0],
+      ["USD", 95_000, 0],
+    ]);
+  });
+
+  it("takes no more than the reserved dollars as changed", () => {
+    expect(diffs(4_000_000, 80_000)).toEqual([
+      ["LKR", 4_000_000, 0],
+      ["USD", 90_000, -10_000],
+    ]);
+  });
+
+  it("still shows dollars gone missing with no rupees for them, on the rupee side", () => {
+    expect(diffs(1_000_000, 90_000)).toEqual([
+      ["LKR", 4_000_000, -3_000_000],
+      ["USD", 90_000, 0],
+    ]);
+  });
+
+  it("moves nothing while a dollar place has no balance", () => {
+    expect(diffs(4_000_000, null)).toEqual([
+      ["LKR", 1_000_000, 3_000_000],
+      ["USD", 100_000, null],
+    ]);
+  });
+
+  it("covers the whole shortfall exactly at a reserve rate with decimals", () => {
+    // Rs 30,000 short at Rs 323.33: $92.79 reserved (rounded up); all of it changed covers the Rs 30,000.
+    const entries = { ...short, countingRate: "323.33", reserveRate: "323.33" };
+    expect(diffs(4_000_000, 100_000 - 9_279, entries)).toEqual([
+      ["LKR", 4_000_000, 0],
+      ["USD", 100_000 - 9_279, 0],
+    ]);
+  });
+});
