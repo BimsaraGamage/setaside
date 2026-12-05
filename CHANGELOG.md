@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.33](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.32...setaside-v0.1.33) (2026-12-05)
+
+
+### Bug Fixes
+
+* **app:** back goes to the screen you came from inside the app ([#153](https://github.com/BimsaraGamage/setaside/issues/153)) ([8967a1e](https://github.com/BimsaraGamage/setaside/commit/8967a1ea64fe58b4ff72e6b96167733cd01e59c7))
+
 ## [0.1.32](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.31...setaside-v0.1.32) (2026-12-05)
 
 
