@@ -419,8 +419,14 @@ export function useCurrent(userId: string) {
   useEffect(() => {
     reload();
     const back = () => reload();
+    // Opened again (a phone app kept in memory, a tab): what changed elsewhere meanwhile shows (SAB-95).
+    const shown = () => document.visibilityState === "visible" && reload();
     window.addEventListener("online", back);
-    return () => window.removeEventListener("online", back);
+    document.addEventListener("visibilitychange", shown);
+    return () => {
+      window.removeEventListener("online", back);
+      document.removeEventListener("visibilitychange", shown);
+    };
   }, [reload]);
   return { data, error, offlineSince, reload };
 }
