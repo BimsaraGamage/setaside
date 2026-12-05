@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { checkConversion, conversionSplit, formatMoney, parseAmount, parseRate, todayView } from "../money";
 import { api } from "./api";
 import { currencyContext } from "./CurrencyChoice";
@@ -21,7 +21,18 @@ interface ConversionDraft {
 const addConversion = (json: ConversionDraft & { id: string }) => ok(api.api.conversions.$post({ json }));
 const removeConversion = (id: string) => ok(api.api.conversions[":id"].$delete({ param: { id } }));
 
-/** Change dollars: each save shows a toast with Undo (spec 2: the only undo is on screen). */
+/** The same conversion again, for Undo of a remove: same id, day and places. */
+const putBack = (c: Conversion) =>
+  addConversion({
+    id: c.id,
+    givenMinor: c.givenMinor,
+    receivedMinor: c.receivedMinor,
+    doneOn: c.doneOn,
+    fromPlaceId: c.fromPlaceId ?? null,
+    toPlaceId: c.toPlaceId ?? null,
+  });
+
+/** Change dollars: each save or remove shows a toast with Undo (spec 2: the only undo is on screen). */
 export function conversionActions({ done }: Toaster) {
   return {
     add: (c: ConversionDraft, text: string) => {
@@ -30,6 +41,9 @@ export function conversionActions({ done }: Toaster) {
         done(saved, { text, undo: () => removeConversion(id) }),
       );
     },
+    /** Removes a conversion of this cycle from the list (SAB-94); Undo puts it back. */
+    remove: (c: Conversion) =>
+      removeConversion(c.id).then((ok) => done(ok, { text: "Conversion removed", undo: () => putBack(c) })),
   };
 }
 
@@ -193,24 +207,74 @@ export function ChangeDollarsPage({
         {data.conversions.length === 0 ? (
           <p className="small mute">None yet.</p>
         ) : (
-          data.conversions.map((c) => <ConversionRow key={c.id} c={c} from={salaryCur} to={cur} />)
+          <ConversionList data={data} actions={actions} from={salaryCur} to={cur} />
         )}
       </section>
     </>
   );
 }
 
-function ConversionRow({ c, from, to }: { c: Conversion; from: string; to: string }) {
+/** This cycle's conversions; tap one to remove it, with Undo in the toast (SAB-94). */
+function ConversionList({
+  data,
+  actions,
+  from,
+  to,
+}: {
+  data: Ready;
+  actions: ConversionActions;
+  from: string;
+  to: string;
+}) {
+  const [open, setOpen] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      {data.conversions.map((c) => (
+        <Fragment key={c.id}>
+          <button
+            type="button"
+            className="li tap"
+            aria-expanded={open === c.id}
+            onClick={() => setOpen(open === c.id ? null : c.id)}
+          >
+            <ConversionLine c={c} from={from} to={to} />
+          </button>
+          {open === c.id && (
+            <div className="row">
+              <span className="tiny mute grow">
+                Takes it off; the counting rate goes back to the one before.
+              </span>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  await actions.remove(c);
+                  setBusy(false);
+                  setOpen(null);
+                }}
+              >
+                Remove
+              </button>
+            </div>
+          )}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+function ConversionLine({ c, from, to }: { c: Conversion; from: string; to: string }) {
   const gain = gainLabel(c.gainMinor, to);
   return (
-    <div className="li">
-      <span className="grow">
-        {formatMoney(c.givenMinor, from)} → {formatMoney(c.receivedMinor, to)}
-        <span className="tiny mute block">
-          {[dayLabel(c.doneOn), rateLabel(c.rate, from, to), gain].filter(Boolean).join(" · ")}
-        </span>
+    <span className="grow">
+      {formatMoney(c.givenMinor, from)} → {formatMoney(c.receivedMinor, to)}
+      <span className="tiny mute block">
+        {[dayLabel(c.doneOn), rateLabel(c.rate, from, to), gain].filter(Boolean).join(" · ")}
       </span>
-    </div>
+    </span>
   );
 }
 

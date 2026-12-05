@@ -164,7 +164,8 @@ const SQL = {
     where p.user_id = ?1 and a.cycle_id = (select id from last)`,
   /** This cycle's conversions (item 16). */
   conversions: `${CUR} select id, given_minor as givenMinor, received_minor as receivedMinor, rate,
-      covered_minor as coveredMinor, gain_minor as gainMinor, done_on as doneOn
+      covered_minor as coveredMinor, gain_minor as gainMinor, done_on as doneOn,
+      from_place_id as fromPlaceId, to_place_id as toPlaceId
     from conversion where user_id = ?1 and cycle_id = ${CUR_ID} order by done_on desc, created_at desc`,
   // Cards with what they owed before this cycle (item 18): the rows of `cardLines`.
   cards: `select id, name, currency, archived from card where user_id = ?1 order by created_at, id`,
@@ -304,6 +305,8 @@ export interface TodayRows {
     coveredMinor: number;
     gainMinor: number;
     doneOn: string;
+    fromPlaceId: string | null;
+    toPlaceId: string | null;
   };
   cards: { id: string; name: string; currency: string; archived: Bit };
   cardsSpent: CardTotal;

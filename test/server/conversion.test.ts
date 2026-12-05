@@ -97,6 +97,8 @@ describe("change dollars (item 16, spec 8)", () => {
         coveredMinor: 3_000_000,
         gainMinor: 100_000,
         doneOn: today(),
+        fromPlaceId: null,
+        toPlaceId: null,
       },
     ]);
     expect(now.savings).toContainEqual({
