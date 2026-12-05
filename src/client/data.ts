@@ -108,6 +108,9 @@ export interface Conversion {
   /** The rate gain (to rupee savings) or, below zero, the loss (out of free money). */
   gainMinor: number;
   doneOn: string;
+  /** The place the dollars came out of and the one the rupees went into (none moves no place). */
+  fromPlaceId?: string | null;
+  toPlaceId?: string | null;
 }
 
 /** A place money sits in (spec 6): a bank account or cash, in one currency. */

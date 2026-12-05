@@ -79,6 +79,20 @@ test("change dollars: the rate got becomes the counting rate, and this cycle's c
   await page.getByRole("link", { name: "← Back" }).click();
   await tabs.getByRole("link", { name: "Today" }).click();
   await expect(page.getByTestId("free-money")).toHaveText("Rs 42,000");
+
+  // A wrong conversion is removed later, after its toast is gone (SAB-94): the counting rate falls back to 300.
+  await tabs.getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: /Change USD/ }).click();
+  await list.getByRole("button", { name: /\$50 → Rs 16,000/ }).click();
+  await list.getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByRole("status")).toContainText("Conversion removed");
+  await expect(list).toContainText("None yet.");
+  await expect(page.getByLabel(/LKR for 1 USD/)).toHaveValue("300");
+
+  // Its Undo puts it back, rate and all.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(list).toContainText("$50 → Rs 16,000");
+  await expect(page.getByLabel(/LKR for 1 USD/)).toHaveValue("320");
 });
 
 test("salary day step 6: a new counting rate counts in the summary and becomes the counting rate", async ({
