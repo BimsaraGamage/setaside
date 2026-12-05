@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.30](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.29...setaside-v0.1.30) (2026-12-05)
+
+
+### Features
+
+* **conversions:** remove a conversion later, with Undo ([#147](https://github.com/BimsaraGamage/setaside/issues/147)) ([b4f6292](https://github.com/BimsaraGamage/setaside/commit/b4f6292ec1e0777b3d30b8427b5a61dd0ed28bc7))
+
 ## [0.1.29](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.28...setaside-v0.1.29) (2026-12-05)
 
 
