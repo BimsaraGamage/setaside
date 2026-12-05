@@ -32,6 +32,8 @@ test("new instalments, this cycle's payment set aside, pay extra, then pay it al
 
   // The plan page: progress, and Pay extra Rs 10,000 from free money.
   await main.getByRole("link", { name: "Money" }).click();
+  // Today's Phone rows are links too (SAB-96): wait for Money before clicking.
+  await expect(main.getByRole("link", { name: "Money" })).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: /Phone/ }).click();
   await expect(page.getByTestId("plan-of")).toHaveText("0 of 3 payments");
   await expect(page.getByTestId("plan-interest")).toContainText("of Rs 3,000");
