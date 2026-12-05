@@ -7,6 +7,8 @@ import { signInFreshToToday } from "./helpers";
 test("reminders: listed in the first cycle and after salary day, switched off in Settings, banner dismissed, phone alerts on hide the list", async ({
   page,
 }) => {
+  // A long journey (salary day, Settings twice, a reload, opening the bill): past the default 30 s on WebKit.
+  test.slow();
   await fakePush(page);
   await signInFreshToToday(page);
   const tabs = page.getByRole("navigation", { name: "Main" });
@@ -68,6 +70,12 @@ test("reminders: listed in the first cycle and after salary day, switched off in
   await page.reload();
   await expect(reminders.getByText("Rent due today · Rs 5,000")).toBeVisible();
   await expect(page.getByTestId("reminders-banner")).toHaveCount(0);
+
+  // Tapping the reminder opens the bill, where Pay is (SAB-96).
+  await reminders.getByRole("link", { name: "Rent due today · Rs 5,000" }).click();
+  await expect(page.getByRole("link", { name: "Pay", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "← Back" }).click();
+  await tabs.getByRole("link", { name: "Today" }).click();
 
   // Phone alerts on this device (item 26): turned on in Settings, Today's list goes; off again, it is back.
   await tabs.getByRole("link", { name: "Settings" }).click();

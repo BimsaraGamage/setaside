@@ -158,6 +158,8 @@ test("paid in the other currency: a dollar bill paid in rupees gives the dollars
   // Charged Rs 3,100: it counts as $10.33, so it finishes the bill.
   const tabs = page.getByRole("navigation", { name: "Main" });
   await tabs.getByRole("link", { name: "Plan" }).click();
+  // Today's Netflix rows are links too (SAB-96): wait for Plan before clicking.
+  await expect(tabs.getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: /Netflix/ }).click();
   await page.getByRole("link", { name: "Pay", exact: true }).click();
   await page.getByRole("radiogroup", { name: "Paid in" }).getByRole("radio", { name: "LKR" }).click();

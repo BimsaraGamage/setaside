@@ -34,6 +34,7 @@ test("add a card, spend on it, add its bill and pay part of it", async ({ page }
 
   // The card page: the balance, and the bill filled from it.
   await main.getByRole("link", { name: "Money" }).click();
+  await expect(main.getByRole("link", { name: "Money" })).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: /Visa/ }).click();
   await expect(page.getByTestId("card-balance")).toHaveText("Rs 500");
   await expect(page.getByLabel("Amount (LKR)")).toHaveValue("500");

@@ -56,6 +56,7 @@ test("take out for a prepayment, move the payback, salary day sets aside the nex
 
   // Plan: the payback, moved back to savings. It has no Delete and no Every cycle.
   await tabs.getByRole("link", { name: "Plan" }).click();
+  await expect(tabs.getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: /Gym Pays back savings Rs 1,000$/ }).click();
   await expect(page.getByText("Pays your savings back for a prepayment.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);

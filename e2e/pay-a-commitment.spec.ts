@@ -40,9 +40,9 @@ test("pay a commitment in parts, mark it finished, reopen it", async ({ page }) 
   await expect(upRow).toContainText("Paid Rs 100 of Rs 300");
   await expect(upRow).toContainText(/Rs 200$/);
 
-  // Second payment, Rs 250: paid more than planned, finishes it.
-  await main.getByRole("link", { name: "Plan" }).click();
-  await row.click();
+  // Second payment, Rs 250, started from its Next up row (SAB-96): paid more than planned, finishes it.
+  await nextUp.getByRole("link", { name: new RegExp(name) }).click();
+  await expect(page.getByTestId("still-to-pay")).toContainText("Paid Rs 100 · still to pay Rs 200");
   await page.getByRole("link", { name: "Pay", exact: true }).click();
   await expect(page.getByLabel("Amount paid (LKR)")).toHaveValue("200");
   await page.getByLabel("Amount paid (LKR)").fill("250");
