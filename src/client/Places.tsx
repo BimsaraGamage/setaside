@@ -17,6 +17,7 @@ import { api } from "./api";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
 import { dayLabel, entriesOf, type Place, type Ready } from "./data";
 import { newId } from "./id";
+import { BackLink, moveOn } from "./nav";
 import { toText } from "./SpendSheet";
 import type { Toaster } from "./toast";
 
@@ -210,9 +211,7 @@ export function PlacesPage({ data, actions }: { data: Ready; actions: PlaceActio
   return (
     <>
       <div className="row">
-        <a className="btn ghost link" href="#Money">
-          ← Back
-        </a>
+        <BackLink parent="Money" />
       </div>
       <h1>Where my money is</h1>
       {data.places.length === 0 && (
@@ -486,15 +485,13 @@ export function PlacePage({
     const done = await job();
     setBusy(false);
     if (!done) setFailed(true);
-    else if (leave) window.location.hash = "Places";
+    else if (leave) moveOn("Places");
     return done;
   }
 
   const back = (
     <div className="row">
-      <a className="btn ghost link" href="#Places">
-        ← Back
-      </a>
+      <BackLink parent="Places" />
     </div>
   );
   const nameField = (

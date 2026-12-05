@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import { formatMoney, type IncomeKind } from "../money";
 import { dayLabel, type Ready } from "./data";
+import { BackLink } from "./nav";
 import type { SavingsActions } from "./Savings";
 
 /** An income as the lists need it (SAB-90). */
@@ -101,9 +102,7 @@ export function IncomesPage({ data, actions }: { data: Ready; actions: SavingsAc
   return (
     <>
       <div className="row">
-        <a className="btn ghost link" href="#Money">
-          ← Back
-        </a>
+        <BackLink parent="Money" />
         <span className="grow" />
         <a className="btn link" href="#AddIncome">
           Add income

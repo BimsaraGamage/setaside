@@ -14,6 +14,7 @@ import type { CommitmentActions } from "./commitment-actions";
 import { type Commitment, dayLabel, entriesOf, type Payment, type Ready, useToday } from "./data";
 import { newId } from "./id";
 import { lastPlace, placesFor, rememberPlace } from "./last-place";
+import { BackLink, moveOn } from "./nav";
 import { toText } from "./SpendSheet";
 
 /** "Paid Rs 700 more than planned", "Rs 500 less than planned", or "As planned". */
@@ -103,9 +104,7 @@ export function PayPage({
     { ...entriesOf(data), commitments: data.commitments.map((k) => (k.id === c.id ? after : k)) },
     today,
   );
-  const back = () => {
-    window.location.hash = `Commitment/${c.id}`;
-  };
+  const back = () => moveOn(`Commitment/${c.id}`);
 
   async function run(job: () => Promise<boolean>) {
     setBusy(true);
@@ -119,9 +118,7 @@ export function PayPage({
   return (
     <>
       <div className="row">
-        <a className="btn ghost link" href={`#Commitment/${c.id}`}>
-          ← Back
-        </a>
+        <BackLink parent={`Commitment/${c.id}`} />
       </div>
       <h1>
         {editing ? (saving ? "Change move" : "Change payment") : saving ? "Move to savings" : "Pay"} ·{" "}

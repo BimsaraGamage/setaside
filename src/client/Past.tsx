@@ -14,6 +14,7 @@ import {
 import { api } from "./api";
 import { dayLabel, type Ready } from "./data";
 import { PastIncomes } from "./Incomes";
+import { BackLink } from "./nav";
 
 /** `GET /api/past`: ended cycles, newest first, with sums per currency. */
 interface PastList {
@@ -205,9 +206,7 @@ export function PastCyclePage({ data, id }: { data: Ready; id: string }) {
   return (
     <>
       <div className="row">
-        <a className="btn ghost link" href="#Past">
-          ← Back
-        </a>
+        <BackLink parent="Past" />
       </div>
       <Loading state={state} retry={retry}>
         {(p) => <PastCycleView data={data} past={p} />}

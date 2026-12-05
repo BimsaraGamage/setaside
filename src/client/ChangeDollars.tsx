@@ -4,6 +4,7 @@ import { api } from "./api";
 import { currencyContext } from "./CurrencyChoice";
 import { type Conversion, dayLabel, entriesOf, type Ready, useToday } from "./data";
 import { newId } from "./id";
+import { BackLink } from "./nav";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
 import type { Toaster } from "./toast";
 
@@ -127,9 +128,7 @@ export function ChangeDollarsPage({
   return (
     <>
       <div className="row">
-        <a className="btn ghost link" href="#Money">
-          ← Back
-        </a>
+        <BackLink parent="Money" />
       </div>
       <h1>Change {salaryCur}</h1>
       <section className="card stack">

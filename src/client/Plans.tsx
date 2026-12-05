@@ -20,6 +20,7 @@ import { api } from "./api";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
 import { type Commitment, dayLabel, entriesOf, type Plan, type Ready, useToday } from "./data";
 import { newId } from "./id";
+import { BackLink, moveOn } from "./nav";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
 import { toText } from "./SpendSheet";
 import type { Toaster } from "./toast";
@@ -184,9 +185,7 @@ function AmountField({
 
 const back = (
   <div className="row">
-    <a className="btn ghost link" href="#Money">
-      ← Back
-    </a>
+    <BackLink parent="Money" />
   </div>
 );
 
@@ -261,7 +260,7 @@ function NewPlan({ data, actions }: { data: Ready; actions: PlanActions }) {
     setFailed(false);
     const done = await actions.add(newId(), draft);
     setBusy(false);
-    if (done) window.location.hash = "Money";
+    if (done) moveOn("Money");
     else setFailed(true);
   }
 
@@ -393,7 +392,7 @@ function PlanProgressPage({ data, plan: p, actions }: { data: Ready; plan: Plan;
     setFailed(false);
     const done = await actions.remove(p);
     setBusy(false);
-    if (done) window.location.hash = "Money";
+    if (done) moveOn("Money");
     else setFailed(true);
   }
 

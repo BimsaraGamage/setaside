@@ -50,6 +50,9 @@ test("add a card, spend on it, add its bill and pay part of it", async ({ page }
   await expect(page.getByRole("status")).toContainText("Payment saved");
   await expect(page.getByTestId("card-bill-note")).toContainText("balance Rs 300");
 
+  // Back goes the way it came (SAB-97): the card page, then Money.
+  await page.getByRole("link", { name: "← Back" }).click();
+  await expect(page.getByTestId("card-balance")).toBeVisible();
   await page.getByRole("link", { name: "← Back" }).click();
   await main.getByRole("link", { name: "Today" }).click();
   await expect(page.getByTestId("free-money")).toHaveText("Rs 89,500");

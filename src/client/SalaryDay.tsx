@@ -42,6 +42,7 @@ import { dayLabel, entriesOf, potEntry, type Ready, useToday } from "./data";
 import { goalEntry } from "./Goals";
 import { newId } from "./id";
 import { lastPlace, placesFor, rememberPlace } from "./last-place";
+import { BackLink, moveOn } from "./nav";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
 import { placesOf } from "./Places";
 import { toText } from "./SpendSheet";
@@ -430,7 +431,7 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
       },
     });
     setBusy(false);
-    if (done) window.location.hash = "Today";
+    if (done) moveOn("Today");
     else setFailed(true);
   }
 
@@ -448,9 +449,7 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
   return (
     <>
       <div className="row">
-        <a className="btn ghost link" href="#Plan">
-          ← Back
-        </a>
+        <BackLink parent="Plan" />
       </div>
       <p className="tiny mute">
         Salary day · step {at + 1} of {STEPS.length}

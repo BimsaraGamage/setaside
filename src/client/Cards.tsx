@@ -12,6 +12,7 @@ import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice"
 import type { CommitmentActions } from "./commitment-actions";
 import { type Card, cardBalance, dayLabel, type Ready, type Spend, useToday } from "./data";
 import { newId } from "./id";
+import { BackLink, moveOn } from "./nav";
 import { toText } from "./SpendSheet";
 import { SpendRow } from "./Spends";
 import type { Toaster } from "./toast";
@@ -122,14 +123,12 @@ export function CardPage({
     const done = await job();
     setBusy(false);
     if (!done) setFailed(true);
-    else if (leave) window.location.hash = "Money";
+    else if (leave) moveOn("Money");
   }
 
   const back = (
     <div className="row">
-      <a className="btn ghost link" href="#Money">
-        ← Back
-      </a>
+      <BackLink parent="Money" />
     </div>
   );
   const nameField = (

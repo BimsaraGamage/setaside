@@ -30,7 +30,10 @@ test("split a bill three ways from Add a spend, then one person pays back", asyn
   await expect(page.getByTestId("person-owed-Janith")).toContainText("Owes you Rs 3,000");
   await expect(page.getByTestId("person-owed-Niyomal")).toContainText("Owes you Rs 3,000");
   await expect(page.getByRole("link", { name: /Janith/ })).toContainText("back by");
+  // Back goes where the split started, Today, not to the used form (SAB-97).
   await page.getByRole("link", { name: "← Back" }).click();
+  await expect(page.getByTestId("free-money")).toBeVisible();
+  await main.getByRole("link", { name: "Money" }).click();
   await page.getByRole("link", { name: /^Spends/ }).click();
   await expect(page.getByText("Drinks night food")).toBeVisible();
   await page.getByRole("link", { name: "← Back" }).click();

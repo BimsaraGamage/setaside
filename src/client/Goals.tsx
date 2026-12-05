@@ -21,6 +21,7 @@ import { api } from "./api";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
 import { type Commitment, dayLabel, entriesOf, type Goal, type Ready, useToday } from "./data";
 import { newId } from "./id";
+import { BackLink, moveOn } from "./nav";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
 import { toText } from "./SpendSheet";
 import type { Toaster } from "./toast";
@@ -324,14 +325,12 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
     const done = await job();
     setBusy(false);
     if (!done) setFailed(true);
-    else if (leave) window.location.hash = "Savings";
+    else if (leave) moveOn("Savings");
   }
 
   const back = (
     <div className="row">
-      <a className="btn ghost link" href="#Savings">
-        ← Back
-      </a>
+      <BackLink parent="Savings" />
     </div>
   );
   const form = (
@@ -629,16 +628,14 @@ export function GoalSpendPage({ data, goal, actions }: { data: Ready; goal: Goal
     place.remember();
     const done = await actions.spend(goal, amountMinor, note.trim(), place.placeId);
     setBusy(false);
-    if (done) window.location.hash = `Goal/${goal.id}`;
+    if (done) moveOn(`Goal/${goal.id}`);
     else setFailed(true);
   }
 
   return (
     <>
       <div className="row">
-        <a className="btn ghost link" href={`#Goal/${goal.id}`}>
-          ← Back
-        </a>
+        <BackLink parent={`Goal/${goal.id}`} />
       </div>
       <h1>Spend from {goal.name}</h1>
       <section className="card stack">

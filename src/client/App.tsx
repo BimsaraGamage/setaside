@@ -10,6 +10,7 @@ import { FeedbackHost, openFeedback } from "./Feedback";
 import { FirstUse } from "./FirstUse";
 import { GoalPage, GoalSpendPage, goalActions } from "./Goals";
 import { IncomesPage } from "./Incomes";
+import { BackLink } from "./nav";
 import { agoLabel, clearCopy, readCopy } from "./offline-copy";
 import { PastCyclePage, PastList } from "./Past";
 import { PayPage } from "./Pay";
@@ -248,9 +249,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
         {tab === "Commitment" &&
           (id && !editing ? (
             <>
-              <a className="btn ghost link" href="#Plan">
-                ← Back
-              </a>
+              <BackLink parent="Plan" />
               <p className="mute">This commitment is no longer here.</p>
             </>
           ) : (
@@ -268,9 +267,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             />
           ) : (
             <>
-              <a className="btn ghost link" href="#Plan">
-                ← Back
-              </a>
+              <BackLink parent="Plan" />
               <p className="mute">This payment is no longer here.</p>
             </>
           ))}
@@ -286,9 +283,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             />
           ) : (
             <>
-              <a className="btn ghost link" href="#Plan">
-                ← Back
-              </a>
+              <BackLink parent="Plan" />
               <p className="mute">This pot is no longer here.</p>
             </>
           ))}
@@ -310,9 +305,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             <GoalPage key={id ?? "new"} data={ready} editing={goal} actions={goals} />
           ) : (
             <>
-              <a className="btn ghost link" href="#Savings">
-                ← Back
-              </a>
+              <BackLink parent="Savings" />
               <p className="mute">This goal is no longer here.</p>
             </>
           ))}
@@ -321,9 +314,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             <GoalSpendPage key={goal.id} data={ready} goal={goal} actions={goals} />
           ) : (
             <>
-              <a className="btn ghost link" href="#Savings">
-                ← Back
-              </a>
+              <BackLink parent="Savings" />
               <p className="mute">This goal is no longer here.</p>
             </>
           ))}
@@ -347,9 +338,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             <PersonPage key={person.id} data={ready} person={person} actions={people} />
           ) : (
             <>
-              <a className="btn ghost link" href="#People">
-                ← Back
-              </a>
+              <BackLink parent="People" />
               <p className="mute">This entry is no longer here.</p>
             </>
           ))}
@@ -365,9 +354,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             />
           ) : (
             <>
-              <a className="btn ghost link" href="#Money">
-                ← Back
-              </a>
+              <BackLink parent="Money" />
               <p className="mute">This card is no longer here.</p>
             </>
           ))}
@@ -377,9 +364,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             <PlacePage key={id ?? "new"} data={ready} editing={place} actions={places} />
           ) : (
             <>
-              <a className="btn ghost link" href="#Places">
-                ← Back
-              </a>
+              <BackLink parent="Places" />
               <p className="mute">This place is no longer here.</p>
             </>
           ))}
@@ -388,9 +373,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             <PlanPage key={id ?? "new"} data={ready} editing={plan} actions={plans} />
           ) : (
             <>
-              <a className="btn ghost link" href="#Money">
-                ← Back
-              </a>
+              <BackLink parent="Money" />
               <p className="mute">This plan is no longer here.</p>
             </>
           ))}
