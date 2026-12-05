@@ -11,6 +11,7 @@ import { screenOf } from "./trail";
 const TABS = ["Today", "Plan", "Money", "Past", "Settings"];
 const KEY = "setaside-back";
 const MOST = 30;
+// Plain indexing, not `.at()`: older iPhones (Safari before 15.4) do not have it.
 
 /** The list after moving to `screen`. */
 export function walked(list: readonly string[], screen: string): string[] {
@@ -26,7 +27,7 @@ const here = () => screenOf(window.location.hash);
 function saved(): string[] {
   try {
     const raw: unknown = JSON.parse(sessionStorage.getItem(KEY) ?? "null");
-    if (Array.isArray(raw) && raw.every((s) => typeof s === "string") && raw.at(-1) === here()) {
+    if (Array.isArray(raw) && raw.every((s) => typeof s === "string") && raw[raw.length - 1] === here()) {
       return raw.slice(-MOST);
     }
   } catch {
@@ -57,7 +58,7 @@ function keep(next: string[]) {
 
 /** The screen Back goes to: the one before this on the list, else `parent`. */
 export function backTo(parent: string): string {
-  return list.length >= 2 && list.at(-1) === here() ? (list.at(-2) as string) : parent;
+  return list.length >= 2 && list[list.length - 1] === here() ? (list[list.length - 2] as string) : parent;
 }
 
 /** Goes back, as "← Back" would (after saving or deleting on a page). */
