@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.34](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.33...setaside-v0.1.34) (2026-12-05)
+
+
+### Bug Fixes
+
+* **app:** back works on older iPhones without Array.at ([#155](https://github.com/BimsaraGamage/setaside/issues/155)) ([cec037b](https://github.com/BimsaraGamage/setaside/commit/cec037b9f358a21ab225066c04ad028bde1dcfcf))
+
 ## [0.1.33](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.32...setaside-v0.1.33) (2026-12-05)
 
 
