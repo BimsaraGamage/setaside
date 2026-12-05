@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.35](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.34...setaside-v0.1.35) (2026-12-05)
+
+
+### Performance Improvements
+
+* **worker:** salary day writes as fixed SQL in one batch ([#157](https://github.com/BimsaraGamage/setaside/issues/157)) ([0984778](https://github.com/BimsaraGamage/setaside/commit/09847781801e2973dc7482277b71bd308dde6785))
+
 ## [0.1.34](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.33...setaside-v0.1.34) (2026-12-05)
 
 
