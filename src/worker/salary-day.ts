@@ -45,6 +45,7 @@ import {
   savingsMovement,
   spend,
 } from "./db/schema";
+import { type Write, writeBatch } from "./fixed-write";
 import { json } from "./json";
 import { placeId } from "./place-use";
 import {
@@ -60,6 +61,36 @@ import type { SignedIn } from "./user-check";
 import { readForWrite } from "./write-read";
 
 const name = z.string().transform((n) => n.trim());
+
+// Salary day's writes as fixed SQL (SAB-98, rules in `fixed-write.ts`): `?1` the user, the row's
+// id `?2`, its other values in order, the one time salary day stamps every row with last.
+const INSERT_CYCLE = `insert into cycle (id, user_id, started_on, expected_salary_on, reserve_rate,
+  created_at, updated_at) values (?2, ?1, ?3, ?4, ?5, ?6, ?6)`;
+const INSERT_INCOME = `insert into income (id, user_id, cycle_id, kind, currency, amount_minor,
+  to_savings_minor, received_on, place_id, created_at, updated_at)
+  values (?2, ?1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)`;
+const INSERT_COUNTING_RATE = `insert into counting_rate (id, user_id, rate, set_at, created_at, updated_at)
+  values (?2, ?1, ?3, ?4, ?4, ?4)`;
+const INSERT_TEMPLATE = `insert into recurring_commitment (id, user_id, currency, name, kind,
+  usual_amount_minor, usual_day, card_id, created_at, updated_at)
+  values (?2, ?1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)`;
+const UPDATE_TEMPLATE = `update recurring_commitment set name = ?3, kind = ?4, usual_amount_minor = ?5,
+  usual_day = ?6, card_id = ?7, updated_at = ?8 where user_id = ?1 and id = ?2`;
+const DELETE_TEMPLATE = `delete from recurring_commitment where user_id = ?1 and id = ?2`;
+const INSERT_COMMITMENT = `insert into commitment (id, user_id, cycle_id, recurring_id, name, kind,
+  currency, planned_minor, due_on, carried_from_id, prepayment_id, card_id, plan_id, person_debt_id,
+  goal_id, created_at, updated_at)
+  values (?2, ?1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16)`;
+const SET_STATE = `update commitment set state = ?3, updated_at = ?4 where user_id = ?1 and id = ?2`;
+const INSERT_PAYMENT = `insert into commitment_payment (id, user_id, commitment_id, currency,
+  amount_minor, paid_on, place_id, created_at, updated_at) values (?2, ?1, ?3, ?4, ?5, ?6, ?7, ?8, ?8)`;
+const INSERT_CLOSE = `insert into cycle_close (id, user_id, cycle_id, next_cycle_id, currency,
+  leftover_minor, leftover_correction_minor, leftover_to_savings_minor, overspend_choice, undo,
+  created_at, updated_at) values (?2, ?1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)`;
+const INSERT_POT = `insert into pot (id, user_id, name, currency, usual_amount_minor, created_at, updated_at)
+  values (?2, ?1, ?3, ?4, ?5, ?6, ?6)`;
+const INSERT_ALLOCATION = `insert into pot_allocation (id, user_id, pot_id, cycle_id, amount_minor,
+  created_at, updated_at) values (?2, ?1, ?3, ?4, ?5, ?6, ?6)`;
 
 const salaryDayBody = z.object({
   cycleId: z.uuid(),
@@ -406,9 +437,7 @@ export const salaryDay = new Hono<SignedIn>()
     const haveTemplate = new Map(r.templates.map((t) => [t.id, templateBefore(t)]));
 
     // One time for every row salary day writes: Undo is allowed while nothing is newer (item 13).
-    const at = new Date();
-    const stamp = { createdAt: at, updatedAt: at };
-    const touched = { updatedAt: at };
+    const ms = Date.now();
     const undo: SalaryDayUndo = {
       templates: [],
       potsMade: potRows.filter((p) => !p.old).map((p) => p.id),
@@ -420,103 +449,74 @@ export const salaryDay = new Hono<SignedIn>()
       if (!undo.templates.some((t) => t.id === id)) undo.templates.push({ id, before });
     };
 
-    const writes: BatchItem<"sqlite">[] = [
-      db.insert(cycle).values({
-        ...stamp,
-        id: b.cycleId,
-        userId,
-        startedOn: b.receivedOn,
-        expectedSalaryOn: b.expectedSalaryOn,
+    const writes: Write[] = [
+      [
+        INSERT_CYCLE,
+        b.cycleId,
+        b.receivedOn,
+        b.expectedSalaryOn,
         // The counting rate when salary day was confirmed (spec 8): rupee set-asides are reserved at it.
-        reserveRate: b.countingRate?.rate ?? now.countingRate ?? null,
-      }),
-      db.insert(income).values({
-        ...stamp,
-        id: b.incomeId,
-        userId,
-        cycleId: b.cycleId,
-        kind: "salary",
-        currency: now.settings.salaryCurrency,
-        amountMinor: b.salaryMinor,
-        receivedOn: b.receivedOn,
-        placeId: b.placeId ?? null,
-      }),
+        b.countingRate?.rate ?? now.countingRate ?? null,
+        ms,
+      ],
+      [
+        INSERT_INCOME,
+        b.incomeId,
+        b.cycleId,
+        "salary",
+        now.settings.salaryCurrency,
+        b.salaryMinor,
+        0,
+        b.receivedOn,
+        b.placeId ?? null,
+        ms,
+      ],
     ];
     if (b.countingRate) {
       // Step 6's rate is the newest counting rate from now on (spec 6, 8).
-      writes.push(
-        db
-          .insert(countingRate)
-          .values({ ...stamp, id: b.countingRate.id, userId, rate: b.countingRate.rate, setAt: at }),
-      );
+      writes.push([INSERT_COUNTING_RATE, b.countingRate.id, b.countingRate.rate, ms]);
     }
     for (const k of b.commitments) {
-      const template = {
-        name: k.name,
-        // A payback or plan payment is never Every cycle (checked above).
-        kind: k.kind as "bill" | "savings" | "card_bill",
-        usualAmountMinor: k.plannedMinor,
-        usualDay: usualDayOf(k.dueOn),
-        cardId: cardOf(k),
-      };
+      // A payback or plan payment is never Every cycle (checked above).
+      const template = [k.name, k.kind, k.plannedMinor, usualDayOf(k.dueOn), cardOf(k)] as const;
       let recurringId: string | null = null;
       if (k.recurringId && k.everyCycle) {
         recurringId = k.recurringId;
         const before = haveTemplate.get(k.recurringId);
         if (!before) {
           keep(k.recurringId, null);
-          writes.push(
-            db
-              .insert(recurringCommitment)
-              .values({ ...stamp, id: k.recurringId, userId, currency: k.currency ?? cur, ...template }),
-          );
+          writes.push([INSERT_TEMPLATE, k.recurringId, k.currency ?? cur, ...template, ms]);
         } else if (!k.carriedFromId) {
           // The amount and day confirmed today become the last ones (spec 3).
           keep(k.recurringId, before);
-          writes.push(
-            db
-              .update(recurringCommitment)
-              .set({ ...template, ...touched })
-              .where(and(mine(recurringCommitment), eq(recurringCommitment.id, k.recurringId))),
-          );
+          writes.push([UPDATE_TEMPLATE, k.recurringId, ...template, ms]);
         }
       } else if (k.recurringId && haveTemplate.has(k.recurringId)) {
         // "Every cycle" switched off on a filled one: it stops repeating.
         keep(k.recurringId, haveTemplate.get(k.recurringId) ?? null);
-        writes.push(
-          db
-            .delete(recurringCommitment)
-            .where(and(mine(recurringCommitment), eq(recurringCommitment.id, k.recurringId))),
-        );
+        writes.push([DELETE_TEMPLATE, k.recurringId]);
       }
-      writes.push(
-        db.insert(commitment).values({
-          ...stamp,
-          id: k.id,
-          userId,
-          cycleId: b.cycleId,
-          recurringId,
-          name: k.name,
-          kind: k.kind,
-          currency: k.currency ?? cur,
-          plannedMinor: k.plannedMinor,
-          dueOn: k.dueOn,
-          carriedFromId: k.carriedFromId ?? null,
-          prepaymentId: prepaymentOf(k),
-          cardId: cardOf(k),
-          planId: planOf(k),
-          personDebtId: personDebtOf(k),
-          goalId: goalOf(k),
-        }),
-      );
+      writes.push([
+        INSERT_COMMITMENT,
+        k.id,
+        b.cycleId,
+        recurringId,
+        k.name,
+        k.kind,
+        k.currency ?? cur,
+        k.plannedMinor,
+        k.dueOn,
+        k.carriedFromId ?? null,
+        prepaymentOf(k),
+        cardOf(k),
+        planOf(k),
+        personDebtOf(k),
+        goalOf(k),
+        ms,
+      ]);
       if (k.carriedFromId) {
         undo.reopened.push({ id: k.carriedFromId, state: "open" });
-        writes.push(
-          db
-            .update(commitment)
-            .set({ ...touched, state: "carried" })
-            .where(and(mine(commitment), eq(commitment.id, k.carriedFromId))),
-        );
+        writes.push([SET_STATE, k.carriedFromId, "carried", ms]);
       }
     }
     // Step 2: last cycle's unpaid commitments. The ended cycle's only writes are these (spec 2).
@@ -524,156 +524,117 @@ export const salaryDay = new Hono<SignedIn>()
       const k = unpaidById.get(u.id);
       if (!k) continue;
       const rest = stillToPayMinor(k);
-      const old = and(mine(commitment), eq(commitment.id, k.id));
       undo.reopened.push({ id: k.id, state: k.state });
       if (u.choice === "paid") {
         if (rest > 0 && u.newId) {
           undo.payments.push(u.newId);
-          writes.push(
-            db.insert(commitmentPayment).values({
-              ...stamp,
-              id: u.newId,
-              userId,
-              commitmentId: k.id,
-              currency: k.currency,
-              amountMinor: rest,
-              paidOn: paidItOn(k.dueOn, now.cycle.startedOn, b.receivedOn),
-              placeId: paidFrom(u),
-            }),
-          );
+          writes.push([
+            INSERT_PAYMENT,
+            u.newId,
+            k.id,
+            k.currency,
+            rest,
+            paidItOn(k.dueOn, now.cycle.startedOn, b.receivedOn),
+            paidFrom(u),
+            ms,
+          ]);
         }
-        writes.push(
-          db
-            .update(commitment)
-            .set({ ...touched, state: "finished" })
-            .where(old),
-        );
+        writes.push([SET_STATE, k.id, "finished", ms]);
       } else if (u.choice === "drop") {
-        writes.push(
-          db
-            .update(commitment)
-            .set({ ...touched, state: "dropped" })
-            .where(old),
-        );
+        writes.push([SET_STATE, k.id, "dropped", ms]);
       } else if (u.newId) {
         // Carried: its still to pay, due as before, so it shows as late (spec 3).
         writes.push(
-          db.insert(commitment).values({
-            ...stamp,
-            id: u.newId,
-            userId,
-            cycleId: b.cycleId,
-            name: k.name,
-            kind: k.kind,
-            currency: k.currency,
-            plannedMinor: rest,
-            dueOn: k.dueOn,
-            carriedFromId: k.id,
-            cardId: k.cardId,
-            planId: k.planId,
-            personDebtId: k.personDebtId,
-            prepaymentId: k.prepaymentId,
-            goalId: k.goalId,
-          }),
-          db
-            .update(commitment)
-            .set({ ...touched, state: "carried" })
-            .where(old),
+          [
+            INSERT_COMMITMENT,
+            u.newId,
+            b.cycleId,
+            null,
+            k.name,
+            k.kind,
+            k.currency,
+            rest,
+            k.dueOn,
+            k.id,
+            k.prepaymentId,
+            k.cardId,
+            k.planId,
+            k.personDebtId,
+            k.goalId,
+            ms,
+          ],
+          [SET_STATE, k.id, "carried", ms],
         );
       }
     }
     // Step 3: the leftover (or what is in hand) to savings and the new cycle, with carried ones' money.
     const brought = broughtIn(b.close, leftover);
-    writes.push(
-      db.insert(cycleClose).values({
-        ...stamp,
-        id: b.close.closeId,
-        userId,
-        cycleId: now.cycle.id,
-        nextCycleId: b.cycleId,
-        currency: cur,
-        // Kept for Past's "how it ended" (item 21).
-        leftoverMinor: leftover.leftoverMinor,
-        leftoverCorrectionMinor: brought.correctionMinor,
-        leftoverToSavingsMinor: brought.toSavingsMinor,
-        overspendChoice: b.close.overspend,
-        // Complete here: step 4's and step 2's entries are in, pots made are known.
-        undo,
-      }),
-    );
+    writes.push([
+      INSERT_CLOSE,
+      b.close.closeId,
+      now.cycle.id,
+      b.cycleId,
+      cur,
+      // Kept for Past's "how it ended" (item 21).
+      leftover.leftoverMinor,
+      brought.correctionMinor,
+      brought.toSavingsMinor,
+      b.close.overspend,
+      // Complete here: step 4's and step 2's entries are in, pots made are known.
+      JSON.stringify(undo),
+      ms,
+    ]);
     if (brought.amountMinor !== 0 || brought.toSavingsMinor !== 0) {
-      writes.push(
-        db.insert(income).values({
-          ...stamp,
-          id: b.close.leftoverIncomeId,
-          userId,
-          cycleId: b.cycleId,
-          kind: "leftover",
-          currency: cur,
-          amountMinor: brought.amountMinor,
-          toSavingsMinor: brought.toSavingsMinor,
-          receivedOn: b.receivedOn,
-        }),
-      );
+      writes.push([
+        INSERT_INCOME,
+        b.close.leftoverIncomeId,
+        b.cycleId,
+        "leftover",
+        cur,
+        brought.amountMinor,
+        brought.toSavingsMinor,
+        b.receivedOn,
+        null,
+        ms,
+      ]);
     }
     // Two currencies: the salary currency's leftover to dollar savings and the new cycle (item 16).
     const salaryCur = now.currencies.salaryCurrency;
     if (salaryBrought && salaryCur && b.close.salaryCloseId) {
-      writes.push(
-        db.insert(cycleClose).values({
-          ...stamp,
-          id: b.close.salaryCloseId,
-          userId,
-          cycleId: now.cycle.id,
-          nextCycleId: b.cycleId,
-          currency: salaryCur,
-          leftoverMinor: salaryLeftover,
-          leftoverCorrectionMinor: salaryBrought.correctionMinor,
-          leftoverToSavingsMinor: salaryBrought.toSavingsMinor,
-        }),
-      );
+      writes.push([
+        INSERT_CLOSE,
+        b.close.salaryCloseId,
+        now.cycle.id,
+        b.cycleId,
+        salaryCur,
+        salaryLeftover,
+        salaryBrought.correctionMinor,
+        salaryBrought.toSavingsMinor,
+        null,
+        null,
+        ms,
+      ]);
     }
     if (salaryBrought && salaryIncome && salaryCur && b.close.salaryLeftoverIncomeId) {
-      writes.push(
-        db.insert(income).values({
-          ...stamp,
-          id: b.close.salaryLeftoverIncomeId,
-          userId,
-          cycleId: b.cycleId,
-          kind: "leftover",
-          currency: salaryCur,
-          amountMinor: salaryBrought.amountMinor,
-          toSavingsMinor: salaryBrought.toSavingsMinor,
-          receivedOn: b.receivedOn,
-        }),
-      );
+      writes.push([
+        INSERT_INCOME,
+        b.close.salaryLeftoverIncomeId,
+        b.cycleId,
+        "leftover",
+        salaryCur,
+        salaryBrought.amountMinor,
+        salaryBrought.toSavingsMinor,
+        b.receivedOn,
+        null,
+        ms,
+      ]);
     }
     for (const p of potRows) {
-      if (!p.old) {
-        writes.push(
-          db.insert(pot).values({
-            ...stamp,
-            id: p.id,
-            userId,
-            name: p.name,
-            currency: p.currency,
-            usualAmountMinor: p.usualAmountMinor,
-          }),
-        );
-      }
-      writes.push(
-        db.insert(potAllocation).values({
-          ...stamp,
-          id: p.allocationId,
-          userId,
-          potId: p.id,
-          cycleId: b.cycleId,
-          amountMinor: p.amountMinor,
-        }),
-      );
+      if (!p.old) writes.push([INSERT_POT, p.id, p.name, p.currency, p.usualAmountMinor, ms]);
+      writes.push([INSERT_ALLOCATION, p.allocationId, p.id, b.cycleId, p.amountMinor, ms]);
     }
     try {
-      await db.batch(writes as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
+      await writeBatch(c, writes);
     } catch {
       // An id is already in use (or the salary was entered twice at once).
       return c.json({ error: "conflict" as const }, 409);
