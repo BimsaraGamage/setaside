@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.32](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.31...setaside-v0.1.32) (2026-12-05)
+
+
+### Bug Fixes
+
+* **today:** Next up rows and reminders open their item ([#151](https://github.com/BimsaraGamage/setaside/issues/151)) ([0cbf9e1](https://github.com/BimsaraGamage/setaside/commit/0cbf9e16e3208ec7101dc0d2c7be5bf343471c0d))
+
 ## [0.1.31](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.30...setaside-v0.1.31) (2026-12-05)
 
 
