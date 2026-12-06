@@ -6,6 +6,7 @@ import {
   checkPlace,
   freeHeldMinor,
   freeMoney,
+  isAlertBelow,
   isPlaceBalance,
   type PlaceEntry,
   placesView,
@@ -83,6 +84,14 @@ describe("a place (spec 6)", () => {
     expect(isPlaceBalance(-1)).toBe(false);
     expect(isPlaceBalance(10.5)).toBe(false);
     expect(isPlaceBalance(Number.NaN)).toBe(false);
+  });
+
+  it("alerts below a level above zero, in whole minor units, or not at all (SAB-102)", () => {
+    expect(isAlertBelow(null)).toBe(true);
+    expect(isAlertBelow(100_000)).toBe(true);
+    expect(isAlertBelow(0)).toBe(false);
+    expect(isAlertBelow(-1)).toBe(false);
+    expect(isAlertBelow(10.5)).toBe(false);
   });
 });
 

@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 import * as z from "zod";
-import { checkPlace, checkPlaceMove, isPlaceBalance, PLACES_MAX } from "../money";
+import { checkPlace, checkPlaceMove, isAlertBelow, isPlaceBalance, PLACES_MAX } from "../money";
 import { current } from "./current";
 import { place, placeCheck, placeMove } from "./db/schema";
 import { json } from "./json";
@@ -27,6 +27,8 @@ const changePlace = z
     kind: z.string(),
     /** "Stop using this place", or use it again. */
     archived: z.boolean(),
+    /** Alert below this balance (SAB-102); null: no alert. */
+    alertBelowMinor: z.number().nullable(),
   })
   .partial();
 
@@ -132,11 +134,17 @@ export const places = new Hono<SignedIn>()
     const old = await db.query.place.findFirst({ where: and(mine(place), eq(place.id, id)) });
     if (!now || !old) return c.json({ error: "not_found" as const }, 404);
     const next = { ...old, ...b };
-    const problems = checkPlace(next, now.currencies);
+    const problems: string[] = checkPlace(next, now.currencies);
+    if (!isAlertBelow(next.alertBelowMinor)) problems.push("alertBelow");
     if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
     await db
       .update(place)
-      .set({ name: next.name, kind: next.kind as "spending" | "kept", archived: next.archived })
+      .set({
+        name: next.name,
+        kind: next.kind as "spending" | "kept",
+        archived: next.archived,
+        alertBelowMinor: next.alertBelowMinor,
+      })
       .where(and(mine(place), eq(place.id, id)));
     return c.json({ ok: true as const });
   })

@@ -52,6 +52,11 @@ export function isPlaceBalance(minor: unknown): minor is Minor {
   return typeof minor === "number" && Number.isSafeInteger(minor) && minor >= 0;
 }
 
+/** A place's Alert below level (SAB-102): above zero, in whole minor units; null for no alert. */
+export function isAlertBelow(minor: unknown): minor is Minor | null {
+  return minor === null || (typeof minor === "number" && Number.isSafeInteger(minor) && minor > 0);
+}
+
 /** A place as the check of an entry that moves it needs it. */
 export type PlaceRef = Pick<PlaceEntry, "id" | "currency" | "archived">;
 

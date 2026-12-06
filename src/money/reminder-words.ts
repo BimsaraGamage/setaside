@@ -3,7 +3,8 @@ import type { CommitmentEntry } from "./commitment";
 import type { ConversionEntry } from "./conversion";
 import type { CycleEntries, DayChoiceEntry, IncomeEntry } from "./cycle";
 import type { Day } from "./days";
-import { type Reminder, type ReminderSettings, reminders } from "./reminders";
+import { type PlaceOut, placeBalanceMinor } from "./place";
+import { type LowBalancePlace, type Reminder, type ReminderSettings, reminders } from "./reminders";
 import type { Speed } from "./speed";
 import type { SpendEntry } from "./spend";
 
@@ -71,6 +72,8 @@ export function reminderText(r: Reminder): string {
       if (asks.length > 0) parts.push(`Salary day will ask about ${asks.join(" and ")}`);
       return parts.join(" · ");
     }
+    case "low_balance":
+      return `${r.name} is low: ${formatMoney(r.balanceMinor, r.currency)} · alert below ${formatMoney(r.alertBelowMinor, r.currency)}`;
     case "spend_nudge": {
       const ask = "Any spends today? Add them with +";
       if (r.toFinish === 0) return ask;
@@ -80,8 +83,9 @@ export function reminderText(r: Reminder): string {
   }
 }
 
-/** A reminder's subject, for "send once" (spec 12): the commitment, the pot or free money, or none. */
+/** A reminder's subject, for "send once" (spec 12): the commitment, the pot or free money, the place, or none. */
 export function reminderSubject(r: Reminder): string | null {
+  if (r.kind === "low_balance") return r.placeId;
   if (r.kind === "due_today" || r.kind === "due_soon" || r.kind === "back_late") return r.id;
   if (r.kind === "running_out") return r.potId ?? "free";
   return null;
@@ -119,6 +123,31 @@ export interface CurrentData {
     settledOn: Day | null;
     backBy: Day | null;
   }[];
+  /** Places with the balance last typed and what entries moved since (SAB-50, SAB-51); the level of SAB-102. */
+  places?: PlaceRow[];
+}
+
+/** A place row of Today's read, as the low balance reminder needs it. */
+export interface PlaceRow {
+  id: string;
+  name: string;
+  currency: string;
+  archived: boolean;
+  balanceMinor: Minor | null;
+  movedMinor?: Minor | null;
+  alertBelowMinor?: Minor | null;
+}
+
+/** The places with their balance now (spec 6), less this phone's unsent entries out of them (SAB-102). */
+export function lowBalancePlaces(places: PlaceRow[], unsent: PlaceOut[] = []): LowBalancePlace[] {
+  return places.map((p) => ({
+    id: p.id,
+    name: p.name,
+    currency: p.currency,
+    archived: p.archived,
+    balanceMinor: placeBalanceMinor(p, unsent),
+    alertBelowMinor: p.alertBelowMinor ?? null,
+  }));
 }
 
 /** A pot as the money rules need it. */
@@ -171,8 +200,16 @@ export function entriesOf(data: CurrentData) {
   } satisfies CycleEntries;
 }
 
-/** Today's reminders from the current cycle (spec 12): the list on Today and the cron use this. */
-export function remindersOfCurrent(data: CurrentData, today: Day, time: string): Reminder[] {
+/**
+ * Today's reminders from the current cycle (spec 12): the list on Today and the cron use this.
+ * `unsent`: entries out of a place this phone has not sent yet (the cron has none).
+ */
+export function remindersOfCurrent(
+  data: CurrentData,
+  today: Day,
+  time: string,
+  unsent: PlaceOut[] = [],
+): Reminder[] {
   return reminders({
     entries: entriesOf(data),
     commitments: data.commitments,
@@ -182,5 +219,6 @@ export function remindersOfCurrent(data: CurrentData, today: Day, time: string):
     time,
     settings: data.settings.reminders,
     people: data.people,
+    places: lowBalancePlaces(data.places ?? [], unsent),
   });
 }

@@ -11,7 +11,7 @@ import { type PushState, type TurnOnProblem, usePush } from "./push";
 import { SignInSettings } from "./SignInSettings";
 import { YourFeedback } from "./YourFeedback";
 
-/** The six reminders' switches (spec 12), in the order of the spec. */
+/** The seven reminders' switches (spec 12), in the order of the spec. */
 const SWITCHES: { key: keyof ReminderSettings; label: string; hint: string }[] = [
   { key: "dueSoon", label: "Bill due soon", hint: "Once, a few days before" },
   { key: "dueToday", label: "Bill due today or late", hint: "Every morning until paid" },
@@ -22,6 +22,11 @@ const SWITCHES: { key: keyof ReminderSettings; label: string; hint: string }[] =
     key: "spendNudge",
     label: "Spend nudge",
     hint: "In the evening, if nothing was added today or a spend is to finish",
+  },
+  {
+    key: "lowBalance",
+    label: "Low balance",
+    hint: "Morning and evening, while a place is below its Alert below",
   },
 ];
 
@@ -76,7 +81,7 @@ function ThisDevice() {
   );
 }
 
-/** Settings → Reminders (spec 12, items 25 and 26): this device's alerts, six switches, the two times, the days-ahead number. */
+/** Settings → Reminders (spec 12, items 25 and 26): this device's alerts, seven switches, the two times, the days-ahead number. */
 function RemindersSettings({
   reminders,
   save,

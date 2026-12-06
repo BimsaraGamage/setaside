@@ -3,6 +3,7 @@ import {
   type CycleEntries,
   DEFAULT_REMINDERS,
   isReminderTime,
+  lowBalancePlaces,
   type Reminder,
   type ReminderInput,
   reminders,
@@ -332,7 +333,7 @@ describe("spend nudge words (spec 12)", () => {
   });
 });
 
-describe("switches and order (spec 12: six switches, all on at first)", () => {
+describe("switches and order (spec 12: seven switches, all on at first)", () => {
   it("are all on at first: 08:00, 21:00, 3 days", () => {
     expect(DEFAULT_REMINDERS).toEqual({
       dueSoon: true,
@@ -341,6 +342,7 @@ describe("switches and order (spec 12: six switches, all on at first)", () => {
       salaryLate: true,
       questions: true,
       spendNudge: true,
+      lowBalance: true,
       dueSoonDays: 3,
       morningAt: "08:00",
       nudgeAt: "21:00",
@@ -353,19 +355,130 @@ describe("switches and order (spec 12: six switches, all on at first)", () => {
       { today: "2026-11-26", time: "21:30" },
     );
     i.commitments = [bill("c1", "Rent", "2026-11-26"), bill("c2", "Phone", "2026-11-27")];
+    i.places = [place("p1", "In hand", 50_000, 100_000)];
     expect(kinds(reminders(i))).toEqual([
       "due_today",
       "due_soon",
       "running_out",
       "salary_late",
       "questions",
+      "low_balance",
       "spend_nudge",
     ]);
     const off = {
       ...i,
-      settings: { ...DEFAULT_REMINDERS, dueToday: false, salaryLate: false, spendNudge: false },
+      settings: {
+        ...DEFAULT_REMINDERS,
+        dueToday: false,
+        salaryLate: false,
+        spendNudge: false,
+        lowBalance: false,
+      },
     };
     expect(kinds(reminders(off))).toEqual(["due_soon", "running_out", "questions"]);
+  });
+});
+
+const place = (
+  id: string,
+  name: string,
+  balanceMinor: number | null,
+  alertBelowMinor: number | null,
+  more: object = {},
+) => ({ id, name, currency: "LKR", archived: false, balanceMinor, alertBelowMinor, ...more });
+
+describe("low balance (spec 12, reminder 7: a place below its Alert below level, SAB-102)", () => {
+  it("names a place in use whose balance is below its level, with both amounts", () => {
+    const i = input({}, { places: [place("p1", "In hand", 80_000, 100_000)] });
+    expect(reminders(i)).toEqual([
+      {
+        kind: "low_balance",
+        placeId: "p1",
+        name: "In hand",
+        balanceMinor: 80_000,
+        alertBelowMinor: 100_000,
+        currency: "LKR",
+      },
+    ]);
+    expect(reminderText(reminders(i)[0] as Reminder)).toBe("In hand is low: Rs 800 · alert below Rs 1,000");
+  });
+
+  it("counts a balance below zero, and is quiet at or above the level", () => {
+    const i = input(
+      {},
+      {
+        places: [
+          place("p1", "In hand", -5_000, 100_000),
+          place("p2", "Bank", 100_000, 100_000),
+          place("p3", "Card", 900_000, 100_000),
+        ],
+      },
+    );
+    expect(reminders(i).map((r) => (r.kind === "low_balance" ? r.placeId : r.kind))).toEqual(["p1"]);
+  });
+
+  it("leaves out places with no level, no balance yet, or stopped", () => {
+    const i = input(
+      {},
+      {
+        places: [
+          place("p1", "In hand", 10_000, null),
+          place("p2", "Bank", null, 100_000),
+          place("p3", "Old", 10_000, 100_000, { archived: true }),
+        ],
+      },
+    );
+    expect(reminders(i)).toEqual([]);
+  });
+
+  it("says a dollar place in dollars, in list order, and follows its switch", () => {
+    const i = input(
+      {},
+      {
+        places: [
+          place("p1", "Dollars", 2_000, 5_000, { currency: "USD" }),
+          place("p2", "In hand", 0, 100_000),
+        ],
+      },
+    );
+    expect(reminders(i).map((r) => reminderText(r))).toEqual([
+      "Dollars is low: $20 · alert below $50",
+      "In hand is low: Rs 0 · alert below Rs 1,000",
+    ]);
+    expect(reminders({ ...i, settings: { ...DEFAULT_REMINDERS, lowBalance: false } })).toEqual([]);
+  });
+
+  it("works each balance out as Where my money is does: typed, moved since, less unsent entries", () => {
+    const rows = [
+      {
+        id: "p1",
+        name: "In hand",
+        currency: "LKR",
+        archived: false,
+        balanceMinor: 150_000,
+        movedMinor: -30_000,
+        alertBelowMinor: 100_000,
+      },
+      {
+        id: "p2",
+        name: "Bank",
+        currency: "LKR",
+        archived: false,
+        balanceMinor: null,
+        movedMinor: 0,
+        alertBelowMinor: 100_000,
+      },
+    ];
+    expect(
+      lowBalancePlaces(rows, [{ placeId: "p1", amountMinor: 25_000 }]).map((p) => p.balanceMinor),
+    ).toEqual([95_000, null]);
+  });
+
+  it("is given all day, morning and evening alike", () => {
+    const places = [place("p1", "In hand", 80_000, 100_000)];
+    for (const time of ["00:00", "08:00", "21:00", "23:45"]) {
+      expect(kinds(reminders(input({}, { places, time })))).toContain("low_balance");
+    }
   });
 });
 

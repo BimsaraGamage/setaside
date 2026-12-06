@@ -3,10 +3,12 @@ import {
   checkPlace,
   checkPlaceMove,
   formatMoney,
+  isAlertBelow,
   PLACE_NAME_MAX,
   PLACES_MAX,
   type PlaceKind,
   type PlaceLine,
+  type PlaceOut,
   type PlaceTotal,
   parseAmount,
   placeBalanceMinor,
@@ -43,8 +45,10 @@ const add = (id: string, d: NewPlace) =>
       },
     }),
   );
-const change = (id: string, d: { name?: string; kind?: PlaceKind; archived?: boolean }) =>
-  ok(api.api.places[":id"].$patch({ param: { id }, json: d }));
+const change = (
+  id: string,
+  d: { name?: string; kind?: PlaceKind; archived?: boolean; alertBelowMinor?: number | null },
+) => ok(api.api.places[":id"].$patch({ param: { id }, json: d }));
 const remove = (id: string, withBalances: boolean) =>
   ok(
     api.api.places[":id"].$delete({
@@ -72,6 +76,17 @@ export function placeActions({ done }: Toaster) {
     change: (p: Place, d: { name: string; kind: PlaceKind }) =>
       change(p.id, d).then((ok) =>
         done(ok, { text: "Place changed", undo: () => change(p.id, { name: p.name, kind: p.kind }) }),
+      ),
+    /** Alert below (SAB-102): a low balance reminder below this level; null: no alert. Undo puts the old one back. */
+    setAlert: (p: Place, alertBelowMinor: number | null) =>
+      change(p.id, { alertBelowMinor }).then((ok) =>
+        done(ok, {
+          text:
+            alertBelowMinor === null
+              ? `No alert for ${p.name}`
+              : `Alert below ${formatMoney(alertBelowMinor, p.currency)}`,
+          undo: () => change(p.id, { alertBelowMinor: p.alertBelowMinor }),
+        }),
       ),
     /** Set balance: what the place holds now. Undo puts the balance before it back. */
     setBalance: (p: Place, amountMinor: number) => {
@@ -116,16 +131,20 @@ export type PlaceActions = ReturnType<typeof placeActions>;
 /** A place as the screens show it: `balanceMinor` is its balance now, `typedMinor` what was last typed. */
 export type PlaceNow = Place & { typedMinor: number | null };
 
+/** Money out of a place not sent yet (spec 11): the server has not added it up. A card spend moves no place. */
+export function unsentOut(data: Ready): PlaceOut[] {
+  return [
+    ...data.spends.filter((s) => s.unsent && !s.cardId),
+    ...data.commitments.flatMap((c) => c.payments.filter((p) => p.unsent)),
+  ];
+}
+
 /**
  * Where my money is, worked out on the phone (spec 6): each place's balance now (the balance typed, moved
  * by the entries saved since and by the unsent ones on this phone), Can spend, totals, difference.
  */
 export function placesOf(data: Ready) {
-  // Not sent yet (spec 11): the server has not added them up. A card spend moves no place.
-  const unsent = [
-    ...data.spends.filter((s) => s.unsent && !s.cardId),
-    ...data.commitments.flatMap((c) => c.payments.filter((p) => p.unsent)),
-  ];
+  const unsent = unsentOut(data);
   const places: PlaceNow[] = data.places.map((p) => ({
     ...p,
     typedMinor: p.balanceMinor,
@@ -473,11 +492,13 @@ export function PlacePage({
   const [cur, setCur] = useState(editing?.currency ?? data.settings.spendingCurrency);
   const [kind, setKind] = useState<PlaceKind>(editing?.kind ?? "spending");
   const [text, setText] = useState("");
+  const [alertText, setAlertText] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const problems = checkPlace({ name, currency: cur, kind }, currencyContext(data));
   const typed = text === "" ? null : parseAmount(text.replace(/\.$/, ""), cur);
+  const alertTyped = alertText === "" ? null : parseAmount(alertText.replace(/\.$/, ""), cur);
 
   async function run(job: () => Promise<boolean>, leave = false) {
     setBusy(true);
@@ -617,6 +638,45 @@ export function PlacePage({
           Set balance
         </button>
       </section>
+
+      {!p.archived && (
+        <section className="card stack" data-testid="place-alert">
+          <div>
+            <h3>Alert below</h3>
+            <p className="small" data-testid="place-alert-now">
+              {p.alertBelowMinor === null ? "No alert" : formatMoney(p.alertBelowMinor, p.currency)}
+            </p>
+            <p className="tiny mute">
+              A reminder every morning and evening while the balance is below this. Turn it off in Settings ›
+              Reminders › Low balance.
+            </p>
+          </div>
+          <BalanceField label="Alert below" currency={p.currency} text={alertText} onChange={setAlertText} />
+          <div className="row">
+            <button
+              type="button"
+              className="btn grow"
+              disabled={busy || alertTyped === null || !isAlertBelow(alertTyped)}
+              onClick={async () => {
+                if (alertTyped !== null && (await run(() => actions.setAlert(p, alertTyped))))
+                  setAlertText("");
+              }}
+            >
+              Save alert
+            </button>
+            {p.alertBelowMinor !== null && (
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => run(() => actions.setAlert(p, null))}
+              >
+                No alert
+              </button>
+            )}
+          </div>
+        </section>
+      )}
 
       <section className="card stack">
         {nameField}

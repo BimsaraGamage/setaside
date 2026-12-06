@@ -237,6 +237,74 @@ describe("the reminder cron (item 26, spec 12)", () => {
     expect(to(svc.sent, u.device).map((s) => s.message.body)).toEqual(["1 spend to finish"]);
   });
 
+  /** In hand at Rs 800 with an alert below Rs 1,000 (SAB-102). */
+  async function lowCash(userId: string, alertBelow: number | null = 100_000) {
+    const p = crypto.randomUUID();
+    const now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare(
+        "insert into place (id, user_id, name, currency, kind, sort_order, archived, alert_below_minor, created_at, updated_at) values (?, ?, 'In hand', 'LKR', 'spending', 0, 0, ?, ?, ?)",
+      ).bind(p, userId, alertBelow, now, now),
+      env.DB.prepare(
+        "insert into place_check (id, user_id, place_id, amount_minor, checked_at, created_at, updated_at) values (?, ?, ?, 80000, ?, ?, ?)",
+      ).bind(crypto.randomUUID(), userId, p, now, now, now),
+    ]);
+    return p;
+  }
+
+  it("names a place below its level in the morning summary (SAB-102)", async () => {
+    const u = await cycleWithBills();
+    await lowCash(u.id);
+    const svc = pushService();
+    await sendReminders(env, MORNING, svc.fetcher);
+    expect(to(svc.sent, u.device)[0]?.message.body).toContain(
+      "In hand is low: Rs 800 · alert below Rs 1,000",
+    );
+  });
+
+  it("sends low balance again at the nudge time, with the nudge, once a day (SAB-102)", async () => {
+    const u = await cycleWithBills();
+    await lowCash(u.id);
+    const svc = pushService();
+    await sendReminders(env, EVENING, svc.fetcher);
+    await sendReminders(env, EVENING, svc.fetcher);
+    expect(to(svc.sent, u.device).map((s) => s.message.body)).toEqual([
+      "In hand is low: Rs 800 · alert below Rs 1,000 · Any spends today? Add them with +",
+    ]);
+  });
+
+  it("sends low balance alone at the nudge time when the nudge has nothing to say or is off (SAB-102)", async () => {
+    const svc = pushService();
+    const spent = await cycleWithBills({ spendToday: true });
+    await lowCash(spent.id);
+    await sendReminders(env, EVENING, svc.fetcher);
+    const alone = ["In hand is low: Rs 800 · alert below Rs 1,000"];
+    expect(to(svc.sent, spent.device).map((s) => s.message.body)).toEqual(alone);
+    const off = await cycleWithBills({ settings: "remind_spend_nudge = 0" });
+    await sendReminders(env, EVENING, svc.fetcher);
+    expect(to(svc.sent, off.device)).toEqual([]);
+    await lowCash(off.id);
+    await sendReminders(env, EVENING + DAY, svc.fetcher);
+    expect(to(svc.sent, off.device).map((s) => s.message.body)).toEqual(alone);
+  });
+
+  it("sends no low balance without a level, with its switch off, or once topped up (SAB-102)", async () => {
+    const u = await cycleWithBills({ settings: "remind_low_balance = 0" });
+    const p = await lowCash(u.id);
+    const svc = pushService();
+    await sendReminders(env, MORNING, svc.fetcher);
+    expect(to(svc.sent, u.device)[0]?.message.body).not.toContain("In hand");
+    await env.DB.prepare("update settings set remind_low_balance = 1 where user_id = ?").bind(u.id).run();
+    const now = Date.now();
+    await env.DB.prepare(
+      "insert into place_move (id, user_id, from_place_id, to_place_id, amount_minor, created_at, updated_at) values (?, ?, ?, ?, 30000, ?, ?)",
+    )
+      .bind(crypto.randomUUID(), u.id, await lowCash(u.id, null), p, now + 1, now + 1)
+      .run();
+    await sendReminders(env, MORNING + DAY, svc.fetcher);
+    expect(to(svc.sent, u.device)[1]?.message.body).not.toContain("is low");
+  });
+
   it("removes a device the push service says is gone, and tries again tomorrow", async () => {
     const u = await cycleWithBills();
     const gone = pushService(410);
