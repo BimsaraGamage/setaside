@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.36](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.35...setaside-v0.1.36) (2026-12-06)
+
+
+### Features
+
+* split a bill paid by several friends ([9bfecfa](https://github.com/BimsaraGamage/setaside/commit/9bfecfa246d86c5e9efabf689fd73de4bf225edf))
+* split a bill paid by several friends ([#159](https://github.com/BimsaraGamage/setaside/issues/159)) ([9bfecfa](https://github.com/BimsaraGamage/setaside/commit/9bfecfa246d86c5e9efabf689fd73de4bf225edf))
+
 ## [0.1.35](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.34...setaside-v0.1.35) (2026-12-05)
 
 
