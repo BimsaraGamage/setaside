@@ -3,6 +3,7 @@ import {
   type CommitmentEntry,
   checkCommitment,
   inThisCycle,
+  keptLeftMinor,
   type PaymentEntry,
   setAsideMinor,
   stillToPayMinor,
@@ -97,6 +98,17 @@ export interface SalaryDayDraft {
   personDebtId?: string;
   /** A goal share: the savings goal it saves toward (SAB-68). */
   goalId?: string;
+  /** Money kept for it last cycle (SAB-100): it comes with it, so only the rest is set aside anew. */
+  keptMinor?: Minor;
+}
+
+/**
+ * Money kept for a coming-up commitment that moves on at salary day (SAB-100):
+ * what is still held for it, at most the new commitment's amount (any more is
+ * free money in the new cycle, with the leftover).
+ */
+export function keptCarriedMinor(old: CommitmentEntry, plannedMinor: Minor): Minor {
+  return Math.max(0, Math.min(keptLeftMinor(old), plannedMinor));
 }
 
 /**
@@ -135,6 +147,7 @@ export function salaryDayDrafts(a: {
       ...(c.planId ? { planId: c.planId } : {}),
       ...(c.personDebtId ? { personDebtId: c.personDebtId } : {}),
       ...(c.goalId ? { goalId: c.goalId } : {}),
+      ...(keptLeftMinor(c) > 0 ? { keptMinor: keptCarriedMinor(c, rest) } : {}),
     });
   }
   for (const r of a.recurring) {

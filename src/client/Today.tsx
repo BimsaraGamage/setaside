@@ -20,7 +20,7 @@ import { TodayPlacesLine } from "./Places";
 import { commitmentNote } from "./Plan";
 import { PotRow } from "./Pots";
 import { type ReminderActions, RemindersCard } from "./Reminders";
-import { cardName, potName, SpendRow } from "./Spends";
+import { cardName, partOf, potName, SpendRow } from "./Spends";
 import { type CycleActions, LateSalaryCard } from "./ThisCycle";
 import { type DayChoiceActions, UnderspendCard } from "./Underspend";
 import { VerdictChip } from "./Verdict";
@@ -224,6 +224,7 @@ export function Today({
               spend={s}
               pot={potName(data, s)}
               card={cardName(data, s)}
+              split={partOf(data, s.splitId)}
               onOpen={() => onEdit(s, today)}
             />
           ))}
@@ -276,7 +277,11 @@ export function Today({
             day={c.dueOn}
             inDays={inDays}
             amount={formatMoney(c.plannedMinor, c.currency)}
-            note="Coming up · next cycle"
+            note={
+              (c.keptMinor ?? 0) > 0
+                ? `Coming up · next cycle · ${formatMoney(c.keptMinor ?? 0, c.currency)} kept`
+                : "Coming up · next cycle"
+            }
             coming
             href={`#Commitment/${encodeURIComponent(c.id)}`}
           />

@@ -11,6 +11,7 @@ import {
   checkSalaryAmount,
   checkSalaryDay,
   isComingUp,
+  keptCarriedMinor,
   leftoverOf,
   paidItOn,
   placeUsable,
@@ -79,8 +80,8 @@ const UPDATE_TEMPLATE = `update recurring_commitment set name = ?3, kind = ?4, u
 const DELETE_TEMPLATE = `delete from recurring_commitment where user_id = ?1 and id = ?2`;
 const INSERT_COMMITMENT = `insert into commitment (id, user_id, cycle_id, recurring_id, name, kind,
   currency, planned_minor, due_on, carried_from_id, prepayment_id, card_id, plan_id, person_debt_id,
-  goal_id, created_at, updated_at)
-  values (?2, ?1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16)`;
+  goal_id, created_at, updated_at, kept_minor)
+  values (?2, ?1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17)`;
 const SET_STATE = `update commitment set state = ?3, updated_at = ?4 where user_id = ?1 and id = ?2`;
 const INSERT_PAYMENT = `insert into commitment_payment (id, user_id, commitment_id, currency,
   amount_minor, paid_on, place_id, created_at, updated_at) values (?2, ?1, ?3, ?4, ?5, ?6, ?7, ?8, ?8)`;
@@ -393,6 +394,12 @@ export const salaryDay = new Hono<SignedIn>()
     // Steps 2 and 3: the leftover is worked out here from the ending cycle's rows (spec 6).
     const entries = entriesFrom(r, now);
     const unpaid = unpaidAtEnd(entries.commitments, now.cycle.expectedSalaryOn);
+    // Money kept for a coming-up one (SAB-100) moves on with it, at most its new amount;
+    // the leftover's carried money brings it into the new cycle (`leftoverOf`).
+    const keptOf = (k: (typeof b.commitments)[number]) => {
+      const old = k.carriedFromId ? entries.commitments.find((x) => x.id === k.carriedFromId) : undefined;
+      return old ? keptCarriedMinor(old, k.plannedMinor) : 0;
+    };
     const leftover = leftoverOf(entries, b.close.unpaid);
     const salaryLeftover = salaryLeftoverOf(entries, b.close.unpaid);
     const salaryBrought =
@@ -513,6 +520,7 @@ export const salaryDay = new Hono<SignedIn>()
         personDebtOf(k),
         goalOf(k),
         ms,
+        keptOf(k),
       ]);
       if (k.carriedFromId) {
         undo.reopened.push({ id: k.carriedFromId, state: "open" });
@@ -562,6 +570,7 @@ export const salaryDay = new Hono<SignedIn>()
             k.personDebtId,
             k.goalId,
             ms,
+            0,
           ],
           [SET_STATE, k.id, "carried", ms],
         );

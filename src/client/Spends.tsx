@@ -18,21 +18,31 @@ export function cardName(data: Pick<Ready, "cards">, s: Spend): string | undefin
   return s.cardId ? (data.cards.find((k) => k.id === s.cardId)?.name ?? "Card") : undefined;
 }
 
+/** "Part of Drinks night": the split bill a spend or person entry belongs to (SAB-100). */
+export function partOf(data: Pick<Ready, "splits">, splitId: string | null | undefined): string | undefined {
+  const what = splitId ? data.splits?.find((x) => x.id === splitId)?.what : undefined;
+  return what ? `Part of ${what}` : undefined;
+}
+
 /** One spend row; tapping it opens the spend sheet to change or delete it. */
 export function SpendRow({
   spend,
   pot,
   card,
+  split,
   onOpen,
 }: {
   spend: Spend;
   pot?: string;
   card?: string;
+  /** "Part of <split>" (SAB-100). */
+  split?: string;
   onOpen: () => void;
 }) {
   const tags = [
     spend.toFinish && "To finish",
     spend.unsent && "Not sent",
+    split,
     pot && `${pot} pot`,
     card,
     spend.oneOff && "One-off",
@@ -131,6 +141,7 @@ export function SpendsPage({ data, onOpen }: { data: Ready; onOpen: (s: Spend, t
               spend={s}
               pot={potName(data, s)}
               card={cardName(data, s)}
+              split={partOf(data, s.splitId)}
               onOpen={() => onOpen(s, today)}
             />
           ))}

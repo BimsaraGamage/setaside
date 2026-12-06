@@ -1,5 +1,5 @@
 import type { Minor } from "./amount";
-import { type CommitmentEntry, inThisCycle, stillToPayMinor } from "./commitment";
+import { type CommitmentEntry, inThisCycle, keptLeftMinor, stillToPayMinor } from "./commitment";
 import { type CycleEntries, freeIn, freeMoney, otherCurrency } from "./cycle";
 import { addDays, type Day } from "./days";
 import { potView } from "./pot";
@@ -81,9 +81,14 @@ function heldIn(entries: ClosingEntries, choices: { id: string; choice: UnpaidCh
   let droppedMinor = 0;
   let carriedMinor = 0;
   for (const c of entries.commitments ?? []) {
-    if (c.currency !== cur || c.state !== "open" || !inThisCycle(c.dueOn, entries.expectedSalaryOn)) continue;
+    if (c.currency !== cur || c.state !== "open") continue;
     // A card bill's money is held for the card, not set aside: it is neither leftover nor carried (spec 6, 9).
     if (c.kind === "card_bill") continue;
+    // A coming-up one moves on with step 4; money kept for it goes with it (SAB-100).
+    if (!inThisCycle(c.dueOn, entries.expectedSalaryOn)) {
+      carriedMinor += keptLeftMinor(c);
+      continue;
+    }
     const choice = byId.get(c.id);
     if (choice === "drop") droppedMinor += stillToPayMinor(c);
     if (choice === "carry") carriedMinor += stillToPayMinor(c);

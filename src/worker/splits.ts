@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import * as z from "zod";
 import { checkSplit, paybackName, splitEntries } from "../money";
 import { current } from "./current";
-import { commitment, commitmentPayment, income, personDebt, spend } from "./db/schema";
+import { commitment, commitmentPayment, income, personDebt, spend, split } from "./db/schema";
 import { json } from "./json";
 import { personDebtLines } from "./people";
 import { placeId, placesUsable } from "./place-use";
@@ -36,8 +36,24 @@ const newSplit = z.object({
       incomeId: z.uuid(),
       paybackId: z.uuid().optional(),
     }),
+    // Several paid (SAB-100): for each payer, the new person entry, its income and its payback.
+    z.object({
+      kind: z.literal("several"),
+      payers: z
+        .array(
+          z.object({
+            personName: name,
+            amountMinor: z.number().int(),
+            backBy: day,
+            debtId: z.uuid(),
+            incomeId: z.uuid(),
+            paybackId: z.uuid(),
+          }),
+        )
+        .max(10),
+    }),
   ]),
-  /** Paid by me: each other person's share, as money lent. */
+  /** Paid by me or by several: each other person's share, as money lent. */
   shares: z
     .array(z.object({ id: z.uuid(), personName: name, amountMinor: z.number().int(), backBy: day }))
     .max(30),
@@ -47,7 +63,9 @@ const newSplit = z.object({
  * Split a bill (SAB-91, spec 9): one write makes my share's spend and, paid by
  * me, a lent entry for each other person out of the same place; someone else
  * paid, money borrowed from them that came in as my spend (no place, nothing to
- * savings) with a payback on the back-by date. Undo deletes the split's entries
+ * savings) with a payback on the back-by date; several paid (SAB-100), the shares
+ * as lent entries and money borrowed from each payer with a payback each. A
+ * `split` row keeps what it was for and its total. Undo deletes the split's entries
  * as one, in the current cycle while nothing of it is back or paid; after that
  * they are ordinary entries.
  */
@@ -66,6 +84,26 @@ export const splits = new Hono<SignedIn>()
     if (!(await placesUsable(c, [{ placeId: fromPlace, currency }]))) problems.push("place");
     if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
     const at = { userId, cycleId: now.cycle.id, splitId: b.id };
+    // Each borrowed entry with the ids the phone made for it (one, or one per payer).
+    const ids =
+      b.paidBy.kind === "other"
+        ? [{ debtId: b.paidBy.debtId, incomeId: b.paidBy.incomeId, paybackId: b.paidBy.paybackId }]
+        : b.paidBy.kind === "several"
+          ? b.paidBy.payers
+          : [];
+    const borrowed = e.borrowed.flatMap((x, i) => {
+      const id = ids[i];
+      return id ? [{ ...x, ...id }] : [];
+    });
+    const head = db.insert(split).values({
+      id: b.id,
+      userId,
+      cycleId: now.cycle.id,
+      what: b.what.trim(),
+      madeOn: b.on,
+      currency,
+      totalMinor: b.totalMinor,
+    });
     const writes = [
       ...(e.spend && b.spendId
         ? [
@@ -96,53 +134,49 @@ export const splits = new Hono<SignedIn>()
           backBy: s.backBy,
         }),
       ),
-      ...(b.paidBy.kind === "other" && e.borrowed
-        ? [
-            db.insert(personDebt).values({
-              ...at,
-              id: b.paidBy.debtId,
-              personName: e.borrowed.personName,
-              direction: "borrowed",
-              currency,
-              amountMinor: e.borrowed.amountMinor,
-              madeOn: b.on,
-              placeId: null,
-            }),
-            // It came in as my spend: no place moves and none of it goes to savings.
-            db.insert(income).values({
-              userId,
-              cycleId: now.cycle.id,
-              id: b.paidBy.incomeId,
-              kind: "borrowed",
-              currency,
-              amountMinor: e.borrowed.amountMinor,
-              toSavingsMinor: 0,
-              receivedOn: b.on,
-              personDebtId: b.paidBy.debtId,
-              placeId: null,
-            }),
-            ...(e.borrowed.backBy && b.paidBy.paybackId
-              ? [
-                  db.insert(commitment).values({
-                    userId,
-                    cycleId: now.cycle.id,
-                    id: b.paidBy.paybackId,
-                    name: paybackName(e.borrowed.personName),
-                    kind: "person_payback",
-                    currency,
-                    plannedMinor: e.borrowed.amountMinor,
-                    dueOn: e.borrowed.backBy,
-                    personDebtId: b.paidBy.debtId,
-                  }),
-                ]
-              : []),
-          ]
-        : []),
+      ...borrowed.flatMap((x) => [
+        db.insert(personDebt).values({
+          ...at,
+          id: x.debtId,
+          personName: x.personName,
+          direction: "borrowed",
+          currency,
+          amountMinor: x.amountMinor,
+          madeOn: b.on,
+          placeId: null,
+        }),
+        // It came in as my spend (and the shares I collect): no place moves and none of it goes to savings.
+        db.insert(income).values({
+          userId,
+          cycleId: now.cycle.id,
+          id: x.incomeId,
+          kind: "borrowed",
+          currency,
+          amountMinor: x.amountMinor,
+          toSavingsMinor: 0,
+          receivedOn: b.on,
+          personDebtId: x.debtId,
+          placeId: null,
+        }),
+        ...(x.backBy && x.paybackId
+          ? [
+              db.insert(commitment).values({
+                userId,
+                cycleId: now.cycle.id,
+                id: x.paybackId,
+                name: paybackName(x.personName),
+                kind: "person_payback",
+                currency,
+                plannedMinor: x.amountMinor,
+                dueOn: x.backBy,
+                personDebtId: x.debtId,
+              }),
+            ]
+          : []),
+      ]),
     ];
-    const [first, ...rest] = writes;
-    if (!first) return c.json({ error: "invalid" as const, problems: ["shares"] }, 400);
     try {
-      await db.batch([first, ...rest]);
+      await db.batch([head, ...writes]);
     } catch {
       // An id is already in use.
       return c.json({ error: "conflict" as const }, 409);
@@ -173,9 +207,11 @@ export const splits = new Hono<SignedIn>()
         return c.json({ error: "paid" as const }, 409);
       const paybacks = await db.query.commitment.findMany({
         where: and(mine(commitment), inArray(commitment.personDebtId, ids)),
-        columns: { id: true, cycleId: true },
+        columns: { id: true, cycleId: true, keptMinor: true },
       });
       if (paybacks.some((k) => k.cycleId !== now.cycle.id)) return c.json({ error: "locked" as const }, 409);
+      // Money back kept for one of its paybacks (SAB-100) is as good as paid.
+      if (paybacks.some((k) => k.keptMinor > 0)) return c.json({ error: "paid" as const }, 409);
       if (paybacks.length) {
         const paid = await db.query.commitmentPayment.findFirst({
           where: and(
@@ -199,6 +235,7 @@ export const splits = new Hono<SignedIn>()
           ]
         : []),
       db.delete(personDebt).where(and(mine(personDebt), eq(personDebt.splitId, id))),
+      db.delete(split).where(and(mine(split), eq(split.id, id))),
     ]);
     return c.json({ ok: true as const });
   });

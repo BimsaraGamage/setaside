@@ -75,3 +75,60 @@ test("someone else paid: only my share, owed to them", async ({ page }) => {
   await main.getByRole("link", { name: "Today" }).click();
   await expect(page.getByTestId("free-money")).toHaveText(/Rs (87,000|90,000)/);
 });
+
+test("several paid: I collect, then money back is kept for a payback (SAB-100)", async ({ page }) => {
+  const main = page.getByRole("navigation", { name: "Main" });
+  await signInFreshToToday(page);
+  await main.getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: /People/ }).click();
+  await page.getByRole("link", { name: "Split a bill" }).click();
+  await page.getByLabel("What").fill("Party bill");
+  await page.getByLabel("Total (LKR)").fill("9000");
+  await page.getByRole("radio", { name: "Several paid" }).check();
+  await page.getByLabel("Payer 1", { exact: true }).fill("Dilka");
+  await page.getByLabel("Paid, payer 1 (LKR)").fill("6000");
+  await page.getByLabel("Payer 2", { exact: true }).fill("Shameera");
+  await expect(page.getByTestId("split-payers-left")).toContainText("Rs 3,000");
+  await page.getByLabel("Paid, payer 2 (LKR)").fill("3000");
+  await expect(page.getByTestId("split-payers-left")).toHaveText("What they paid adds up to the total.");
+  // Paid back after the next salary day (pay day 25): coming up, so money back can be kept for it.
+  const later = new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10);
+  await page.getByLabel("I pay them back by").fill(later);
+  await page.getByLabel("Person 1", { exact: true }).fill("Janith");
+  await expect(page.getByTestId("split-my-share")).toContainText("Rs 4,500");
+  await page.getByRole("button", { name: "Split", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("you pay back Dilka and Shameera");
+
+  // Owed both ways, kept together on the split's page.
+  await expect(page.getByTestId("person-owed-Dilka")).toContainText("You owe Rs 6,000");
+  await expect(page.getByTestId("person-owed-Shameera")).toContainText("You owe Rs 3,000");
+  await expect(page.getByTestId("person-owed-Janith")).toContainText("Owes you Rs 4,500");
+  await expect(page.getByRole("link", { name: /Janith/ })).toContainText("Part of Party bill");
+  await page.getByRole("link", { name: /^Party bill/ }).click();
+  await expect(page.getByRole("heading", { name: "Party bill" })).toBeVisible();
+  await expect(page.getByTestId("split-total")).toHaveText("Total Rs 9,000");
+  await expect(page.getByText("my share Rs 4,500")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Who paid" })).toContainText("Dilka");
+  await expect(page.getByRole("region", { name: "Who owes me" })).toContainText("Rs 4,500");
+  // Back to People, then to Money, where the main navigation shows.
+  await page.getByRole("link", { name: "← Back" }).click();
+  await expect(page.getByRole("heading", { name: "People", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "← Back" }).click();
+  await main.getByRole("link", { name: "Today" }).click();
+  const before = await page.getByTestId("free-money").textContent();
+
+  // Janith pays back: kept for a payback of the same bill, on at first, so free money does not rise.
+  await main.getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: /People/ }).click();
+  await page.getByRole("link", { name: /Janith/ }).click();
+  await page.getByRole("link", { name: "Got it back" }).click();
+  await expect(page.getByLabel("Amount (LKR)")).toHaveValue("4500");
+  await expect(page.getByRole("checkbox", { name: /Keep for/ })).toBeChecked();
+  await expect(page.getByTestId("income-keep")).toContainText("Rs 4,500 stays set aside");
+  await expect(page.getByTestId("income-split")).toContainText("Rs 0");
+  await page.getByRole("button", { name: "Add income" }).click();
+  await expect(page.getByRole("status")).toContainText(/Got Rs 4,500 back from Janith · Rs 4,500 kept for/);
+  await page.getByRole("link", { name: "← Back" }).click();
+  await main.getByRole("link", { name: "Today" }).click();
+  await expect(page.getByTestId("free-money")).toHaveText(before ?? "");
+});

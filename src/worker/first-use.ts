@@ -212,6 +212,8 @@ export async function currentData(c: { var: Pick<SignedIn["Variables"], "db" | "
     }),
     // People: lent and borrowed, with what is back so far (item 20).
     people: personDebtLinesOf({ debts: now(r.debts), incomes: r.debtIncomes, paid: r.debtsPaid }),
+    // Split bills, all cycles (SAB-100): "part of <what>" on their entries, and People's split view.
+    splits: now(r.splits),
     // Savings goals with what is moved toward each and their shares, all cycles (SAB-68).
     goals: goalLinesOf(
       now(r.goals).map((g) => ({ ...g, stopped: bool(g.stopped) })),

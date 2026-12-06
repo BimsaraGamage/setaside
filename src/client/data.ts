@@ -76,6 +76,8 @@ export interface Current {
   plans: Plan[];
   /** Money lent to and borrowed from people, oldest first, with what is back so far (item 20). */
   people: Person[];
+  /** Split bills, all cycles (SAB-100): "part of <what>" on their entries, and People's split view. */
+  splits?: SplitRow[];
   /** Places money sits in, in list order, with the balance last typed (ticket SAB-50). */
   places: Place[];
   /** This cycle's conversions, newest first (item 16). */
@@ -183,9 +185,31 @@ export interface Person {
   /** Lent: got back so far. Borrowed: what payments on its paybacks cover. All cycles. */
   backMinor: number;
   /** Lent: each Got it back (a `paid_back` income), oldest first. */
-  gotBack: { id: string; cycleId: string; amountMinor: number; toSavingsMinor: number; on: string }[];
+  gotBack: {
+    id: string;
+    cycleId: string;
+    amountMinor: number;
+    toSavingsMinor: number;
+    on: string;
+    /** Kept for a coming-up payback (SAB-100), so free money does not rise by it. */
+    keptMinor?: number;
+    keptForId?: string | null;
+  }[];
   /** Borrowed: the income it came in as. */
   incomeId: string | null;
+  /** The split bill it is part of (SAB-91); null when entered on its own. */
+  splitId?: string | null;
+}
+
+/** One split bill (SAB-100). */
+export interface SplitRow {
+  id: string;
+  cycleId: string;
+  what: string;
+  madeOn: string;
+  currency: string;
+  /** The whole bill; null for a split made before totals were kept and with no one owing me. */
+  totalMinor: number | null;
 }
 
 /** One Pay extra or Pay it all off (item 19). */
@@ -315,6 +339,8 @@ export interface Commitment {
   personDebtId: string | null;
   /** A goal share: the savings goal it saves toward (SAB-68). */
   goalId?: string | null;
+  /** Money got back and kept for it while it is coming up (SAB-100). */
+  keptMinor?: number;
   /** Payments so far, oldest first (item 6). */
   payments: Payment[];
 }
@@ -348,6 +374,8 @@ export interface Spend {
   placeId?: string | null;
   /** A spend to finish (SAB-76): saved quickly, asked about until finished. */
   toFinish?: boolean;
+  /** The split bill it is my share of (SAB-91). */
+  splitId?: string | null;
   /** Made on this phone and not sent yet (item 24). */
   unsent?: boolean;
 }

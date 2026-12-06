@@ -29,6 +29,11 @@ export interface CommitmentEntry {
   payments?: PaymentEntry[];
   /** `commitment.kind`; a card bill's money is held, not set aside (spec 9). None: a bill. */
   kind?: string;
+  /**
+   * Money kept for it ahead of its cycle (SAB-100): money back on a split, kept for
+   * the payback it is owed on. A coming-up one sets this much aside now.
+   */
+  keptMinor?: Minor;
 }
 
 /** A card bill (spec 9): its card spends already came out of free money. */
@@ -70,6 +75,19 @@ export function stillToPayMinor(c: CommitmentEntry): Minor {
 }
 
 /**
+ * Money kept for a commitment that is still held (SAB-100): what was kept, at most
+ * its amount, less what its payments cover (they use the kept money first).
+ */
+export function keptLeftMinor(c: CommitmentEntry): Minor {
+  return Math.max(0, Math.min(c.keptMinor ?? 0, c.plannedMinor) - coveredMinor(c));
+}
+
+/** How much more can be kept for a commitment (SAB-100): still to pay less what is kept. */
+export function keepRoomMinor(c: CommitmentEntry): Minor {
+  return Math.max(0, stillToPayMinor(c) - keptLeftMinor(c));
+}
+
+/**
  * What a payment covers of a commitment in its own currency (spec 8, paid in the
  * other currency): the same amount in the same currency; otherwise counted at the
  * counting rate, rounded down; nothing without a rate.
@@ -90,12 +108,14 @@ export function paymentCovers(
 
 /**
  * Money still set aside for this cycle's open commitments, in one currency
- * (spec 1, 3): what is still to pay on each. It is Next up's total.
+ * (spec 1, 3): what is still to pay on each. It is Next up's total. A coming-up
+ * one sets aside only the money kept for it (SAB-100).
  */
 export function setAsideMinor(list: CommitmentEntry[], expectedSalaryOn: Day, currency: string): Minor {
   let total = 0;
   for (const c of list) {
-    if (c.currency === currency && !held(c) && isSetAside(c, expectedSalaryOn)) total += stillToPayMinor(c);
+    if (c.currency !== currency || held(c) || c.state !== "open") continue;
+    total += isSetAside(c, expectedSalaryOn) ? stillToPayMinor(c) : keptLeftMinor(c);
   }
   return total;
 }

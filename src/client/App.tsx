@@ -14,7 +14,7 @@ import { BackLink } from "./nav";
 import { agoLabel, clearCopy, readCopy } from "./offline-copy";
 import { PastCyclePage, PastList } from "./Past";
 import { PayPage } from "./Pay";
-import { LendPage, PeoplePage, PersonPage, peopleActions } from "./People";
+import { LendPage, PeoplePage, PersonPage, peopleActions, SplitBillPage } from "./People";
 import { PlacePage, PlacesPage, placeActions } from "./Places";
 import { CommitmentPage, Plan } from "./Plan";
 import { PlanPage, planActions } from "./Plans";
@@ -57,6 +57,7 @@ const pages = {
   Lend: "Money",
   Split: "Money",
   Person: "Money",
+  SplitBill: "Money",
   Commitment: "Plan",
   Pay: "Plan",
   Payment: "Plan",
@@ -212,6 +213,8 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
   const plan = tab === "Instalments" && id ? ready.plans.find((p) => p.id === id) : undefined;
   // "#Person/<id>" opens one person entry (item 20).
   const person = tab === "Person" && id ? ready.people.find((p) => p.id === id) : undefined;
+  // "#SplitBill/<id>" opens one split bill (SAB-100).
+  const bill = tab === "SplitBill" && id ? ready.splits?.find((b) => b.id === id) : undefined;
   const toast = toaster.toast;
   return (
     <>
@@ -333,6 +336,15 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
         {tab === "People" && <PeoplePage data={ready} />}
         {tab === "Lend" && <LendPage data={ready} actions={people} />}
         {tab === "Split" && <SplitPage data={ready} actions={split} />}
+        {tab === "SplitBill" &&
+          (bill ? (
+            <SplitBillPage key={bill.id} data={ready} bill={bill} />
+          ) : (
+            <>
+              <BackLink parent="People" />
+              <p className="mute">This split is no longer here.</p>
+            </>
+          ))}
         {tab === "Person" &&
           (person ? (
             <PersonPage key={person.id} data={ready} person={person} actions={people} />

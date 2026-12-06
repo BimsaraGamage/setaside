@@ -1,5 +1,5 @@
 import type { CardTotal } from "./cards";
-import type { commitment, cycle, dayChoice, income, recurringCommitment, settings } from "./db/schema";
+import type { commitment, cycle, dayChoice, income, recurringCommitment, settings, split } from "./db/schema";
 import type { PersonDebtRows } from "./people";
 import type { PlanRows } from "./plans";
 import type { PrepaymentRow } from "./prepayments";
@@ -21,7 +21,7 @@ import type { SignedIn } from "./user-check";
  * - D1 caps bound values at 100 a statement: read by subquery, never `in (...ids)`.
  * - Every later read added to Today goes into this same batch (and its row type
  *   into `TodayRows`), not a query of its own. A batch counts each statement
- *   against the 50 queries a request on the free plan; this is 32 (was ~40).
+ *   against the 50 queries a request on the free plan; this is 33 (was ~40).
  */
 const CUR = `with cur as (select id, created_at from cycle where user_id = ?1 order by started_on desc, created_at desc limit 1)`;
 const LAST = `with last as (select id from cycle where user_id = ?1 order by started_on desc, created_at desc limit 1 offset 1)`;
@@ -118,11 +118,12 @@ const SQL = {
       received_on as receivedOn, note, place_id as placeId, person_debt_id as personDebtId
     from income where user_id = ?1 and cycle_id = ${CUR_ID}`,
   spends: `${CUR} select id, spent_on as spentOn, currency, amount_minor as amountMinor, note, pot_id as potId,
-      card_id as cardId, one_off as oneOff, place_id as placeId, to_finish as toFinish
+      card_id as cardId, one_off as oneOff, place_id as placeId, to_finish as toFinish, split_id as splitId
     from spend where user_id = ?1 and cycle_id = ${CUR_ID} order by spent_on desc, id desc`,
   commitments: `${CUR} select id, name, kind, currency, planned_minor as plannedMinor, due_on as dueOn, state,
       recurring_id as recurringId, carried_from_id as carriedFromId, prepayment_id as prepaymentId,
-      card_id as cardId, plan_id as planId, person_debt_id as personDebtId, goal_id as goalId
+      card_id as cardId, plan_id as planId, person_debt_id as personDebtId, goal_id as goalId,
+      kept_minor as keptMinor
     from commitment where user_id = ?1 and cycle_id = ${CUR_ID} order by due_on, name`,
   payments: `${CUR} select id, commitment_id as commitmentId, amount_minor as amountMinor, currency,
       covers_minor as coversMinor, paid_on as paidOn, place_id as placeId
@@ -186,11 +187,16 @@ const SQL = {
     from plan_extra_payment where user_id = ?1 order by paid_on, created_at`,
   // People (item 20): the rows of `personDebtLines`.
   debts: `select id, cycle_id as cycleId, person_name as personName, direction, currency,
-      amount_minor as amountMinor, made_on as madeOn, settled_on as settledOn, back_by as backBy
+      amount_minor as amountMinor, made_on as madeOn, settled_on as settledOn, back_by as backBy,
+      place_id as placeId, split_id as splitId
     from person_debt where user_id = ?1 order by made_on, created_at, id`,
   debtIncomes: `select id, kind, cycle_id as cycleId, amount_minor as amountMinor,
-      to_savings_minor as toSavingsMinor, received_on as receivedOn, person_debt_id as personDebtId
+      to_savings_minor as toSavingsMinor, received_on as receivedOn, person_debt_id as personDebtId,
+      kept_for_id as keptForId, kept_minor as keptMinor
     from income where user_id = ?1 and person_debt_id is not null order by received_on, created_at`,
+  // Split bills (SAB-100), all cycles: what each was for and its total, for "part of" and People.
+  splits: `select id, cycle_id as cycleId, what, made_on as madeOn, currency, total_minor as totalMinor
+    from split where user_id = ?1 order by made_on, created_at`,
   debtsPaid: `select k.person_debt_id as personDebtId, ${COVERED} as covered ${PAYMENTS_OF("person_payback")}
     group by k.person_debt_id`,
   // Savings goals (SAB-68) and every one of their shares, all cycles, with what its moves cover.
@@ -258,6 +264,7 @@ export interface TodayRows {
     oneOff: Bit;
     placeId: string | null;
     toFinish: Bit;
+    splitId: string | null;
   };
   commitments: Omit<typeof commitment.$inferSelect, "userId" | "cycleId" | "createdAt" | "updatedAt">;
   payments: {
@@ -317,6 +324,7 @@ export interface TodayRows {
   debts: PersonDebtRows["debts"][number];
   debtIncomes: PersonDebtRows["incomes"][number];
   debtsPaid: PersonDebtRows["paid"][number];
+  splits: Omit<typeof split.$inferSelect, "userId" | "createdAt" | "updatedAt">;
   goals: Row<GoalRows["goals"][number], "stopped">;
   goalShares: GoalRows["shares"][number];
   places: {

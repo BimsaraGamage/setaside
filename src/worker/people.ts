@@ -6,6 +6,8 @@ import {
   checkIncomeDay,
   checkPayback,
   checkPersonDebt,
+  inThisCycle,
+  keepRoomMinor,
   type PersonDebtEntry,
   paybackName,
   stillToPayMinor,
@@ -23,6 +25,9 @@ export interface GotBackLine {
   amountMinor: number;
   toSavingsMinor: number;
   on: string;
+  /** Kept for a payback (SAB-100): how much, and which. */
+  keptMinor: number;
+  keptForId: string | null;
 }
 
 /** One person entry for People, its page, Add income and the free money of its cycle (spec 9). */
@@ -32,6 +37,8 @@ export interface PersonDebtLine extends PersonDebtEntry {
   gotBack: GotBackLine[];
   /** Borrowed: the money it came in as (its `borrowed` income); null for lent. */
   incomeId: string | null;
+  /** Made by Split a bill: the split's id (SAB-100 shows "part of <split>"). */
+  splitId: string | null;
 }
 
 /**
@@ -56,6 +63,8 @@ export async function personDebtLines(c: { var: SignedIn["Variables"] }): Promis
       toSavingsMinor: true,
       receivedOn: true,
       personDebtId: true,
+      keptForId: true,
+      keptMinor: true,
     },
     orderBy: [income.receivedOn, income.createdAt],
   });
@@ -83,6 +92,8 @@ export interface PersonDebtRows {
     toSavingsMinor: number;
     receivedOn: string;
     personDebtId: string | null;
+    keptForId: string | null;
+    keptMinor: number;
   }[];
   /** What payments on each borrowed entry's paybacks cover. */
   paid: { personDebtId: string | null; covered: number }[];
@@ -100,6 +111,8 @@ export function personDebtLinesOf({ debts, incomes, paid }: PersonDebtRows): Per
         amountMinor: i.amountMinor,
         toSavingsMinor: i.toSavingsMinor,
         on: i.receivedOn,
+        keptMinor: i.keptMinor,
+        keptForId: i.keptForId,
       }));
     const backMinor =
       d.direction === "lent"
@@ -118,6 +131,7 @@ export function personDebtLinesOf({ debts, incomes, paid }: PersonDebtRows): Per
       backMinor,
       gotBack,
       incomeId: own.find((i) => i.kind === "borrowed")?.id ?? null,
+      splitId: d.splitId ?? null,
     };
   });
 }
@@ -150,6 +164,8 @@ const newBack = z.object({
   placeId,
   /** Its own day when an Undo of a delete puts it back (SAB-90); none: today. */
   receivedOn: z.string().optional(),
+  /** Some kept for a payback that is coming up (SAB-100); none keeps nothing. */
+  keep: z.object({ commitmentId: z.uuid(), minor: z.number().int() }).nullish(),
 });
 
 const newPayback = z.object({ id: z.uuid(), plannedMinor: z.number().int(), dueOn: z.string() });
@@ -251,32 +267,71 @@ export const people = new Hono<SignedIn>()
     return c.json({ ok: true as const });
   })
   .post("/people/:id/back", json(newBack), async (c) => {
-    const { db, userId } = c.var;
+    const { db, mine, userId } = c.var;
     const b = c.req.valid("json");
     const id = c.req.param("id");
     const now = await current(c);
     const d = (await personDebtLines(c)).find((x) => x.id === id);
     if (!now || !d) return c.json({ error: "not_found" as const }, 404);
-    const problems: string[] = checkGotBack(b, d);
+    // Money kept for a payback (SAB-100): an open one of this cycle, due after the
+    // expected salary day, in the entry's currency, with room for it.
+    let keepRoom = 0;
+    if (b.keep) {
+      const k = await db.query.commitment.findFirst({
+        where: and(mine(commitment), eq(commitment.id, b.keep.commitmentId)),
+      });
+      const paidRows = k
+        ? await db.query.commitmentPayment.findMany({
+            where: and(mine(commitmentPayment), eq(commitmentPayment.commitmentId, k.id)),
+            columns: { amountMinor: true, currency: true, coversMinor: true, paidOn: true },
+          })
+        : [];
+      if (
+        k &&
+        k.kind === "person_payback" &&
+        k.state === "open" &&
+        k.cycleId === now.cycle.id &&
+        k.currency === d.currency &&
+        !inThisCycle(k.dueOn, now.cycle.expectedSalaryOn)
+      ) {
+        keepRoom = keepRoomMinor({ ...k, payments: paidRows });
+      }
+    }
+    const keepMinor = b.keep?.minor ?? 0;
+    const problems: string[] = checkGotBack({ ...b, keepMinor }, d, keepRoom);
+    if (b.keep && keepMinor <= 0 && !problems.includes("keep")) problems.push("keep");
     const receivedOn = b.receivedOn ?? now.today;
     if (!checkIncomeDay(receivedOn, { startedOn: now.cycle.startedOn, today: now.today })) {
       problems.push("received_on");
     }
     if (!(await placesUsable(c, [{ placeId: b.placeId, currency: d.currency }]))) problems.push("place");
     if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
+    const keptForId = b.keep && keepMinor > 0 ? b.keep.commitmentId : null;
     try {
-      await db.insert(income).values({
-        id: b.id,
-        userId,
-        cycleId: now.cycle.id,
-        kind: "paid_back",
-        currency: d.currency,
-        amountMinor: b.amountMinor,
-        toSavingsMinor: b.toSavingsMinor,
-        receivedOn,
-        personDebtId: id,
-        placeId: b.placeId ?? null,
-      });
+      await db.batch([
+        db.insert(income).values({
+          id: b.id,
+          userId,
+          cycleId: now.cycle.id,
+          kind: "paid_back",
+          currency: d.currency,
+          amountMinor: b.amountMinor,
+          toSavingsMinor: b.toSavingsMinor,
+          receivedOn,
+          personDebtId: id,
+          placeId: b.placeId ?? null,
+          keptForId,
+          keptMinor: keptForId ? keepMinor : 0,
+        }),
+        ...(keptForId
+          ? [
+              db
+                .update(commitment)
+                .set({ keptMinor: sql`${commitment.keptMinor} + ${keepMinor}` })
+                .where(and(mine(commitment), eq(commitment.id, keptForId))),
+            ]
+          : []),
+      ]);
     } catch {
       return c.json({ error: "conflict" as const }, 409);
     }
