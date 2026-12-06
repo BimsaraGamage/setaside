@@ -120,10 +120,17 @@ export function peopleActions({ done }: Toaster) {
         }),
       );
     },
-    payback: (p: Person, plannedMinor: number, dueOn: string) => {
+    /** After the expected salary day it is only coming up, not set aside yet (SAB-100 snag). */
+    payback: (p: Person, plannedMinor: number, dueOn: string, expectedSalaryOn: string) => {
       const id = newId();
       return addPayback(p.id, id, plannedMinor, dueOn).then((ok) =>
-        done(ok, { text: `Payback to ${p.personName} set aside`, undo: () => removeCommitment(id) }),
+        done(ok, {
+          text:
+            dueOn > expectedSalaryOn
+              ? `Payback to ${p.personName} added · coming up next cycle`
+              : `Payback to ${p.personName} set aside`,
+          undo: () => removeCommitment(id),
+        }),
       );
     },
     settle: (p: Person) =>
@@ -526,7 +533,7 @@ function AddPayback({ data, person: p, actions }: { data: Ready; person: Person;
   async function save() {
     setBusy(true);
     setFailed(false);
-    const done = await actions.payback(p, plannedMinor, dueOn);
+    const done = await actions.payback(p, plannedMinor, dueOn, data.cycle.expectedSalaryOn);
     setBusy(false);
     if (!done) setFailed(true);
   }

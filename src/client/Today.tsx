@@ -277,7 +277,11 @@ export function Today({
             day={c.dueOn}
             inDays={inDays}
             amount={formatMoney(c.plannedMinor, c.currency)}
-            note="Coming up · next cycle"
+            note={
+              (c.keptMinor ?? 0) > 0
+                ? `Coming up · next cycle · ${formatMoney(c.keptMinor ?? 0, c.currency)} kept`
+                : "Coming up · next cycle"
+            }
             coming
             href={`#Commitment/${encodeURIComponent(c.id)}`}
           />
