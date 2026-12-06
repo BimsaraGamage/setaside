@@ -78,11 +78,6 @@ test("someone else paid: only my share, owed to them", async ({ page }) => {
 
 test("several paid: I collect, then money back is kept for a payback (SAB-100)", async ({ page }) => {
   const main = page.getByRole("navigation", { name: "Main" });
-  // Inner pages hide the main navigation: Back until it shows, then Today.
-  const toToday = async () => {
-    while (!(await main.isVisible())) await page.getByRole("link", { name: "← Back" }).click();
-    await main.getByRole("link", { name: "Today" }).click();
-  };
   await signInFreshToToday(page);
   await main.getByRole("link", { name: "Money" }).click();
   await page.getByRole("link", { name: /People/ }).click();
@@ -115,7 +110,11 @@ test("several paid: I collect, then money back is kept for a payback (SAB-100)",
   await expect(page.getByText("my share Rs 4,500")).toBeVisible();
   await expect(page.getByRole("region", { name: "Who paid" })).toContainText("Dilka");
   await expect(page.getByRole("region", { name: "Who owes me" })).toContainText("Rs 4,500");
-  await toToday();
+  // Back to People, then to Money, where the main navigation shows.
+  await page.getByRole("link", { name: "← Back" }).click();
+  await expect(page.getByRole("heading", { name: "People", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "← Back" }).click();
+  await main.getByRole("link", { name: "Today" }).click();
   const before = await page.getByTestId("free-money").textContent();
 
   // Janith pays back: kept for a payback of the same bill, on at first, so free money does not rise.
@@ -129,6 +128,7 @@ test("several paid: I collect, then money back is kept for a payback (SAB-100)",
   await expect(page.getByTestId("income-split")).toContainText("Rs 0");
   await page.getByRole("button", { name: "Add income" }).click();
   await expect(page.getByRole("status")).toContainText(/Got Rs 4,500 back from Janith · Rs 4,500 kept for/);
-  await toToday();
+  await page.getByRole("link", { name: "← Back" }).click();
+  await main.getByRole("link", { name: "Today" }).click();
   await expect(page.getByTestId("free-money")).toHaveText(before ?? "");
 });
