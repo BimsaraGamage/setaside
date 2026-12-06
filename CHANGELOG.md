@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.37](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.36...setaside-v0.1.37) (2026-12-06)
+
+
+### Features
+
+* low balance alert for a place ([#161](https://github.com/BimsaraGamage/setaside/issues/161)) ([455360a](https://github.com/BimsaraGamage/setaside/commit/455360aa529a571ac1adc9864534764482ae9992))
+
 ## [0.1.36](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.35...setaside-v0.1.36) (2026-12-06)
 
 
