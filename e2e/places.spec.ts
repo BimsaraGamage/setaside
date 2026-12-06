@@ -155,6 +155,48 @@ test("add places, type their balances, see them follow spends, payments and move
   await expect(page.getByTestId("place-balance-Pan Asia")).toHaveText("Rs 39,000");
 });
 
+test("low balance: an Alert below level on a place, listed on Today while below it, opening the place (SAB-102)", async ({
+  page,
+}) => {
+  const main = page.getByRole("navigation", { name: "Main" });
+  const reminders = page.getByRole("region", { name: "Reminders" });
+  // From a place's page: back to the places, back to Money, then Today.
+  const toToday = async () => {
+    await page.getByRole("link", { name: "← Back" }).click();
+    await page.getByRole("link", { name: "← Back" }).click();
+    await main.getByRole("link", { name: "Today" }).click();
+  };
+  await signInFreshToToday(page);
+  await main.getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: /Where my money is/ }).click();
+  await addPlace(page, "In hand", "1,500");
+
+  // Alert below Rs 1,000: not low yet.
+  await page.getByRole("link", { name: /In hand/ }).click();
+  await expect(page.getByTestId("place-alert-now")).toHaveText("No alert");
+  await page.getByLabel("Alert below (LKR)").fill("1000");
+  await page.getByRole("button", { name: "Save alert" }).click();
+  await expect(page.getByRole("status")).toContainText("Alert below Rs 1,000");
+  await expect(page.getByTestId("place-alert-now")).toHaveText("Rs 1,000");
+  await toToday();
+  await expect(page.getByTestId("allowance")).toBeVisible();
+  await expect(page.locator('[data-kind="low_balance"]')).toHaveCount(0);
+
+  // A spend out of it takes it below: listed, and tapping it opens the place.
+  await addSpend(page, "700");
+  await expect(reminders.getByText("In hand is low: Rs 800 · alert below Rs 1,000")).toBeVisible();
+  await reminders.getByRole("link", { name: /In hand is low/ }).click();
+  await expect(page.getByRole("heading", { name: "In hand", level: 1 })).toBeVisible();
+
+  // No alert: gone from Today.
+  await page.getByRole("button", { name: "No alert" }).click();
+  await expect(page.getByRole("status")).toContainText("No alert for In hand");
+  // Opened from Today: Back goes straight there.
+  await page.getByRole("link", { name: "← Back" }).click();
+  await expect(page.getByTestId("allowance")).toBeVisible();
+  await expect(page.locator('[data-kind="low_balance"]')).toHaveCount(0);
+});
+
 test("income, money lent, savings and the salary move their place; salary day starts in hand from the places", async ({
   page,
 }) => {

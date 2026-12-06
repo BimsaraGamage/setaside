@@ -79,6 +79,7 @@ describe("places (ticket SAB-50)", () => {
         currency: "LKR",
         kind: "spending",
         archived: false,
+        alertBelowMinor: null,
         balanceMinor: null,
         checkedAt: null,
         movedMinor: 0,
@@ -157,6 +158,20 @@ describe("places (ticket SAB-50)", () => {
     expect((await patch({ name: "" })).status).toBe(400);
     expect((await patch({ kind: "vault" })).status).toBe(400);
     expect((await send("PATCH", `/api/places/${id()}`, { name: "x" }, cookie)).status).toBe(404);
+  });
+
+  it("sets and clears the Alert below level; refuses zero, below zero or not whole (SAB-102)", async () => {
+    const { cookie, addPlace } = await setUp();
+    const placeId = await addPlace("In hand");
+    const patch = (body: unknown) => send("PATCH", `/api/places/${placeId}`, body, cookie);
+    expect((await placesOf(cookie))[0]).toMatchObject({ alertBelowMinor: null });
+    expect((await patch({ alertBelowMinor: 100_000 })).status).toBe(200);
+    expect((await placesOf(cookie))[0]).toMatchObject({ name: "In hand", alertBelowMinor: 100_000 });
+    for (const bad of [0, -1, 10.5]) expect((await patch({ alertBelowMinor: bad })).status).toBe(400);
+    expect((await patch({ name: "Cash" })).status).toBe(200);
+    expect((await placesOf(cookie))[0]).toMatchObject({ alertBelowMinor: 100_000 });
+    expect((await patch({ alertBelowMinor: null })).status).toBe(200);
+    expect((await placesOf(cookie))[0]).toMatchObject({ alertBelowMinor: null });
   });
 
   it("lists places in the order added, and in the order given after a reorder", async () => {

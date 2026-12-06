@@ -7,11 +7,11 @@ import type { PotEntry } from "./pot";
 import { potVerdict, type Speed, type Verdict } from "./speed";
 
 /**
- * The six reminders (spec 12), worked out from the current cycle's entries.
+ * The seven reminders (spec 12), worked out from the current cycle's entries.
  * The phone lists them at the top of Today; the cron (item 26) sends the same.
  */
 
-/** `settings` reminder columns: six switches, the two times and the days-ahead number. */
+/** `settings` reminder columns: seven switches, the two times and the days-ahead number. */
 export interface ReminderSettings {
   dueSoon: boolean;
   dueToday: boolean;
@@ -19,6 +19,8 @@ export interface ReminderSettings {
   salaryLate: boolean;
   questions: boolean;
   spendNudge: boolean;
+  /** Low balance (SAB-102): a place below its Alert below level. */
+  lowBalance: boolean;
   /** Bill due soon: due in this many days or fewer. */
   dueSoonDays: number;
   /** Morning summary, HH:MM in the home time zone, 15-minute steps. */
@@ -35,6 +37,7 @@ export const DEFAULT_REMINDERS: ReminderSettings = {
   salaryLate: true,
   questions: true,
   spendNudge: true,
+  lowBalance: true,
   dueSoonDays: 3,
   morningAt: "08:00",
   nudgeAt: "21:00",
@@ -132,6 +135,19 @@ export type Reminder =
       currency: string;
     }
   /**
+   * 7 · Low balance (SAB-102): a place in use, with a balance, below its Alert below
+   * level (below zero counts). Given all day while it stays low; the cron sends it in
+   * the morning summary and again at the nudge time.
+   */
+  | {
+      kind: "low_balance";
+      placeId: string;
+      name: string;
+      balanceMinor: Minor;
+      alertBelowMinor: Minor;
+      currency: string;
+    }
+  /**
    * 6 · Spend nudge: from the nudge time on a day with no spend, or while this cycle has
    * spends to finish (SAB-76).
    */
@@ -154,12 +170,28 @@ export interface ReminderInput {
     PersonDebtEntry,
     "id" | "personName" | "direction" | "currency" | "amountMinor" | "backMinor" | "settledOn" | "backBy"
   >[];
+  /** The places in list order (SAB-102), each with its balance now (null: none typed yet). */
+  places?: LowBalancePlace[];
+}
+
+/** A place as the low balance reminder needs it. */
+export interface LowBalancePlace {
+  id: string;
+  name: string;
+  currency: string;
+  archived: boolean;
+  balanceMinor: Minor | null;
+  /** Alert below this balance; null: no alert. */
+  alertBelowMinor: Minor | null;
 }
 
 const byDue = (a: Named, b: Named) =>
   a.dueOn === b.dueOn ? a.name.localeCompare(b.name) : a.dueOn < b.dueOn ? -1 : 1;
 
-/** Today's reminders (spec 12), in the morning summary's order (2, 1, 3, 4, 5), then the spend nudge. */
+/**
+ * Today's reminders (spec 12), in the morning summary's order (2, 1, 3, 4, 5, 7), then the
+ * spend nudge.
+ */
 export function reminders(input: ReminderInput): Reminder[] {
   const { today, settings: on } = input;
   const entries: CycleEntries = { ...input.entries, commitments: input.commitments, pots: input.pots };
@@ -272,6 +304,21 @@ export function reminders(input: ReminderInput): Reminder[] {
         unpaid,
         overMinor,
         currency: view.currency,
+      });
+    }
+  }
+
+  if (on.lowBalance) {
+    for (const p of input.places ?? []) {
+      if (p.archived || p.balanceMinor === null || p.alertBelowMinor === null) continue;
+      if (p.balanceMinor >= p.alertBelowMinor) continue;
+      out.push({
+        kind: "low_balance",
+        placeId: p.id,
+        name: p.name,
+        balanceMinor: p.balanceMinor,
+        alertBelowMinor: p.alertBelowMinor,
+        currency: p.currency,
       });
     }
   }

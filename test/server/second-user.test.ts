@@ -196,7 +196,7 @@ const probes: Record<string, Probe> = {
   }),
   "PATCH /api/places/:id": (o) => ({
     path: `/api/places/${firstRow(o, "place")}`,
-    init: { body: JSON.stringify({ name: "x", kind: "kept", archived: true }) },
+    init: { body: JSON.stringify({ name: "x", kind: "kept", archived: true, alertBelowMinor: 100 }) },
   }),
   "DELETE /api/places/:id": (o) => ({ path: `/api/places/${firstRow(o, "place")}?balances=delete` }),
   "POST /api/places/:id/checks": (o) => ({

@@ -107,6 +107,7 @@ const SQL = {
       remind_due_soon as remindDueSoon, remind_due_today as remindDueToday,
       remind_running_out as remindRunningOut, remind_salary_late as remindSalaryLate,
       remind_questions as remindQuestions, remind_spend_nudge as remindSpendNudge,
+      remind_low_balance as remindLowBalance,
       morning_at as morningAt, nudge_at as nudgeAt, due_soon_days as dueSoonDays,
       banner_dismissed as bannerDismissed
     from settings where user_id = ?1 limit 1`,
@@ -211,7 +212,8 @@ const SQL = {
     order by y.started_on desc, k.created_at, k.id`,
   // Places with the balance last typed (ticket SAB-50) and what the entries saved since it was typed
   // moved (SAB-51; money out is below zero), all in one statement.
-  places: `select p.id, p.name, p.currency, p.kind, p.archived, k.amount_minor as balanceMinor,
+  places: `select p.id, p.name, p.currency, p.kind, p.archived, p.alert_below_minor as alertBelowMinor,
+      k.amount_minor as balanceMinor,
       k.checked_at as checkedAt,
       ${PLACE_MOVED.map(([sign, column, from]) => `${sign} coalesce((select sum(${column}) from ${from} and user_id = ?1 and created_at >= k.checked_at), 0)`).join(" ")}
         as movedMinor
@@ -238,6 +240,7 @@ export interface TodayRows {
     | "remindSalaryLate"
     | "remindQuestions"
     | "remindSpendNudge"
+    | "remindLowBalance"
     | "bannerDismissed"
   >;
   countingRate: { rate: string };
@@ -333,6 +336,8 @@ export interface TodayRows {
     currency: string;
     kind: "spending" | "kept";
     archived: Bit;
+    /** Alert below this balance (SAB-102); null: no alert. */
+    alertBelowMinor: number | null;
     balanceMinor: number | null;
     checkedAt: number | null;
     movedMinor: number;

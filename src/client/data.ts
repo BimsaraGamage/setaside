@@ -133,6 +133,8 @@ export interface Place {
    * Move money in and out. Below zero: money out. The balance now is `placeBalanceMinor`.
    */
   movedMinor?: number;
+  /** Alert below this balance (SAB-102); null: no alert. */
+  alertBelowMinor: number | null;
 }
 
 /** A credit card (item 18, spec 9). */

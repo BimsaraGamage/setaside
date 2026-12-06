@@ -2,6 +2,7 @@ import { useState } from "react";
 import { type Reminder, reminderSubject, remindersOfCurrent, reminderText } from "../money";
 import { api } from "./api";
 import { type Ready, useTimeOfDay } from "./data";
+import { unsentOut } from "./Places";
 import { usePush } from "./push";
 import type { Toaster } from "./toast";
 
@@ -38,7 +39,7 @@ export function RemindersCard({
   const [busy, setBusy] = useState(false);
   // This device gets them as phone notifications instead.
   if (push.state === "on" || push.state === "loading") return null;
-  const list = remindersOfCurrent(data, today, time);
+  const list = remindersOfCurrent(data, today, time, unsentOut(data));
   if (list.length === 0) return null;
 
   async function dismiss() {
@@ -79,11 +80,12 @@ export function RemindersCard({
   );
 }
 
-/** Where a reminder opens (SAB-96): the commitment, the person entry or the pot it is about; else nowhere. */
+/** Where a reminder opens (SAB-96): the commitment, the person entry, the pot or the place it is about; else nowhere. */
 function reminderHref(r: Reminder): string | null {
   if (r.kind === "due_today" || r.kind === "due_soon") return `#Commitment/${encodeURIComponent(r.id)}`;
   if (r.kind === "back_late") return `#Person/${encodeURIComponent(r.id)}`;
   if (r.kind === "running_out" && r.potId) return `#Pot/${encodeURIComponent(r.potId)}`;
+  if (r.kind === "low_balance") return `#Place/${encodeURIComponent(r.placeId)}`;
   return null;
 }
 

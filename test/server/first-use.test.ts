@@ -83,6 +83,7 @@ describe("first use (item 3, spec 2)", () => {
           salaryLate: true,
           questions: true,
           spendNudge: true,
+          lowBalance: true,
           dueSoonDays: 3,
           morningAt: "08:00",
           nudgeAt: "21:00",
@@ -322,10 +323,20 @@ describe("reminder settings (spec 12, item 25)", () => {
   it("changes switches, times and days ahead, leaving the rest as it was", async () => {
     const { cookie } = await freshUser();
     await post(body(), cookie);
-    const res = await patch({ reminders: { spendNudge: false, morningAt: "07:45", dueSoonDays: 5 } }, cookie);
+    const res = await patch(
+      { reminders: { spendNudge: false, lowBalance: false, morningAt: "07:45", dueSoonDays: 5 } },
+      cookie,
+    );
     expect(res.status).toBe(200);
     expect(await settingsOf(cookie)).toMatchObject({
-      reminders: { spendNudge: false, dueToday: true, morningAt: "07:45", nudgeAt: "21:00", dueSoonDays: 5 },
+      reminders: {
+        spendNudge: false,
+        lowBalance: false,
+        dueToday: true,
+        morningAt: "07:45",
+        nudgeAt: "21:00",
+        dueSoonDays: 5,
+      },
     });
   });
 

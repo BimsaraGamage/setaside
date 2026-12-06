@@ -36,7 +36,8 @@ export interface CronResult {
  * device that has alerts on and whose morning or nudge time it is in their home time
  * zone, it works out today's reminders with the money rules (the same as Today's
  * list) and sends one notification to every device: the morning summary (reminders
- * 1–5 together, nothing due means none) or the spend nudge. What was sent is recorded:
+ * 1–5 and 7 together, nothing due means none) or the evening one: the spend nudge with
+ * any low balance (SAB-102), or low balance alone. What was sent is recorded:
  * each notification once a day, a bill's "due soon" once.
  */
 export async function sendReminders(
@@ -104,9 +105,13 @@ export async function sendReminders(
       }
     }
     if (nudge && !already.has("spend_nudge")) {
-      const n = list.find((r) => r.kind === "spend_nudge");
-      if (n)
-        messages.push({ kind: "spend_nudge", records: [], message: { ...TITLE, body: reminderText(n) } });
+      // The evening push (SAB-102): low balance again, with the nudge or alone; once a day.
+      const items = [
+        ...list.filter((r) => r.kind === "low_balance"),
+        ...list.filter((r) => r.kind === "spend_nudge"),
+      ];
+      if (items.length > 0)
+        messages.push({ kind: "spend_nudge", records: [], message: morningMessage(items) });
     }
     if (messages.length === 0) continue;
 
@@ -158,7 +163,7 @@ export async function sendReminders(
 
 const TITLE = { title: "Setaside", url: "/" } as const;
 
-/** The morning summary (spec 12): reminders 1–5 together; tapping it opens Today. */
+/** One notification of several reminders (spec 12), " · " between them; tapping it opens Today. */
 export function morningMessage(items: Reminder[]): PushMessage {
   return { ...TITLE, body: items.map(reminderText).join(" · ") };
 }

@@ -518,6 +518,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
   ],
   "places": [
     {
+      "alertBelowMinor": null,
       "archived": false,
       "balanceMinor": 1200000,
       "checkedAt": 1790000000300,
@@ -528,6 +529,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "name": "In hand",
     },
     {
+      "alertBelowMinor": null,
       "archived": false,
       "balanceMinor": null,
       "checkedAt": null,
@@ -538,6 +540,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "name": "Pan Asia",
     },
     {
+      "alertBelowMinor": null,
       "archived": false,
       "balanceMinor": 41000,
       "checkedAt": 1790000000100,
@@ -548,6 +551,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "name": "Dollar account",
     },
     {
+      "alertBelowMinor": null,
       "archived": true,
       "balanceMinor": 5000,
       "checkedAt": 1790000000000,
@@ -874,6 +878,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "dueSoon": false,
       "dueSoonDays": 5,
       "dueToday": true,
+      "lowBalance": true,
       "morningAt": "07:30",
       "nudgeAt": "21:00",
       "questions": true,
@@ -1033,6 +1038,7 @@ exports[`GET /api/current > returns one cycle with no last cycle, and nothing be
       "dueSoon": true,
       "dueSoonDays": 3,
       "dueToday": true,
+      "lowBalance": true,
       "morningAt": "08:00",
       "nudgeAt": "21:00",
       "questions": true,

@@ -130,6 +130,8 @@ export const settings = sqliteTable("settings", {
   remindSalaryLate: integer("remind_salary_late", { mode: "boolean" }).notNull().default(true),
   remindQuestions: integer("remind_questions", { mode: "boolean" }).notNull().default(true),
   remindSpendNudge: integer("remind_spend_nudge", { mode: "boolean" }).notNull().default(true),
+  /** Low balance (SAB-102): a place below its Alert below level. */
+  remindLowBalance: integer("remind_low_balance", { mode: "boolean" }).notNull().default(true),
   /** HH:MM, 15-minute steps. */
   morningAt: text("morning_at").notNull().default("08:00"),
   nudgeAt: text("nudge_at").notNull().default("21:00"),
@@ -801,6 +803,8 @@ export const place = sqliteTable(
       .default("spending"),
     sortOrder: integer("sort_order").notNull().default(0),
     archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+    /** Alert below this balance, in the place's currency (SAB-102); null: no alert. */
+    alertBelowMinor: integer("alert_below_minor"),
     ...appTimestamps,
   },
   (t) => [index("place_user_id_idx").on(t.userId, t.sortOrder)],

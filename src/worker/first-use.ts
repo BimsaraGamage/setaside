@@ -98,6 +98,7 @@ const settingsBody = z
         salaryLate: z.boolean(),
         questions: z.boolean(),
         spendNudge: z.boolean(),
+        lowBalance: z.boolean(),
         dueSoonDays: z.number().int().min(1).max(DUE_SOON_DAYS_MAX),
         morningAt: z.string().refine(isReminderTime),
         nudgeAt: z.string().refine(isReminderTime),
@@ -119,6 +120,7 @@ function remindersOf(
     | "remindSalaryLate"
     | "remindQuestions"
     | "remindSpendNudge"
+    | "remindLowBalance"
     | "dueSoonDays"
     | "morningAt"
     | "nudgeAt"
@@ -131,6 +133,7 @@ function remindersOf(
     salaryLate: s.remindSalaryLate,
     questions: s.remindQuestions,
     spendNudge: s.remindSpendNudge,
+    lowBalance: s.remindLowBalance,
     dueSoonDays: s.dueSoonDays,
     morningAt: s.morningAt,
     nudgeAt: s.nudgeAt,
@@ -179,6 +182,7 @@ export async function currentData(c: { var: Pick<SignedIn["Variables"], "db" | "
             remindSalaryLate: bool(s.remindSalaryLate),
             remindQuestions: bool(s.remindQuestions),
             remindSpendNudge: bool(s.remindSpendNudge),
+            remindLowBalance: bool(s.remindLowBalance),
             dueSoonDays: s.dueSoonDays,
             morningAt: s.morningAt,
             nudgeAt: s.nudgeAt,
@@ -417,6 +421,7 @@ export const firstUse = new Hono<SignedIn>()
       remindSalaryLate: r.salaryLate,
       remindQuestions: r.questions,
       remindSpendNudge: r.spendNudge,
+      remindLowBalance: r.lowBalance,
       dueSoonDays: r.dueSoonDays,
       morningAt: r.morningAt,
       nudgeAt: r.nudgeAt,
