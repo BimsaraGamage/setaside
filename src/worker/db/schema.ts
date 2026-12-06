@@ -176,6 +176,12 @@ export const income = sqliteTable(
     placeId: text("place_id"),
     /** Who or what it came from (SAB-90), typed on Add income; none for salary and the rest. */
     note: text("note"),
+    /**
+     * Money paid back kept for a payback that is coming up (SAB-100): the commitment
+     * and how much (added to its `kept_minor`), so removing this income takes it back.
+     */
+    keptForId: text("kept_for_id"),
+    keptMinor: integer("kept_minor").notNull().default(0),
     ...appTimestamps,
   },
   (t) => [
@@ -253,6 +259,11 @@ export const commitment = sqliteTable(
     prepaymentId: text("prepayment_id"),
     /** A goal share: the savings goal it saves toward (SAB-68; kind savings, no foreign key). */
     goalId: text("goal_id"),
+    /**
+     * Money kept for it ahead of its cycle (SAB-100): money back on a split kept for
+     * this payback. A coming-up one sets it aside now; it moves on with it at salary day.
+     */
+    keptMinor: integer("kept_minor").notNull().default(0),
     ...appTimestamps,
   },
   (t) => [
@@ -617,6 +628,29 @@ export const personDebt = sqliteTable(
     index("person_debt_cycle_id_idx").on(t.cycleId),
     index("person_debt_place_id_idx").on(t.placeId, t.createdAt),
   ],
+);
+
+/**
+ * A split bill (SAB-100): what it was for and its total, so its spend, money lent,
+ * money borrowed and paybacks can say "part of <what>" and the People view can
+ * show it whole. Its entries carry its id in `split_id`; Undo removes it with them.
+ * `total_minor` is null for an older split paid by someone else (only my share was known).
+ */
+export const split = sqliteTable(
+  "split",
+  {
+    id: text("id").primaryKey(),
+    userId: ownerColumn(),
+    cycleId: text("cycle_id")
+      .notNull()
+      .references(() => cycle.id, { onDelete: "cascade" }),
+    what: text("what").notNull(),
+    madeOn: text("made_on").notNull(),
+    currency: text("currency").notNull(),
+    totalMinor: integer("total_minor"),
+    ...appTimestamps,
+  },
+  (t) => [index("split_user_id_idx").on(t.userId), index("split_cycle_id_idx").on(t.cycleId)],
 );
 
 /**

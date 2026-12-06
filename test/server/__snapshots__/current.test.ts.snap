@@ -33,6 +33,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "dueOn": "2026-11-25",
       "goalId": "full-goal-japan",
       "id": "full-k-c-japan",
+      "keptMinor": 0,
       "kind": "savings",
       "name": "Trip to Japan",
       "payments": [],
@@ -50,6 +51,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "dueOn": "2026-11-28",
       "goalId": null,
       "id": "full-k-c-phone",
+      "keptMinor": 0,
       "kind": "plan_payment",
       "name": "Phone",
       "payments": [
@@ -76,6 +78,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "dueOn": "2026-12-01",
       "goalId": null,
       "id": "full-k-c-aircon",
+      "keptMinor": 0,
       "kind": "bill",
       "name": "Aircon",
       "payments": [],
@@ -93,6 +96,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "dueOn": "2026-12-01",
       "goalId": null,
       "id": "full-k-c-rent",
+      "keptMinor": 0,
       "kind": "bill",
       "name": "Rent",
       "payments": [
@@ -127,6 +131,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "dueOn": "2026-12-01",
       "goalId": null,
       "id": "full-k-c-water",
+      "keptMinor": 0,
       "kind": "bill",
       "name": "Water",
       "payments": [],
@@ -144,6 +149,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "dueOn": "2026-12-10",
       "goalId": null,
       "id": "full-k-c-kamal",
+      "keptMinor": 0,
       "kind": "person_payback",
       "name": "Kamal",
       "payments": [
@@ -178,6 +184,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "dueOn": "2026-12-15",
       "goalId": null,
       "id": "full-k-c-visa",
+      "keptMinor": 0,
       "kind": "card_bill",
       "name": "Visa bill",
       "payments": [
@@ -204,6 +211,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "dueOn": "2026-12-20",
       "goalId": null,
       "id": "full-k-c-gym",
+      "keptMinor": 0,
       "kind": "savings_payback",
       "name": "Gym",
       "payments": [
@@ -230,6 +238,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "dueOn": "2026-12-20",
       "goalId": null,
       "id": "full-k-c-save",
+      "keptMinor": 0,
       "kind": "savings",
       "name": "Holiday",
       "payments": [
@@ -454,6 +463,8 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
           "amountMinor": 100000,
           "cycleId": "full-cycle-last",
           "id": "full-inc-l-back",
+          "keptForId": null,
+          "keptMinor": 0,
           "on": "2026-11-10",
           "toSavingsMinor": 20000,
         },
@@ -461,6 +472,8 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
           "amountMinor": 150000,
           "cycleId": "full-cycle-cur",
           "id": "full-inc-c-back",
+          "keptForId": null,
+          "keptMinor": 0,
           "on": "2026-11-28",
           "toSavingsMinor": 0,
         },
@@ -470,6 +483,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "madeOn": "2026-10-30",
       "personName": "Nimal",
       "settledOn": null,
+      "splitId": null,
     },
     {
       "amountMinor": 2000,
@@ -484,6 +498,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "madeOn": "2026-10-30",
       "personName": "Sunil",
       "settledOn": "2026-11-20",
+      "splitId": null,
     },
     {
       "amountMinor": 400000,
@@ -498,6 +513,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "madeOn": "2026-11-26",
       "personName": "Kamal",
       "settledOn": null,
+      "splitId": null,
     },
   ],
   "places": [
@@ -880,6 +896,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "placeId": null,
       "potId": null,
       "spentOn": "2026-11-27",
+      "splitId": null,
       "toFinish": false,
     },
     {
@@ -892,6 +909,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "placeId": null,
       "potId": "full-pot-a",
       "spentOn": "2026-11-27",
+      "splitId": null,
       "toFinish": false,
     },
     {
@@ -904,6 +922,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "placeId": null,
       "potId": null,
       "spentOn": "2026-11-26",
+      "splitId": null,
       "toFinish": false,
     },
     {
@@ -916,6 +935,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "placeId": null,
       "potId": "full-pot-b",
       "spentOn": "2026-11-26",
+      "splitId": null,
       "toFinish": false,
     },
     {
@@ -928,9 +948,11 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "placeId": null,
       "potId": null,
       "spentOn": "2026-11-25",
+      "splitId": null,
       "toFinish": false,
     },
   ],
+  "splits": [],
   "undoSalaryDay": true,
 }
 `;
@@ -954,6 +976,7 @@ exports[`GET /api/current > returns one cycle with no last cycle, and nothing be
   "savings": [],
   "settings": null,
   "spends": [],
+  "splits": [],
   "undoSalaryDay": false,
 }
 `;
@@ -1022,6 +1045,7 @@ exports[`GET /api/current > returns one cycle with no last cycle, and nothing be
     "usualPayDay": 1,
   },
   "spends": [],
+  "splits": [],
   "undoSalaryDay": false,
 }
 `;

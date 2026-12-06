@@ -12,6 +12,7 @@ import {
   formatMoney,
   goalUnspentMinor,
   INCOME_NOTE_MAX,
+  keepTargets,
   MONTHS_MAX,
   NAME_MAX,
   PERSON_NAME_MAX,
@@ -618,6 +619,17 @@ export function SavingsMovePage({
  * back) and paid back to me (on money lent), saved with their person (item 20).
  * Each names the place the money landed in (spec 6), starting on the one used last.
  */
+/** The commitments with `minor` more kept for one of them (SAB-100), for the "after" preview. */
+function keptIn<C extends { id?: string; keptMinor?: number }>(
+  list: C[],
+  id: string | undefined,
+  minor: number,
+) {
+  return minor > 0 && id
+    ? list.map((c) => (c.id === id ? { ...c, keptMinor: (c.keptMinor ?? 0) + minor } : c))
+    : list;
+}
+
 export function AddIncomePage({
   data,
   actions,
@@ -664,9 +676,31 @@ export function AddIncomePage({
       ),
     );
   }
+  // Keep it for a coming-up payback (SAB-100), so free money does not rise by it:
+  // on by default for a payback of the same split bill.
+  const targets = who
+    ? keepTargets(
+        data.commitments
+          .filter((c) => c.currency === who.currency)
+          .map((c) => ({
+            ...c,
+            kind: c.kind as "person_payback",
+            splitId: data.people.find((x) => x.id === c.personDebtId)?.splitId ?? null,
+          })),
+        data.cycle.expectedSalaryOn,
+        who.splitId ?? null,
+      )
+    : [];
+  const [keepOn, setKeepOn] = useState<boolean | null>(null);
+  const [keepId, setKeepId] = useState("");
+  const target = targets.find((t) => t.id === keepId) ?? targets[0];
+  const keeping = !!target && (keepOn ?? target.ofSplit);
+  const keepMinor =
+    keeping && target ? Math.max(0, Math.min(target.roomMinor, amountMinor - toSavingsMinor)) : 0;
   if (kind === "paid_back") {
     if (!who) problems.push("entry");
-    else problems.push(...checkGotBack({ amountMinor, toSavingsMinor }, who));
+    else
+      problems.push(...checkGotBack({ amountMinor, toSavingsMinor, keepMinor }, who, target?.roomMinor ?? 0));
   }
   const entries = entriesOf(data);
   const after = todayView(
@@ -677,10 +711,10 @@ export function AddIncomePage({
             ...entries.incomes,
             { kind, currency: cur, amountMinor, toSavingsMinor, receivedOn: today },
           ],
-          // A payback due by the salary day is set aside at once.
+          // A payback due by the salary day is set aside at once; money kept stays set aside.
           commitments: payback
             ? [...entries.commitments, { ...payback, currency: cur, state: "open" as const }]
-            : entries.commitments,
+            : keptIn(entries.commitments, target?.id, keepMinor),
         }
       : entries,
     today,
@@ -716,7 +750,15 @@ export function AddIncomePage({
             placeId: place.placeId,
           })
         : kind === "paid_back" && who
-          ? await people.gotBack(who, amountMinor, toSavingsMinor, place.placeId)
+          ? await people.gotBack(
+              who,
+              amountMinor,
+              toSavingsMinor,
+              place.placeId,
+              keepMinor > 0 && target
+                ? { commitmentId: target.id, minor: keepMinor, name: target.name }
+                : null,
+            )
           : await actions.addIncome(
               kind,
               amountMinor,
@@ -812,11 +854,41 @@ export function AddIncomePage({
         <AmountField label="Amount" text={text} currency={cur} onChange={setText} />
         {problems.includes("too_much") && <p className="small bad">More than they owe you.</p>}
         <AmountField label="To savings" text={savedText} currency={cur} onChange={setSavedText} />
+        {kind === "paid_back" && target && (
+          <div className="stack">
+            <label className="row check">
+              <input type="checkbox" checked={keeping} onChange={(e) => setKeepOn(e.target.checked)} />
+              <span>
+                Keep for{" "}
+                {targets.length > 1 ? (
+                  <select
+                    aria-label="Keep for which payback"
+                    value={target.id}
+                    onChange={(e) => setKeepId(e.target.value)}
+                  >
+                    {targets.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  target.name
+                )}
+              </span>
+            </label>
+            <span className="tiny mute" data-testid="income-keep">
+              {keeping
+                ? `${formatMoney(keepMinor, cur)} stays set aside for it, due ${dayLabel(target.commitment.dueOn)}.`
+                : "It is due after salary day. Off: this money is free to spend now."}
+            </span>
+          </div>
+        )}
         {problems.includes("to_savings") ? (
           <p className="small bad">To savings can't be more than the amount.</p>
         ) : (
           <p className="small" data-testid="income-split">
-            To free money: <b>{formatMoney(Math.max(0, amountMinor - toSavingsMinor), cur)}</b>
+            To free money: <b>{formatMoney(Math.max(0, amountMinor - toSavingsMinor - keepMinor), cur)}</b>
           </p>
         )}
         <PlaceChoice label="Received in" choice={place} />

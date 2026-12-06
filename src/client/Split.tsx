@@ -5,6 +5,7 @@ import {
   equalShares,
   formatMoney,
   NOTE_MAX,
+  PAYERS_MAX,
   PERSON_NAME_MAX,
   parseAmount,
   type SplitInput,
@@ -38,17 +39,28 @@ export function splitActions({ done }: Toaster) {
     add: (d: SplitDraft) => {
       const id = newId();
       const { input } = d;
+      const p = input.paidBy;
       const paidBy =
-        input.paidBy.kind === "me"
+        p.kind === "me"
           ? { kind: "me" as const }
-          : {
-              kind: "other" as const,
-              personName: input.paidBy.personName,
-              backBy: input.paidBy.backBy,
-              debtId: newId(),
-              incomeId: newId(),
-              paybackId: newId(),
-            };
+          : p.kind === "other"
+            ? {
+                kind: "other" as const,
+                personName: p.personName,
+                backBy: p.backBy,
+                debtId: newId(),
+                incomeId: newId(),
+                paybackId: newId(),
+              }
+            : {
+                kind: "several" as const,
+                payers: p.payers.map((x) => ({
+                  ...x,
+                  debtId: newId(),
+                  incomeId: newId(),
+                  paybackId: newId(),
+                })),
+              };
       const sent = ok(
         api.api.splits.$post({
           json: {
@@ -66,9 +78,11 @@ export function splitActions({ done }: Toaster) {
         }),
       );
       const who =
-        input.paidBy.kind === "me"
+        p.kind === "me"
           ? `with ${input.shares.length === 1 ? input.shares[0]?.personName : `${input.shares.length} people`}`
-          : `· you owe ${input.paidBy.personName.trim()} ${formatMoney(input.myShareMinor, d.currency)}`;
+          : p.kind === "other"
+            ? `· you owe ${p.personName.trim()} ${formatMoney(input.myShareMinor, d.currency)}`
+            : `· you pay back ${p.payers.map((x) => x.personName.trim()).join(" and ")}`;
       return sent.then((ok) =>
         done(ok, {
           text: `Split ${formatMoney(input.totalMinor, d.currency)} ${who}`,
@@ -103,8 +117,15 @@ export function SplitPage({ data, actions }: { data: Ready; actions: SplitAction
   const [what, setWhat] = useState("");
   const [totalText, setTotalText] = useState("");
   const [on, setOn] = useState(today);
-  const [paidByMe, setPaidByMe] = useState(true);
+  /** Who paid: me, one other person, or several (SAB-100: I collect the shares and pay each back). */
+  const [paidBy, setPaidBy] = useState<"me" | "other" | "several">("me");
+  const paidByMe = paidBy === "me";
+  /** Paid by me or by several: I collect the others' shares as money lent. */
+  const collects = paidBy !== "other";
   const [payer, setPayer] = useState("");
+  const [payers, setPayers] = useState<Row[]>(() => [newRow(), newRow()]);
+  /** Several paid: when I pay them back; a week after the bill by default. */
+  const [payBackBy, setPayBackBy] = useState<string | undefined>(undefined);
   /** The split's back-by date: a week after the bill by default; "" for none. */
   const [backBy, setBackBy] = useState<string | undefined>(undefined);
   const [equal, setEqual] = useState(true);
@@ -119,13 +140,14 @@ export function SplitPage({ data, actions }: { data: Ready; actions: SplitAction
 
   const totalMinor = parseAmount(totalText, cur) ?? 0;
   const splitBackBy = backBy ?? addDays(on, 7);
+  const payersBackBy = payBackBy ?? addDays(on, 7);
   const rowBackBy = (r: Row) => {
     const d = r.backBy ?? splitBackBy;
     return d === "" ? null : d;
   };
-  const even = equalShares(totalMinor, paidByMe ? rows.length + 1 : Math.max(sharedBy, 1));
+  const even = equalShares(totalMinor, collects ? rows.length + 1 : Math.max(sharedBy, 1));
   const myShareMinor = equal ? (even[0] ?? 0) : (parseAmount(myText, cur) ?? 0);
-  const shares = paidByMe
+  const shares = collects
     ? rows.map((r, i) => ({
         personName: r.name,
         amountMinor: equal ? (even[i + 1] ?? 0) : (parseAmount(r.text, cur) ?? 0),
@@ -137,13 +159,29 @@ export function SplitPage({ data, actions }: { data: Ready; actions: SplitAction
     on,
     totalMinor,
     myShareMinor,
-    paidBy: paidByMe
-      ? { kind: "me" }
-      : { kind: "other", personName: payer, backBy: splitBackBy === "" ? null : splitBackBy },
+    paidBy:
+      paidBy === "me"
+        ? { kind: "me" }
+        : paidBy === "other"
+          ? { kind: "other", personName: payer, backBy: splitBackBy === "" ? null : splitBackBy }
+          : {
+              kind: "several",
+              payers: payers.map((r) => ({
+                personName: r.name,
+                amountMinor: parseAmount(r.text, cur) ?? 0,
+                backBy: payersBackBy === "" ? null : payersBackBy,
+              })),
+            },
     shares,
   };
   const problems = checkSplit(input, { cycleStartedOn: data.cycle.startedOn, today });
-  const left = paidByMe ? splitLeftMinor(input) : 0;
+  const left = collects ? splitLeftMinor(input) : 0;
+  const payersLeft =
+    input.paidBy.kind === "several"
+      ? totalMinor - input.paidBy.payers.reduce((t, x) => t + x.amountMinor, 0)
+      : 0;
+  const setPayerRow = (key: string, change: Partial<Row>) =>
+    setPayers((rs) => rs.map((r) => (r.key === key ? { ...r, ...change } : r)));
 
   const setRow = (key: string, change: Partial<Row>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...change } : r)));
@@ -203,18 +241,92 @@ export function SplitPage({ data, actions }: { data: Ready; actions: SplitAction
             <span className="tiny mute block">Left out of your spending speed</span>
           </span>
         </label>
-        <fieldset className="row" aria-label="Paid by">
+        <fieldset className="row wrap" aria-label="Paid by">
           <label className="row check grow">
-            <input type="radio" name="paid-by" checked={paidByMe} onChange={() => setPaidByMe(true)} />
+            <input type="radio" name="paid-by" checked={paidByMe} onChange={() => setPaidBy("me")} />
             Paid by me
           </label>
           <label className="row check grow">
-            <input type="radio" name="paid-by" checked={!paidByMe} onChange={() => setPaidByMe(false)} />
+            <input
+              type="radio"
+              name="paid-by"
+              checked={paidBy === "other"}
+              onChange={() => setPaidBy("other")}
+            />
             Someone else paid
+          </label>
+          <label className="row check grow">
+            <input
+              type="radio"
+              name="paid-by"
+              checked={paidBy === "several"}
+              onChange={() => setPaidBy("several")}
+            />
+            Several paid
           </label>
         </fieldset>
         {paidByMe ? (
           <PlaceChoice label="Paid from" choice={place} />
+        ) : paidBy === "several" ? (
+          <div className="stack" data-testid="split-payers">
+            {payers.map((r, i) => (
+              <div key={r.key} className="row split-payer">
+                <label className="field grow">
+                  <span className="sr">Who paid</span>
+                  <input
+                    value={r.name}
+                    maxLength={PERSON_NAME_MAX}
+                    placeholder="Who paid"
+                    aria-label={`Payer ${i + 1}`}
+                    onChange={(e) => setPayerRow(r.key, { name: e.target.value })}
+                  />
+                </label>
+                <AmountField
+                  label={`Paid, payer ${i + 1}`}
+                  text={r.text}
+                  currency={cur}
+                  onChange={(t) => setPayerRow(r.key, { text: t })}
+                />
+                {payers.length > 2 && (
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    aria-label={`Remove payer ${i + 1}`}
+                    onClick={() => setPayers((rs) => rs.filter((x) => x.key !== r.key))}
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            ))}
+            {payers.length < PAYERS_MAX && (
+              <button type="button" className="btn" onClick={() => setPayers((rs) => [...rs, newRow()])}>
+                + add payer
+              </button>
+            )}
+            <p className={payersLeft === 0 ? "small mute" : "small error"} data-testid="split-payers-left">
+              {payersLeft === 0
+                ? "What they paid adds up to the total."
+                : payersLeft > 0
+                  ? `${formatMoney(payersLeft, cur)} of the total not paid by anyone`
+                  : `${formatMoney(-payersLeft, cur)} over the total`}
+            </p>
+            <label className="field">
+              I pay them back by
+              <input
+                type="date"
+                value={payersBackBy}
+                min={on}
+                aria-label="I pay them back by"
+                onChange={(e) => setPayBackBy(e.target.value)}
+              />
+              <span className="tiny mute">
+                {payersBackBy > data.cycle.expectedSalaryOn
+                  ? "After the next salary day: money back from the others can be kept for it."
+                  : "Set aside to pay back."}
+              </span>
+            </label>
+          </div>
         ) : (
           <label className="field">
             Who paid
@@ -227,10 +339,10 @@ export function SplitPage({ data, actions }: { data: Ready; actions: SplitAction
           </label>
         )}
         <label className="field">
-          {paidByMe ? "Back by" : "I pay back by"}
+          {collects ? "Back by" : "I pay back by"}
           <input type="date" value={splitBackBy} min={on} onChange={(e) => setBackBy(e.target.value)} />
           <span className="tiny mute">
-            {paidByMe
+            {collects
               ? "For everyone; change it per person below. Clear it for no date."
               : splitBackBy > data.cycle.expectedSalaryOn
                 ? "After the next salary day: coming up only, set aside then."
@@ -253,7 +365,7 @@ export function SplitPage({ data, actions }: { data: Ready; actions: SplitAction
             Equal
           </label>
         </div>
-        {!paidByMe && equal && (
+        {!collects && equal && (
           <label className="field">
             Shared by (people, you included)
             <input
@@ -273,7 +385,7 @@ export function SplitPage({ data, actions }: { data: Ready; actions: SplitAction
         ) : (
           <AmountField label="My share" text={myText} currency={cur} onChange={setMyText} />
         )}
-        {paidByMe &&
+        {collects &&
           rows.map((r, i) => (
             <div key={r.key} className="stack split-person">
               <div className="row">
@@ -323,12 +435,12 @@ export function SplitPage({ data, actions }: { data: Ready; actions: SplitAction
               </label>
             </div>
           ))}
-        {paidByMe && (
+        {collects && (
           <button type="button" className="btn" onClick={() => setRows((rs) => [...rs, newRow()])}>
             + add person
           </button>
         )}
-        {!equal && paidByMe && (
+        {!equal && collects && (
           <p className={left === 0 ? "small mute" : "small error"} data-testid="split-left">
             {left === 0
               ? "Adds up to the total."
@@ -340,9 +452,11 @@ export function SplitPage({ data, actions }: { data: Ready; actions: SplitAction
         <p className="small" data-testid="split-after">
           {paidByMe
             ? `${formatMoney(totalMinor, cur)} comes out of free money now; each person's share comes back when they pay.`
-            : `Your share ${formatMoney(myShareMinor, cur)} is a spend you owe ${payer.trim() || "them"}${
-                splitBackBy ? `, to pay back by ${dayLabel(splitBackBy)}` : ""
-              }.`}
+            : paidBy === "several"
+              ? `Your share ${formatMoney(myShareMinor, cur)} is a spend. You collect the others' shares and pay each payer back what they paid.`
+              : `Your share ${formatMoney(myShareMinor, cur)} is a spend you owe ${payer.trim() || "them"}${
+                  splitBackBy ? `, to pay back by ${dayLabel(splitBackBy)}` : ""
+                }.`}
         </p>
       </section>
       {failed && <p className="error">Not saved. Check the connection and try again.</p>}

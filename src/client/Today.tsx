@@ -20,7 +20,7 @@ import { TodayPlacesLine } from "./Places";
 import { commitmentNote } from "./Plan";
 import { PotRow } from "./Pots";
 import { type ReminderActions, RemindersCard } from "./Reminders";
-import { cardName, potName, SpendRow } from "./Spends";
+import { cardName, partOf, potName, SpendRow } from "./Spends";
 import { type CycleActions, LateSalaryCard } from "./ThisCycle";
 import { type DayChoiceActions, UnderspendCard } from "./Underspend";
 import { VerdictChip } from "./Verdict";
@@ -224,6 +224,7 @@ export function Today({
               spend={s}
               pot={potName(data, s)}
               card={cardName(data, s)}
+              split={partOf(data, s.splitId)}
               onOpen={() => onEdit(s, today)}
             />
           ))}

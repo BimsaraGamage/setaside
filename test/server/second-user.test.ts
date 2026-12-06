@@ -317,7 +317,15 @@ const probes: Record<string, Probe> = {
   }),
   "POST /api/people/:id/back": (o) => ({
     path: `/api/people/${firstRow(o, "person_debt")}/back`,
-    init: { body: JSON.stringify({ id: firstRow(o, "income"), amountMinor: 1, toSavingsMinor: 0 }) },
+    // Kept for the first user's commitment (SAB-100): must not raise its kept money.
+    init: {
+      body: JSON.stringify({
+        id: firstRow(o, "income"),
+        amountMinor: 1,
+        toSavingsMinor: 0,
+        keep: { commitmentId: firstRow(o, "commitment"), minor: 1 },
+      }),
+    },
   }),
   "POST /api/people/:id/payback": (o) => ({
     path: `/api/people/${firstRow(o, "person_debt")}/payback`,
@@ -335,13 +343,17 @@ const probes: Record<string, Probe> = {
         totalMinor: 2,
         myShareMinor: 1,
         spendId: firstRow(o, "spend"),
+        // Several paid (SAB-100): each payer's ids are the first user's too.
         paidBy: {
-          kind: "other",
-          personName: "x",
-          backBy: "2999-01-01",
-          debtId: firstRow(o, "person_debt"),
-          incomeId: firstRow(o, "income"),
-          paybackId: firstRow(o, "commitment"),
+          kind: "several",
+          payers: ["x", "y"].map((personName) => ({
+            personName,
+            amountMinor: 1,
+            backBy: "2999-01-01",
+            debtId: firstRow(o, "person_debt"),
+            incomeId: firstRow(o, "income"),
+            paybackId: firstRow(o, "commitment"),
+          })),
         },
         shares: [],
       }),

@@ -1,5 +1,5 @@
 import { type Currencies, isUsersCurrency, type Minor } from "./amount";
-import { NAME_MAX } from "./commitment";
+import { type CommitmentEntry, inThisCycle, keepRoomMinor, NAME_MAX } from "./commitment";
 import { type Day, isDay } from "./days";
 
 /** `person_debt.direction` (spec 9): money lent to a person, or borrowed from one. */
@@ -120,17 +120,22 @@ export function checkPersonDebt(
 export interface GotBackInput {
   amountMinor: number;
   toSavingsMinor: number;
+  /** The part kept for a payback that is coming up (SAB-100); none keeps nothing. */
+  keepMinor?: number;
 }
 
-export type GotBackProblem = "entry" | "amount" | "too_much" | "to_savings";
+export type GotBackProblem = "entry" | "amount" | "too_much" | "to_savings" | "keep";
 
 /**
  * Checks Got it back (spec 9): only on money lent and not closed, at most what is
- * still owed, split between savings and free money like extra income.
+ * still owed, split between savings and free money like extra income. Some of
+ * what is not sent to savings may be kept for a payback (SAB-100), at most that
+ * payback's room (`keepRoomMinor`).
  */
 export function checkGotBack(
   input: GotBackInput,
   d: Pick<PersonDebtEntry, "direction" | "amountMinor" | "backMinor" | "settledOn">,
+  keepRoom = 0,
 ): GotBackProblem[] {
   const out: GotBackProblem[] = [];
   const g = debtProgress(d);
@@ -145,7 +150,63 @@ export function checkGotBack(
   ) {
     out.push("to_savings");
   }
+  const keep = input.keepMinor ?? 0;
+  if (
+    !Number.isSafeInteger(keep) ||
+    keep < 0 ||
+    keep > keepRoom ||
+    (amountOk && keep > 0 && keep > input.amountMinor - Math.max(0, input.toSavingsMinor))
+  ) {
+    out.push("keep");
+  }
   return out;
+}
+
+/** An open payback money back can be kept for (SAB-100). */
+export interface KeepTarget<C> {
+  id: string;
+  name: string;
+  /** How much more can be kept for it. */
+  roomMinor: Minor;
+  /** A payback of the same split as the money back: kept for it by default. */
+  ofSplit: boolean;
+  commitment: C;
+}
+
+/**
+ * Where money back can be kept (SAB-100): this cycle's open paybacks due after
+ * the expected salary day (ones due by it are set aside whole already) with room
+ * left. The split's own paybacks first (by due day), then the rest.
+ */
+export function keepTargets<
+  C extends CommitmentEntry & { id: string; name: string; splitId?: string | null },
+>(paybacks: C[], expectedSalaryOn: Day, splitId: string | null): KeepTarget<C>[] {
+  const out = paybacks
+    .filter(
+      (c) =>
+        c.kind === "person_payback" &&
+        c.state === "open" &&
+        !inThisCycle(c.dueOn, expectedSalaryOn) &&
+        keepRoomMinor(c) > 0,
+    )
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      roomMinor: keepRoomMinor(c),
+      ofSplit: splitId !== null && c.splitId === splitId,
+      commitment: c,
+    }));
+  return out.sort((a, b) =>
+    a.ofSplit !== b.ofSplit
+      ? a.ofSplit
+        ? -1
+        : 1
+      : a.commitment.dueOn === b.commitment.dueOn
+        ? 0
+        : a.commitment.dueOn < b.commitment.dueOn
+          ? -1
+          : 1,
+  );
 }
 
 export interface PaybackInput {

@@ -71,6 +71,7 @@ describe("commitments (item 5, spec 3)", () => {
         planId: null,
         personDebtId: null,
         goalId: null,
+        keptMinor: 0,
         payments: [],
       },
     ]);

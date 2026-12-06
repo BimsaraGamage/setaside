@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import * as z from "zod";
 import {
@@ -291,11 +291,15 @@ interface PlaceRow {
 
 /** A savings movement or an income an Undo deletes (SAB-78), for `readForWrite`; `?2` is its id. */
 const MOVEMENT = `select cycle_id as cycleId, kind from savings_movement where user_id = ?1 and id = ?2`;
-const INCOME = `select cycle_id as cycleId, kind from income where user_id = ?1 and id = ?2`;
+const INCOME = `select cycle_id as cycleId, kind, kept_for_id as keptForId, kept_minor as keptMinor
+  from income where user_id = ?1 and id = ?2`;
 
 interface OldRow {
   cycleId: string;
   kind: string;
+  /** An income: money kept for a payback (SAB-100), taken back off it when the income goes. */
+  keptForId?: string | null;
+  keptMinor?: number;
 }
 
 /**
@@ -445,6 +449,18 @@ export const savings = new Hono<SignedIn>()
       return c.json({ error: "not_found" as const }, 404);
     }
     if (old.cycleId !== now.cycle.id) return c.json({ error: "locked" as const }, 409);
-    await db.delete(income).where(and(mine(income), eq(income.id, id)));
+    const kept = old.keptMinor ?? 0;
+    await db.batch([
+      db.delete(income).where(and(mine(income), eq(income.id, id))),
+      // Money it kept for a payback (SAB-100) goes with it.
+      ...(old.keptForId && kept > 0
+        ? [
+            db
+              .update(commitment)
+              .set({ keptMinor: sql`max(0, ${commitment.keptMinor} - ${kept})` })
+              .where(and(mine(commitment), eq(commitment.id, old.keptForId))),
+          ]
+        : []),
+    ]);
     return c.json({ ok: true as const });
   });

@@ -12,14 +12,29 @@ import {
 } from "../money";
 import { api } from "./api";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
-import { type Commitment, dayLabel, entriesOf, type Person, type Ready, useToday } from "./data";
+import {
+  type Commitment,
+  dayLabel,
+  entriesOf,
+  type Person,
+  type Ready,
+  type SplitRow,
+  useToday,
+} from "./data";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
 import { toText } from "./SpendSheet";
+import { partOf } from "./Spends";
 import type { Toaster } from "./toast";
 
 const ok = async (res: Promise<Response | { ok: boolean }>) => (await res.catch(() => null))?.ok ?? false;
+
+/** Money got back kept for a coming-up payback (SAB-100). */
+export interface Keep {
+  commitmentId: string;
+  minor: number;
+}
 
 /** What I lent money and I borrowed send (spec 9). */
 export interface PersonDraft {
@@ -55,11 +70,12 @@ const addBack = (
   amountMinor: number,
   toSavingsMinor: number,
   placeId: string | null,
+  keep: Keep | null,
 ) =>
   ok(
     api.api.people[":id"].back.$post({
       param: { id: personId },
-      json: { id, amountMinor, toSavingsMinor, placeId },
+      json: { id, amountMinor, toSavingsMinor, placeId, keep },
     }),
   );
 const removeIncome = (id: string) => ok(api.api.incomes[":id"].$delete({ param: { id } }));
@@ -86,11 +102,20 @@ export function peopleActions({ done }: Toaster) {
     },
     /** Only in the cycle it was made, while nothing is back. */
     remove: (p: Person) => remove(p.id).then((ok) => done(ok, { text: `${p.personName} deleted` })),
-    gotBack: (p: Person, amountMinor: number, toSavingsMinor: number, placeId: string | null = null) => {
+    gotBack: (
+      p: Person,
+      amountMinor: number,
+      toSavingsMinor: number,
+      placeId: string | null = null,
+      keep: (Keep & { name: string }) | null = null,
+    ) => {
       const id = newId();
-      return addBack(p.id, id, amountMinor, toSavingsMinor, placeId).then((ok) =>
+      const kept = keep ? { commitmentId: keep.commitmentId, minor: keep.minor } : null;
+      return addBack(p.id, id, amountMinor, toSavingsMinor, placeId, kept).then((ok) =>
         done(ok, {
-          text: `Got ${formatMoney(amountMinor, p.currency)} back from ${p.personName}`,
+          text:
+            `Got ${formatMoney(amountMinor, p.currency)} back from ${p.personName}` +
+            (keep ? ` · ${formatMoney(keep.minor, p.currency)} kept for ${keep.name}` : ""),
           undo: () => removeIncome(id),
         }),
       );
@@ -117,13 +142,15 @@ const whatLabel = (p: Person) => `${p.direction === "lent" ? "Lent" : "Borrowed"
 const openPaybacks = (data: Pick<Ready, "commitments">, p: Person) =>
   data.commitments.filter((c) => c.personDebtId === p.id && c.state === "open");
 
-/** A payback's note on Plan and Next up (spec 10): "Borrowed from Nimal". */
+/** A payback's note on Plan and Next up (spec 10): "Borrowed from Nimal", with "Part of <split>" (SAB-100). */
 export function paybackNote(
-  data: Pick<Ready, "people">,
+  data: Pick<Ready, "people" | "splits">,
   c: Pick<Commitment, "personDebtId">,
 ): string | undefined {
   const p = c.personDebtId ? data.people.find((x) => x.id === c.personDebtId) : undefined;
-  return p ? `Borrowed from ${p.personName}` : undefined;
+  return p
+    ? [partOf(data, p.splitId), `Borrowed from ${p.personName}`].filter(Boolean).join(" · ")
+    : undefined;
 }
 
 /** Money's People row (spec 10): how many owe or are owed. */
@@ -186,6 +213,7 @@ function PersonRow({ data, p }: { data: Ready; p: Person }) {
         {p.personName}
         <span className="tiny mute block">
           {whatLabel(p)}
+          {partOf(data, p.splitId) ? ` · ${partOf(data, p.splitId)}` : ""}
           {due ? ` · pay back ${dayLabel(due)}` : ""}
           {p.backBy && !g.closed ? ` · back by ${dayLabel(p.backBy)}` : ""}
         </span>
@@ -205,6 +233,8 @@ function PersonRow({ data, p }: { data: Ready; p: Person }) {
 export function PeoplePage({ data }: { data: Ready }) {
   const open = data.people.filter((p) => !debtProgress(p).closed);
   const closed = data.people.filter((p) => debtProgress(p).closed);
+  // Split bills with someone still owing or owed (SAB-100), newest first.
+  const bills = [...(data.splits ?? [])].reverse().filter((b) => open.some((p) => p.splitId === b.id));
   return (
     <>
       {back("Money")}
@@ -227,6 +257,22 @@ export function PeoplePage({ data }: { data: Ready }) {
           Split a bill
         </a>
       </section>
+      {bills.length > 0 && (
+        <section className="card" aria-labelledby="people-splits-h">
+          <h3 id="people-splits-h">Split bills</h3>
+          {bills.map((b) => (
+            <a key={b.id} className="li tap link" href={`#SplitBill/${b.id}`}>
+              <span className="grow">
+                {b.what}
+                <span className="tiny mute block">{dayLabel(b.madeOn)}</span>
+              </span>
+              <span className="small mute">
+                {b.totalMinor === null ? "" : formatMoney(b.totalMinor, b.currency)} ›
+              </span>
+            </a>
+          ))}
+        </section>
+      )}
       {closed.length > 0 && (
         <section className="card" aria-labelledby="people-closed-h">
           <h3 id="people-closed-h">Settled</h3>
@@ -372,6 +418,11 @@ export function PersonPage({
           {whatLabel(p)}: {money(p.amountMinor)} · {p.direction === "lent" ? "got back" : "paid back"}{" "}
           {money(p.backMinor)}
         </p>
+        {p.splitId && partOf(data, p.splitId) && (
+          <a className="small link" href={`#SplitBill/${p.splitId}`} data-testid="person-split">
+            {partOf(data, p.splitId)} ›
+          </a>
+        )}
         {p.direction === "lent" && !g.closed && (
           <a className="btn pri link" href={`#AddIncome/paid_back/${p.id}`}>
             Got it back
@@ -388,6 +439,12 @@ export function PersonPage({
                 {dayLabel(b.on)}
                 {b.toSavingsMinor > 0 && (
                   <span className="tiny mute block">{money(b.toSavingsMinor)} to savings</span>
+                )}
+                {(b.keptMinor ?? 0) > 0 && (
+                  <span className="tiny mute block">
+                    {money(b.keptMinor ?? 0)} kept for{" "}
+                    {data.commitments.find((c) => c.id === b.keptForId)?.name ?? "a payback"}
+                  </span>
                 )}
               </span>
               <b className="small">{money(b.amountMinor)}</b>
@@ -502,5 +559,67 @@ function AddPayback({ data, person: p, actions }: { data: Ready; person: Person;
         Add a payback
       </button>
     </div>
+  );
+}
+
+/**
+ * One split bill (SAB-100): the total, who paid, my share, who owes me and what
+ * I owe whom, each person linking to their entry.
+ */
+export function SplitBillPage({ data, bill }: { data: Ready; bill: SplitRow }) {
+  const money = (m: number) => formatMoney(m, bill.currency);
+  const people = data.people.filter((p) => p.splitId === bill.id);
+  const lent = people.filter((p) => p.direction === "lent");
+  const borrowed = people.filter((p) => p.direction === "borrowed");
+  const mine = data.spends.find((s) => s.splitId === bill.id);
+  const lentMinor = lent.reduce((n, p) => n + p.amountMinor, 0);
+  const myShareMinor =
+    mine?.amountMinor ??
+    (borrowed.length === 1 && lent.length === 0 ? borrowed[0]?.amountMinor : undefined) ??
+    (bill.totalMinor === null ? null : bill.totalMinor - lentMinor);
+  const row = (p: Person, text: string) => (
+    <a key={p.id} className="li tap link" href={`#Person/${p.id}`}>
+      <span className="grow">{p.personName}</span>
+      <span className="small mute">{text} ›</span>
+    </a>
+  );
+  const owed = (p: Person) => {
+    const g = debtProgress(p);
+    return g.closed ? (p.settledOn ? "Settled" : "Paid back") : money(g.owedMinor);
+  };
+  return (
+    <>
+      <BackLink parent="People" />
+      <h1>{bill.what}</h1>
+      <section className="card stack">
+        <b data-testid="split-total">
+          {bill.totalMinor === null ? "Split bill" : `Total ${money(bill.totalMinor)}`}
+        </b>
+        <p className="small mute">
+          {dayLabel(bill.madeOn)}
+          {myShareMinor !== null ? ` · my share ${money(myShareMinor)}` : ""}
+        </p>
+      </section>
+      <section className="card" aria-labelledby="split-paid-h">
+        <h3 id="split-paid-h">Who paid</h3>
+        {borrowed.length === 0 ? (
+          <p className="small">You paid{bill.totalMinor === null ? "" : ` ${money(bill.totalMinor)}`}.</p>
+        ) : (
+          borrowed.map((p) => row(p, money(p.amountMinor)))
+        )}
+      </section>
+      {lent.length > 0 && (
+        <section className="card" aria-labelledby="split-owe-me-h">
+          <h3 id="split-owe-me-h">Who owes me</h3>
+          {lent.map((p) => row(p, owed(p)))}
+        </section>
+      )}
+      {borrowed.length > 0 && (
+        <section className="card" aria-labelledby="split-i-owe-h">
+          <h3 id="split-i-owe-h">What I owe</h3>
+          {borrowed.map((p) => row(p, owed(p)))}
+        </section>
+      )}
+    </>
   );
 }

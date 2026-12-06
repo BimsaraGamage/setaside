@@ -20,7 +20,7 @@ const IDS = `(select value from json_each(?2))`;
 const COMMITMENT_COLUMNS = `id, cycle_id as cycleId, name, kind, currency, planned_minor as plannedMinor,
   due_on as dueOn, state, recurring_id as recurringId, carried_from_id as carriedFromId,
   prepayment_id as prepaymentId, card_id as cardId, plan_id as planId, person_debt_id as personDebtId,
-  goal_id as goalId`;
+  goal_id as goalId, kept_minor as keptMinor`;
 
 /** The current cycle's entries the money rules close it from (`ClosingEntries`, spec 6). */
 export const ENTRIES_READS = {
@@ -85,6 +85,7 @@ export type CommitmentRow = Pick<
   | "planId"
   | "personDebtId"
   | "goalId"
+  | "keptMinor"
 >;
 
 export type EntriesRows = {

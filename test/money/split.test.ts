@@ -146,7 +146,7 @@ describe("what a split saves and what it does to free money (SAB-91)", () => {
       ["Janith", 269_752, "2026-12-26"],
       ["Niyomal", 269_752, "2026-12-26"],
     ]);
-    expect(e.borrowed).toBeNull();
+    expect(e.borrowed).toEqual([]);
     // Free money drops by the whole bill now.
     const after = freeMoney({
       ...base,
@@ -160,7 +160,7 @@ describe("what a split saves and what it does to free money (SAB-91)", () => {
     const e = splitEntries(paidByOther);
     expect(e.spend).toEqual({ amountMinor: 300_000, note: "Bottles" });
     expect(e.lent).toEqual([]);
-    expect(e.borrowed).toEqual({ personName: "Shameera", amountMinor: 300_000, backBy: "2026-12-10" });
+    expect(e.borrowed).toEqual([{ personName: "Shameera", amountMinor: 300_000, backBy: "2026-12-10" }]);
     // The borrowed money came in as the spend; the payback sets my share aside: free money drops by my share.
     const after = freeMoney({
       ...base,

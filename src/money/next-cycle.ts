@@ -112,9 +112,9 @@ export function nextCyclePreview(a: {
       ),
     ].flatMap((d) => {
       const group = GROUP[d.kind];
-      return group && d.plannedMinor > 0
-        ? [{ group, name: d.name, currency: d.currency, minor: d.plannedMinor }]
-        : [];
+      // Money kept for it this cycle comes with it (SAB-100): only the rest is the next salary's.
+      const minor = d.plannedMinor - ("keptMinor" in d ? (d.keptMinor ?? 0) : 0);
+      return group && minor > 0 ? [{ group, name: d.name, currency: d.currency, minor }] : [];
     }),
     ...a.pots
       .filter((p) => !p.archived && p.usualAmountMinor > 0)

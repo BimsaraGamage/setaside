@@ -67,6 +67,10 @@ export async function seedEveryTable(ownerId: string, endpoint: string) {
       "insert into spend (id, user_id, cycle_id, spent_on, amount_minor, currency, note, split_id, created_at, updated_at) values (?, ?, ?, '2026-11-12', 185000, 'LKR', 'lunch', ?, ?, ?)",
     ).bind(sp, ownerId, c, sp, now, now),
     env.DB.prepare(
+      // The split's own row (SAB-100): what it was for and its total.
+      "insert into split (id, user_id, cycle_id, what, made_on, currency, total_minor, created_at, updated_at) values (?, ?, ?, 'lunch', '2026-11-12', 'LKR', 685000, ?, ?)",
+    ).bind(sp, ownerId, c, now, now),
+    env.DB.prepare(
       "insert into commitment (id, user_id, cycle_id, name, kind, currency, planned_minor, due_on, state, created_at, updated_at) values (?, ?, ?, 'Rent', 'bill', 'LKR', 3600000, '2026-11-20', 'open', ?, ?)",
     ).bind(k, ownerId, c, now, now),
     env.DB.prepare(
