@@ -346,10 +346,16 @@ export interface TodayRows {
 
 const NAMES = Object.keys(SQL) as (keyof typeof SQL)[];
 
+/**
+ * Who Today is read for: a signed-in request's `c`, or the reminder cron's own
+ * (SAB-103: only the D1 binding, no Drizzle set up in a cold isolate).
+ */
+export interface TodayReader {
+  var: { db: Pick<SignedIn["Variables"]["db"], "$client">; userId: string };
+}
+
 /** Reads every statement above in one batch: each name's rows. */
-export async function readToday(c: {
-  var: Pick<SignedIn["Variables"], "db" | "userId">;
-}): Promise<{ [K in keyof TodayRows]: TodayRows[K][] }> {
+export async function readToday(c: TodayReader): Promise<{ [K in keyof TodayRows]: TodayRows[K][] }> {
   const d1 = c.var.db.$client;
   const results = await d1.batch(NAMES.map((n) => d1.prepare(SQL[n]).bind(c.var.userId)));
   return Object.fromEntries(NAMES.map((n, i) => [n, results[i]?.results ?? []])) as {
