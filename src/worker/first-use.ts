@@ -29,7 +29,7 @@ import { planLinesOf } from "./plans";
 import { prepaymentLinesOf } from "./prepayments";
 import { savingsLinesOf } from "./savings";
 import { goalLinesOf } from "./savings-goals";
-import { bool, readToday } from "./today-read";
+import { bool, readToday, type TodayReader } from "./today-read";
 import type { SignedIn } from "./user-check";
 
 const firstUseBody = z.object({
@@ -145,7 +145,7 @@ function remindersOf(
  * The reminder cron (item 26) reads the same for each user it sends to.
  * All of it is one D1 batch (`readToday`, ticket SAB-41): a read Today needs later goes there.
  */
-export async function currentData(c: { var: Pick<SignedIn["Variables"], "db" | "userId"> }) {
+export async function currentData(c: TodayReader) {
   const r = await readToday(c);
   const s = r.settings[0];
   const [current, last] = r.cycles;
