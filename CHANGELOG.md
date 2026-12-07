@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.38](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.37...setaside-v0.1.38) (2026-12-07)
+
+
+### Performance Improvements
+
+* reminder cron reads and writes as fixed SQL ([#163](https://github.com/BimsaraGamage/setaside/issues/163)) ([c844aa7](https://github.com/BimsaraGamage/setaside/commit/c844aa7df1fa4e0885474b08a462c7c3725776ca))
+
 ## [0.1.37](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.36...setaside-v0.1.37) (2026-12-06)
 
 
