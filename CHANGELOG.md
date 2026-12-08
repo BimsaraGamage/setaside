@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.40](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.39...setaside-v0.1.40) (2026-12-08)
+
+
+### Bug Fixes
+
+* **spends:** keep the number pad still while typing an amount ([#167](https://github.com/BimsaraGamage/setaside/issues/167)) ([f9b1e5d](https://github.com/BimsaraGamage/setaside/commit/f9b1e5d8c349615a41062c5e5ee59f1d3691b1a0))
+
 ## [0.1.39](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.38...setaside-v0.1.39) (2026-12-08)
 
 
