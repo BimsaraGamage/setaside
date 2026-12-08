@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.39](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.38...setaside-v0.1.39) (2026-12-08)
+
+
+### Bug Fixes
+
+* Keep for shows each payback's due day ([#165](https://github.com/BimsaraGamage/setaside/issues/165)) ([e55fbcf](https://github.com/BimsaraGamage/setaside/commit/e55fbcfbf1ba811082aaa11dc0a787ca83b0c532))
+
 ## [0.1.38](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.37...setaside-v0.1.38) (2026-12-07)
 
 
