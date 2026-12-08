@@ -403,6 +403,19 @@ a.btn.add {
   gap: 0.5rem;
   white-space: nowrap;
 }
+/* The spend sheet's live line: always one line, so the number pad below never moves (SAB-105).
+   Only the pot name (.cut) shortens; the money part stays whole. */
+.live-line {
+  display: flex;
+  justify-content: center;
+  white-space: nowrap;
+  min-width: 0;
+}
+.live-line .cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
 /* Why Save is off when the amount is empty (SAB-84). */
 .save-hint {
   margin: 0;

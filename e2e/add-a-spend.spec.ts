@@ -26,12 +26,12 @@ test("add a spend, undo it, add it again, change it on Money › Spends, delete 
   await expect(sheet.getByRole("button", { name: "Save" })).toBeDisabled();
   await expect(hint).toHaveText("Enter an amount, or tick Finish later to add it later");
   await sheet.getByLabel("Finish later").check();
-  await expect(hint).toHaveCount(0);
+  await expect(hint).toBeHidden();
   await sheet.getByLabel("Finish later").uncheck();
   await expect(hint).toBeVisible();
 
   await typeAmount(page, "1234");
-  await expect(hint).toHaveCount(0);
+  await expect(hint).toBeHidden();
   await expect(sheet.getByTestId("sheet-amount")).toHaveText("Rs 1,234");
   await expect(sheet.getByTestId("sheet-left")).toHaveText(/(left today after this|Over today by)/);
   await sheet.getByLabel("Note").fill(note);

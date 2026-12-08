@@ -51,7 +51,7 @@ test("save a spend to finish with no amount, see the warning, finish it (SAB-83)
   // No amount: Save waits for one until Finish later is on; the live line is hidden.
   await page.getByRole("button", { name: "Add a spend" }).click();
   const sheet = page.getByRole("dialog", { name: "Add a spend" });
-  await expect(sheet.getByTestId("sheet-left")).toHaveCount(0);
+  await expect(sheet.getByTestId("sheet-left")).toBeHidden();
   await expect(sheet.getByRole("button", { name: "Save" })).toBeDisabled();
   await sheet.getByLabel("Note").fill("Taxi");
   await sheet.getByLabel("Finish later").check();
