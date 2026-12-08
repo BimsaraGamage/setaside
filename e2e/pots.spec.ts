@@ -42,6 +42,29 @@ test("make a pot, spend from it, use it up, stop using it", async ({ page }) => 
   await page.getByRole("button", { name: "Add a spend" }).click();
   const sheet = page.getByRole("dialog", { name: "Add a spend" });
   await expect(sheet.getByRole("button", { name: "Free money" })).toHaveAttribute("aria-pressed", "true");
+  // SAB-105: at the narrowest phone, the number pad stays put while typing and picking (a tap meant for
+  // one key must not land on the one above), with the pot or Free money picked.
+  await page.setViewportSize({ width: 320, height: 860 });
+  const key = sheet.getByRole("button", { name: "5", exact: true });
+  const keyTop = async () => (await key.boundingBox())?.y ?? -1;
+  const top = await keyTop();
+  expect(top).toBeGreaterThan(0);
+  for (const pick of [name, "Free money"]) {
+    await sheet.getByRole("button", { name: pick, exact: true }).click();
+    expect(await keyTop()).toBe(top);
+    for (const d of "600") {
+      await typeAmount(page, d);
+      expect(await keyTop()).toBe(top);
+    }
+    await expect(sheet.getByTestId("sheet-left")).toBeVisible();
+    const line = await sheet.getByTestId("sheet-left").boundingBox();
+    expect(line?.height ?? 0).toBeLessThan(30);
+    for (let i = 0; i < 3; i++) {
+      await sheet.getByRole("button", { name: "Delete digit" }).click();
+      expect(await keyTop()).toBe(top);
+    }
+  }
+  await page.setViewportSize({ width: 411, height: 860 });
   await typeAmount(page, "600");
   await sheet.getByRole("button", { name, exact: true }).click();
   await expect(sheet.getByTestId("sheet-left")).toHaveText(`From ${name} pot · Rs 400 left in it`);

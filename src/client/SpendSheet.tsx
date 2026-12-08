@@ -143,11 +143,20 @@ export function SpendSheet({
     after.leftTodayMinor < 0
       ? `Over today by ${money(-after.leftTodayMinor)}`
       : `${money(after.leftTodayMinor)} left today after this`;
-  const liveLine = !pot
-    ? todayLine
-    : potAfter && potAfter.overMinor === 0
-      ? `From ${pot.name} pot · ${formatMoney(potAfter.leftMinor, cur)} left in it`
-      : `${pot.name} used up · ${todayLine}`;
+  // One line always (SAB-105): a long pot name is cut short, the money part never is.
+  const liveLine = !pot ? (
+    todayLine
+  ) : potAfter && potAfter.overMinor === 0 ? (
+    <>
+      <span className="cut">From {pot.name} pot</span>
+      <span>&nbsp;· {formatMoney(potAfter.leftMinor, cur)} left in it</span>
+    </>
+  ) : (
+    <>
+      <span className="cut">{pot.name} used up</span>
+      <span>&nbsp;· {todayLine}</span>
+    </>
+  );
 
   function press(k: (typeof keys)[number]) {
     setFailed(false);
@@ -233,15 +242,15 @@ export function SpendSheet({
           {text ? money(amountMinor) : <span className="mute">{money(0)}</span>}
         </p>
 
-        {/* Hidden while the amount is empty: a spend to finish may be saved with none (SAB-83). */}
-        {amountMinor > 0 && (
-          <p
-            className={`small ${after.leftTodayMinor < 0 && (!pot || potAfter?.overMinor) ? "bad" : "mute"}`}
-            data-testid="sheet-left"
-          >
-            {liveLine}
-          </p>
-        )}
+        {/* Hidden while the amount is empty: a spend to finish may be saved with none (SAB-83).
+            Hidden, not removed: its line keeps its space so the number pad never moves while typing (SAB-105). */}
+        <p
+          className={`small live-line ${after.leftTodayMinor < 0 && (!pot || potAfter?.overMinor) ? "bad" : "mute"}`}
+          data-testid="sheet-left"
+          style={amountMinor > 0 ? undefined : { visibility: "hidden" }}
+        >
+          {liveLine}
+        </p>
 
         {choices.length > 0 && (
           <fieldset className="chips" aria-label="Spend from">
@@ -339,12 +348,19 @@ export function SpendSheet({
           </p>
         )}
 
-        {/* Save is off only for the empty amount (SAB-84): say how to save. */}
-        {!toFinish && amountMinor === 0 && problems.length === 1 && problems[0] === "amount" && (
-          <p className="small mute save-hint" data-testid="save-hint">
-            Enter an amount, or tick Finish later to add it later
-          </p>
-        )}
+        {/* Save is off only for the empty amount (SAB-84): say how to save. Hidden, not removed, so the
+            bottom sheet keeps its height and the number pad stays put after the first digit (SAB-105). */}
+        <p
+          className="small mute save-hint"
+          data-testid="save-hint"
+          style={
+            !toFinish && amountMinor === 0 && problems.length === 1 && problems[0] === "amount"
+              ? undefined
+              : { visibility: "hidden" }
+          }
+        >
+          Enter an amount, or tick Finish later to add it later
+        </p>
 
         <div className="row">
           {editing && (
