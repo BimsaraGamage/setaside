@@ -213,6 +213,24 @@ describe("which payback money back can be kept for (SAB-100)", () => {
       ["sham", false],
     ]);
   });
+
+  it("two paybacks with one name: the one due by salary day is set aside already, so only the later one is offered (SAB-104)", () => {
+    const sameName = [
+      {
+        ...payback({ id: "dec", name: "Pay back dilka", dueOn: "2026-12-16" }),
+        personDebtId: "d5",
+        splitId: null,
+      },
+      {
+        ...payback({ id: "jan", name: "Pay back dilka", dueOn: "2027-01-15" }),
+        personDebtId: "d6",
+        splitId: null,
+      },
+    ];
+    expect(keepTargets(sameName, EXPECTED, null).map((t) => [t.id, t.commitment.dueOn])).toEqual([
+      ["jan", "2027-01-15"],
+    ]);
+  });
 });
 
 describe("Got it back with some kept for a payback (SAB-100)", () => {

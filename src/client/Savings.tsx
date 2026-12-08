@@ -868,7 +868,7 @@ export function AddIncomePage({
                   >
                     {targets.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.name}
+                        {t.name} · {dayLabel(t.commitment.dueOn)}
                       </option>
                     ))}
                   </select>
@@ -880,7 +880,7 @@ export function AddIncomePage({
             <span className="tiny mute" data-testid="income-keep">
               {keeping
                 ? `${formatMoney(keepMinor, cur)} stays set aside for it, due ${dayLabel(target.commitment.dueOn)}.`
-                : "It is due after salary day. Off: this money is free to spend now."}
+                : `Due ${dayLabel(target.commitment.dueOn)}, after salary day. Off: this money is free to spend now.`}
             </span>
           </div>
         )}

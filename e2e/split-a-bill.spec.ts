@@ -125,6 +125,10 @@ test("several paid: I collect, then money back is kept for a payback (SAB-100)",
   await expect(page.getByLabel("Amount (LKR)")).toHaveValue("4500");
   await expect(page.getByRole("checkbox", { name: /Keep for/ })).toBeChecked();
   await expect(page.getByTestId("income-keep")).toContainText("Rs 4,500 stays set aside");
+  // Off: the hint names the payback's own date (SAB-104), so two of one name can't be mixed up.
+  await page.getByRole("checkbox", { name: /Keep for/ }).uncheck();
+  await expect(page.getByTestId("income-keep")).toContainText(/^Due \w{3} \d{1,2} \w{3}, after salary day/);
+  await page.getByRole("checkbox", { name: /Keep for/ }).check();
   await expect(page.getByTestId("income-split")).toContainText("Rs 0");
   await page.getByRole("button", { name: "Add income" }).click();
   await expect(page.getByRole("status")).toContainText(/Got Rs 4,500 back from Janith · Rs 4,500 kept for/);
