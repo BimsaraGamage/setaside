@@ -10,6 +10,7 @@ import {
   parseAmount,
   type SplitInput,
   splitLeftMinor,
+  timeIn,
 } from "../money";
 import { api } from "./api";
 import { dayLabel, type Ready, useToday } from "./data";
@@ -29,6 +30,8 @@ export interface SplitDraft {
   currency: string;
   /** My share's spend: one-off by default (left out of spending speed). */
   oneOff: boolean;
+  /** My share's spend time, "HH:MM" in the home time zone (SAB-109). */
+  spentAt?: string | null;
 }
 
 const removeSplit = (id: string) => ok(api.api.splits[":id"].$delete({ param: { id } }));
@@ -70,6 +73,7 @@ export function splitActions({ done }: Toaster) {
             totalMinor: input.totalMinor,
             myShareMinor: input.myShareMinor,
             spendId: newId(),
+            spentAt: d.spentAt,
             placeId: d.placeId,
             oneOff: d.oneOff,
             paidBy,
@@ -201,6 +205,8 @@ export function SplitPage({ data, actions }: { data: Ready; actions: SplitAction
       placeId: paidByMe ? place.placeId : null,
       currency: cur,
       oneOff,
+      // My share's spend keeps the save time (SAB-109).
+      spentAt: timeIn(data.settings.homeTimeZone, Date.now()),
     });
     setBusy(false);
     if (done) moveOn("People");

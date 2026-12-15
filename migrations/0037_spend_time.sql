@@ -1,0 +1,1 @@
+ALTER TABLE `spend` ADD `spent_at` text;

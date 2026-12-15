@@ -363,6 +363,8 @@ export interface Payment {
 export interface Spend {
   id: string;
   spentOn: string;
+  /** Time of day, "HH:MM" in the home time zone (SAB-109); none on older spends. */
+  spentAt?: string | null;
   currency: string;
   amountMinor: number;
   note: string | null;

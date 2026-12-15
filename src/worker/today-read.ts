@@ -118,9 +118,9 @@ const SQL = {
   incomes: `${CUR} select id, kind, currency, amount_minor as amountMinor, to_savings_minor as toSavingsMinor,
       received_on as receivedOn, note, place_id as placeId, person_debt_id as personDebtId
     from income where user_id = ?1 and cycle_id = ${CUR_ID}`,
-  spends: `${CUR} select id, spent_on as spentOn, currency, amount_minor as amountMinor, note, pot_id as potId,
+  spends: `${CUR} select id, spent_on as spentOn, spent_at as spentAt, currency, amount_minor as amountMinor, note, pot_id as potId,
       card_id as cardId, one_off as oneOff, place_id as placeId, to_finish as toFinish, split_id as splitId
-    from spend where user_id = ?1 and cycle_id = ${CUR_ID} order by spent_on desc, id desc`,
+    from spend where user_id = ?1 and cycle_id = ${CUR_ID} order by spent_on desc, spent_at desc, id desc`,
   commitments: `${CUR} select id, name, kind, currency, planned_minor as plannedMinor, due_on as dueOn, state,
       recurring_id as recurringId, carried_from_id as carriedFromId, prepayment_id as prepaymentId,
       card_id as cardId, plan_id as planId, person_debt_id as personDebtId, goal_id as goalId,
@@ -259,6 +259,7 @@ export interface TodayRows {
   spends: {
     id: string;
     spentOn: string;
+    spentAt: string | null;
     currency: string;
     amountMinor: number;
     note: string | null;

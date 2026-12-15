@@ -297,7 +297,8 @@ main.with-tabs > * {
   margin: 0;
   align-self: center;
 }
-.chip select {
+.chip select,
+.chip input {
   min-height: 2.25rem;
   border-radius: 2rem;
   background: var(--chip);
@@ -415,6 +416,11 @@ a.btn.add {
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+}
+/* A spend's amount with its day and time under it (SAB-109). */
+.when {
+  text-align: right;
+  white-space: nowrap;
 }
 /* Why Save is off when the amount is empty (SAB-84). */
 .save-hint {

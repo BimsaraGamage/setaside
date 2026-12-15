@@ -38,8 +38,8 @@ test("download my data: one JSON file with every record, and a CSV of spends", a
   ]);
   expect(csv.suggestedFilename()).toMatch(/^setaside-spends-\d{4}-\d{2}-\d{2}\.csv$/);
   const lines = (await readFile((await csv.path()) ?? "", "utf8")).replace(/^﻿/, "").split("\r\n");
-  expect(lines[0]).toBe("Date,Amount,Currency,Note,Pot,Card,One-off,Cycle started");
-  expect(lines[1]).toMatch(/^\d{4}-\d{2}-\d{2},1850\.50,LKR,"Rice, dhal",,,,\d{4}-\d{2}-\d{2}$/);
+  expect(lines[0]).toBe("Date,Time,Amount,Currency,Note,Pot,Card,One-off,Cycle started");
+  expect(lines[1]).toMatch(/^\d{4}-\d{2}-\d{2},\d{2}:\d{2},1850\.50,LKR,"Rice, dhal",,,,\d{4}-\d{2}-\d{2}$/);
 
   // Offline: told, nothing breaks.
   await page.context().setOffline(true);

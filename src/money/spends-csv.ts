@@ -4,6 +4,8 @@ import { hasNoAmount } from "./spend";
 /** One spend as the CSV shows it (item 27, spec 14): names, not ids. */
 export interface CsvSpend {
   spentOn: string;
+  /** "HH:MM" in the home time zone (SAB-109); empty for older spends. */
+  spentAt?: string | null;
   amountMinor: Minor;
   currency: string;
   note: string | null;
@@ -15,7 +17,7 @@ export interface CsvSpend {
   toFinish?: boolean;
 }
 
-const HEADER = ["Date", "Amount", "Currency", "Note", "Pot", "Card", "One-off", "Cycle started"];
+const HEADER = ["Date", "Time", "Amount", "Currency", "Note", "Pot", "Card", "One-off", "Cycle started"];
 
 /** One CSV cell: quoted when needed; typed text never starts like a formula. */
 function cell(value: string): string {
@@ -30,6 +32,7 @@ function cell(value: string): string {
 export function spendsCsv(spends: CsvSpend[]): string {
   const rows = spends.map((s) => [
     s.spentOn,
+    s.spentAt ?? "",
     hasNoAmount(s) ? "" : plainAmount(s.amountMinor, s.currency),
     s.currency,
     s.note ?? "",

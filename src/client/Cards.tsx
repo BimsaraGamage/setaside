@@ -13,7 +13,7 @@ import type { CommitmentActions } from "./commitment-actions";
 import { type Card, cardBalance, dayLabel, type Ready, type Spend, useToday } from "./data";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
-import { toText } from "./SpendSheet";
+import { dayName, toText } from "./SpendSheet";
 import { SpendRow } from "./Spends";
 import type { Toaster } from "./toast";
 
@@ -221,7 +221,12 @@ export function CardPage({
         <h3 id="card-spends-h">Card spends this cycle</h3>
         {spends.length === 0 && <p className="tiny mute">None yet.</p>}
         {spends.map((s) => (
-          <SpendRow key={s.id} spend={s} onOpen={() => onOpenSpend(s, today)} />
+          <SpendRow
+            key={s.id}
+            spend={s}
+            day={dayName(s.spentOn, today)}
+            onOpen={() => onOpenSpend(s, today)}
+          />
         ))}
       </section>
 

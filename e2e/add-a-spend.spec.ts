@@ -19,6 +19,8 @@ test("add a spend, undo it, add it again, change it on Money › Spends, delete 
   await page.getByRole("button", { name: "Add a spend" }).click();
   const sheet = page.getByRole("dialog", { name: "Add a spend" });
   await expect(sheet.getByLabel("Date")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  // Time of day (SAB-109): starts on the clock, changeable.
+  await expect(sheet.getByLabel("Time")).toHaveValue(/^\d{2}:\d{2}$/);
 
   // No amount yet (SAB-84): Save is off and a line says how to save; Finish later or an amount clears it.
   const hint = sheet.getByTestId("save-hint");
@@ -65,6 +67,13 @@ test("add a spend, undo it, add it again, change it on Money › Spends, delete 
   await change.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("status")).toContainText("Spend changed");
   await expect(row("Rs 1,235")).toBeVisible();
+
+  // Its time shows small under the amount; changed on the sheet, the list follows (SAB-109).
+  await expect(row("Rs 1,235")).toContainText(/Rs 1,235\d{2}:\d{2}$/);
+  await row("Rs 1,235").click();
+  await change.getByLabel("Time").fill("07:45");
+  await change.getByRole("button", { name: "Save" }).click();
+  await expect(row("Rs 1,235")).toContainText("07:45");
 
   // Delete it.
   await row("Rs 1,235").click();
