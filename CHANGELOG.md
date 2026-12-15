@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.41](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.40...setaside-v0.1.41) (2026-12-15)
+
+
+### Features
+
+* **spends:** keep a time of day on each spend ([#179](https://github.com/BimsaraGamage/setaside/issues/179)) ([32b2a64](https://github.com/BimsaraGamage/setaside/commit/32b2a64f3f22374c83e39acc9085464545163de3)), closes [#173](https://github.com/BimsaraGamage/setaside/issues/173)
+
+
+### Bug Fixes
+
+* **cards:** Every cycle card bill says it fills from the card balance ([#178](https://github.com/BimsaraGamage/setaside/issues/178)) ([8b6351b](https://github.com/BimsaraGamage/setaside/commit/8b6351bdaad5e35e362e9a5a65a9f5f521ab7203)), closes [#171](https://github.com/BimsaraGamage/setaside/issues/171)
+* **cards:** keep a typed card bill and say it is not added yet ([#175](https://github.com/BimsaraGamage/setaside/issues/175)) ([b5b9a01](https://github.com/BimsaraGamage/setaside/commit/b5b9a0155a767fc16906c73a4f46df154fadd4c4))
+* **cards:** show card spends that are in no bill yet ([#181](https://github.com/BimsaraGamage/setaside/issues/181)) ([e083645](https://github.com/BimsaraGamage/setaside/commit/e083645c4d91844b303ebd062f1d7ef4a0a12176))
+* **plan:** say a card bill's Every cycle fills from the card balance ([#177](https://github.com/BimsaraGamage/setaside/issues/177)) ([e874489](https://github.com/BimsaraGamage/setaside/commit/e8744896a2679fb2a2cc592f2c45269d2c4f263a))
+
 ## [0.1.40](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.39...setaside-v0.1.40) (2026-12-08)
 
 
