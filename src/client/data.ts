@@ -26,6 +26,7 @@ export {
   planExtras,
   potEntry,
   takenOut,
+  usualDayWords,
 } from "../money";
 
 import { clearCopy, readCopy, saveCopy } from "./offline-copy";

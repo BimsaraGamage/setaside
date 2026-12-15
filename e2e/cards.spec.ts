@@ -42,6 +42,12 @@ test("add a card, spend on it, add its bill and pay part of it", async ({ page }
     /Rs 500Today \d{2}:\d{2}/,
   );
   await expect(page.getByLabel("Amount (LKR)")).toHaveValue("500");
+  // Every cycle says what salary day really does (SAB-107): filled from the card, on its day.
+  const fromCard =
+    /filled from the card balance less what its open bills still owe, on the \d+(st|nd|rd|th) of each month/;
+  await expect(page.locator("label", { hasText: "Every cycle" })).toContainText(fromCard);
+  if (process.env.SHOTS)
+    await page.screenshot({ path: `${process.env.SHOTS}/card-page.png`, fullPage: true });
   await page.getByRole("button", { name: "Add the bill" }).click();
   await expect(page.getByRole("status")).toContainText("Commitment saved");
 
@@ -54,9 +60,7 @@ test("add a card, spend on it, add its bill and pay part of it", async ({ page }
   await expect(page.getByRole("status")).toContainText("Payment saved");
   await expect(page.getByTestId("card-bill-note")).toContainText("balance Rs 300");
   // Every cycle fills the next bill from the card balance, not this amount (SAB-107).
-  await expect(page.getByTestId("every-cycle-hint")).toContainText(
-    "Filled in again on salary day from the card balance",
-  );
+  await expect(page.getByTestId("every-cycle-hint")).toContainText("filled from the card balance");
 
   // Back goes the way it came (SAB-97): the card page, then Money.
   await page.getByRole("link", { name: "← Back" }).click();
@@ -68,6 +72,22 @@ test("add a card, spend on it, add its bill and pay part of it", async ({ page }
   await expect(nextUp).toContainText("Visa balance Rs 300");
   // Held money is not set aside again.
   await expect(page.getByTestId("next-up-total")).toHaveText("Rs 0");
+  // The bill's page, opened from Next up as Bimsara did (SAB-107).
+  await nextUp.getByRole("link", { name: /Visa/ }).first().click();
+  await expect(page.locator("label", { hasText: "Every cycle" })).toContainText(fromCard);
+  await expect(page.locator("label", { hasText: "Every cycle" })).not.toContainText("with this amount");
+  if (process.env.SHOTS)
+    await page.screenshot({ path: `${process.env.SHOTS}/bill-page.png`, fullPage: true });
+
+  // Plan › Every cycle shows the card bill as filled from the card, not a fixed amount.
+  await page.getByRole("link", { name: "← Back" }).click();
+  await main.getByRole("link", { name: "Plan" }).click();
+  await page.getByRole("link", { name: "Every cycle" }).click();
+  await expect(page.getByRole("region", { name: "Usual commitments" })).toContainText(
+    "From the card balance on the",
+  );
+  if (process.env.SHOTS)
+    await page.screenshot({ path: `${process.env.SHOTS}/every-cycle.png`, fullPage: true });
 });
 
 // SAB-106 (GitHub #170): a changed bill on the card page is kept when the page is left, and says it is not

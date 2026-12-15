@@ -11,7 +11,15 @@ import {
 } from "../money";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
 import type { CommitmentActions, CommitmentKind } from "./commitment-actions";
-import { type Commitment, cardBalance, dayLabel, entriesOf, type Ready, useToday } from "./data";
+import {
+  type Commitment,
+  cardBalance,
+  dayLabel,
+  entriesOf,
+  type Ready,
+  useToday,
+  usualDayWords,
+} from "./data";
 import { goalShareNote } from "./Goals";
 import { newId } from "./id";
 import { NextCycleCard } from "./NextCycle";
@@ -50,20 +58,6 @@ export const isPlanPayment = (c: Pick<Commitment, "kind">) => c.kind === "plan_p
 
 /** A card bill (item 18): its money is held from card spends, not set aside. */
 export const isCardBill = (c: Pick<Commitment, "kind">) => c.kind === "card_bill";
-
-/**
- * What Every cycle does on salary day (spec 3 and 9, SAB-107): a card bill is filled from the card's
- * balance (and left out when nothing is owed), any other with this amount; a day past a month's end
- * falls on its last day.
- */
-export function everyCycleHint(cardBill: boolean, day: number): string {
-  const what = cardBill
-    ? "Filled in again on salary day from the card balance (left out when nothing is owed)"
-    : "Filled in again on salary day with this amount";
-  if (!day) return `${what}, on the same day of the month`;
-  const short = day > 28 ? ", or the month's last day when it is shorter" : "";
-  return `${what}, on day ${day} of the month${short}`;
-}
 
 /**
  * A commitment's note on Plan and Next up: a card bill's card balance (spec 10)
@@ -438,7 +432,10 @@ export function CommitmentPage({
             <span className="grow">
               Every cycle
               <span className="tiny mute block" data-testid="every-cycle-hint">
-                {everyCycleHint(cardBill, Number(dueOn.slice(8, 10)))}
+                {cardBill
+                  ? "Salary day adds the next bill, filled from the card balance less what its open bills still owe"
+                  : "Filled in again on salary day with this amount"}
+                {`, ${usualDayWords(Number(dueOn.slice(8, 10)))}`}
               </span>
             </span>
           </label>

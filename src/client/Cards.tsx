@@ -11,7 +11,7 @@ import { api } from "./api";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
 import { clearCardBillDraft, readCardBillDraft, saveCardBillDraft } from "./card-bill-draft";
 import type { CommitmentActions } from "./commitment-actions";
-import { type Card, cardBalance, dayLabel, type Ready, type Spend, useToday } from "./data";
+import { type Card, cardBalance, dayLabel, type Ready, type Spend, useToday, usualDayWords } from "./data";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
 import { dayName, toText } from "./SpendSheet";
@@ -382,7 +382,9 @@ function NewBill({
         />
         <span className="grow">
           Every cycle
-          <span className="tiny mute block">Salary day adds the next bill, filled from the balance</span>
+          <span className="tiny mute block">
+            {`Salary day adds the next bill, filled from the card balance less what its open bills still owe, ${usualDayWords(Number(dueOn.slice(8, 10)))}`}
+          </span>
         </span>
       </label>
       {changed && (
