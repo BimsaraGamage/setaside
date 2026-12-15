@@ -135,3 +135,48 @@ test("a card bill typed but not added is kept and says so", async ({ page }) => 
   await expect(page.getByRole("link", { name: "Pay the bill" })).toBeVisible();
   await expect(page.getByTestId("no-card-bill")).toHaveCount(0);
 });
+
+// SAB-108 (GitHub #172): card spends made after the bill are shown as in no bill yet, and one tap adds them.
+test("card spends after the bill show as not in a bill yet and can be added to it", async ({ page }) => {
+  const main = page.getByRole("navigation", { name: "Main" });
+  const spendOnCard = async (digits: string) => {
+    await main.getByRole("link", { name: "Today" }).click();
+    await page.getByRole("button", { name: "Add a spend" }).click();
+    await typeAmount(page, digits);
+    const sheet = page.getByRole("dialog", { name: "Add a spend" });
+    await sheet.getByLabel("Card").check();
+    await sheet.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status")).toContainText("Spend saved");
+  };
+  await signInFreshToToday(page);
+
+  await main.getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: "+ Add a card" }).click();
+  await page.getByLabel("Name").fill("Mastercard");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Mastercard added");
+
+  // A bill made at Rs 500, then Rs 300 more spent on the card.
+  await spendOnCard("500");
+  await main.getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: /Mastercard/ }).click();
+  await page.getByRole("button", { name: "Add the bill" }).click();
+  await expect(page.getByRole("status")).toContainText("Commitment saved");
+  await page.getByRole("link", { name: "← Back" }).click();
+  await spendOnCard("300");
+
+  // Next up says so, and the bill page adds it in one tap.
+  const nextUp = page.getByRole("region", { name: "Next up · already set aside" });
+  await expect(nextUp).toContainText("Rs 300 not in a bill yet");
+  await nextUp.getByRole("link", { name: /Mastercard/ }).click();
+  await expect(page.getByTestId("card-bill-behind")).toContainText(
+    "Rs 300 spent on the card is in no bill yet",
+  );
+  await page.getByRole("button", { name: "Add it to this bill" }).click();
+  await expect(page.getByLabel("Amount (LKR)")).toHaveValue("800");
+  await expect(page.getByTestId("card-bill-behind")).toHaveCount(0);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Commitment changed");
+  await main.getByRole("link", { name: "Today" }).click();
+  await expect(nextUp).not.toContainText("not in a bill yet");
+});

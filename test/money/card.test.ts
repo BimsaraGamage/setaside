@@ -124,6 +124,15 @@ describe("card bill (spec 9)", () => {
     expect(cardBillFillMinor(200_000, [cardBill(300_000)])).toBe(0);
   });
 
+  it("with all the card's open bills, gives what was spent since and is in no bill yet (SAB-108)", () => {
+    // A bill of Rs 500 made early, then Rs 300 more spent on the card: Rs 300 is in no bill.
+    expect(cardBillFillMinor(80_000, [cardBill(50_000)])).toBe(30_000);
+    // Part paid: the balance went down with the payment, still Rs 300 behind.
+    expect(cardBillFillMinor(60_000, [cardBill(50_000, [paid(20_000)])])).toBe(30_000);
+    // A bill raised by hand above the balance: nothing behind.
+    expect(cardBillFillMinor(80_000, [cardBill(90_000)])).toBe(0);
+  });
+
   it("is left out of the salary-day gap", () => {
     const gap = salaryDayGapMinor({
       commitments: [cardBill(5_000_000)],

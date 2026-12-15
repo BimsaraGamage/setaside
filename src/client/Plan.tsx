@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  cardBillFillMinor,
   checkCommitment,
   coveredMinor,
   formatMoney,
@@ -12,6 +13,7 @@ import {
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
 import type { CommitmentActions, CommitmentKind } from "./commitment-actions";
 import {
+  type Card,
   type Commitment,
   cardBalance,
   dayLabel,
@@ -60,6 +62,15 @@ export const isPlanPayment = (c: Pick<Commitment, "kind">) => c.kind === "plan_p
 export const isCardBill = (c: Pick<Commitment, "kind">) => c.kind === "card_bill";
 
 /**
+ * What was spent on the card and is in none of its open bills yet (SAB-108): a bill made early keeps its
+ * amount while card spends come in; this is how far it is behind the balance. Zero when the bills cover it.
+ */
+export function cardNotInBillMinor(data: Pick<Ready, "spends" | "commitments">, card: Card): number {
+  const open = data.commitments.filter((c) => isCardBill(c) && c.cardId === card.id && c.state === "open");
+  return cardBillFillMinor(cardBalance(data, card), open);
+}
+
+/**
  * A commitment's note on Plan and Next up: a card bill's card balance (spec 10)
  * before what is paid; otherwise `paidNote`.
  */
@@ -81,8 +92,10 @@ export function commitmentNote(
   const card = isCardBill(c) ? data.cards.find((k) => k.id === c.cardId) : undefined;
   if (!card) return paidNote(c);
   const balance = `${card.name} balance ${formatMoney(cardBalance(data, card), card.currency)}`;
-  const paid = paidNote(c);
-  return paid ? `${balance} · ${paid}` : balance;
+  const behind = c.state === "open" ? cardNotInBillMinor(data, card) : 0;
+  return [balance, behind > 0 ? `${formatMoney(behind, card.currency)} not in a bill yet` : "", paidNote(c)]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /**
@@ -266,6 +279,9 @@ export function CommitmentPage({
   // A card bill keeps its kind and card (item 18); its money is held, so the allowance stays.
   const card = editing && isCardBill(editing) ? data.cards.find((k) => k.id === editing.cardId) : undefined;
   const cardBill = editing !== undefined && isCardBill(editing);
+  // Card spends made since the bill was made and in no bill yet (SAB-108): one tap adds them, then Save.
+  const behindMinor = card && editing?.state === "open" ? cardNotInBillMinor(data, card) : 0;
+  const caughtUpMinor = (editing?.plannedMinor ?? 0) + behindMinor;
   // A payback to a person (item 20) keeps its kind and never repeats; it can be deleted.
   const personPayback = editing?.kind === "person_payback";
   // A goal share (SAB-68) stays Savings and never repeats: its goal makes the next one.
@@ -347,6 +363,16 @@ export function CommitmentPage({
             already held from your card spends: paying it takes nothing more from free money.{" "}
             {card && <a href={`#Card/${card.id}`}>Open the card</a>}
           </p>
+        )}
+        {card && behindMinor > 0 && plannedMinor < caughtUpMinor && (
+          <div className="row" data-testid="card-bill-behind">
+            <p className="small grow">
+              {formatMoney(behindMinor, card.currency)} spent on the card is in no bill yet.
+            </p>
+            <button type="button" className="btn" onClick={() => setText(toText(caughtUpMinor, cur))}>
+              Add it to this bill
+            </button>
+          </div>
         )}
         {goalShare && (
           <p className="tiny mute" data-testid="goal-share-note">
