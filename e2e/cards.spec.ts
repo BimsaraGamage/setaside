@@ -61,3 +61,49 @@ test("add a card, spend on it, add its bill and pay part of it", async ({ page }
   // Held money is not set aside again.
   await expect(page.getByTestId("next-up-total")).toHaveText("Rs 0");
 });
+
+// SAB-106 (GitHub #170): a changed bill on the card page is kept when the page is left, and says it is not
+// added yet, so a due date typed but never added is never lost without a word.
+test("a card bill typed but not added is kept and says so", async ({ page }) => {
+  const main = page.getByRole("navigation", { name: "Main" });
+  await signInFreshToToday(page);
+
+  await main.getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: "+ Add a card" }).click();
+  await page.getByLabel("Name").fill("Amex");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Amex added");
+
+  await main.getByRole("link", { name: "Today" }).click();
+  await page.getByRole("button", { name: "Add a spend" }).click();
+  await typeAmount(page, "800");
+  await page.getByRole("dialog", { name: "Add a spend" }).getByLabel("Card").check();
+  await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Spend saved");
+
+  await main.getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: /Amex/ }).click();
+  await expect(page.getByTestId("no-card-bill")).toContainText("No bill yet");
+  await expect(page.getByTestId("card-bill-not-added")).toHaveCount(0);
+
+  // Change the amount and Every cycle, then leave without adding.
+  await page.getByLabel("Amount (LKR)").fill("750");
+  await page.getByLabel(/Every cycle/).uncheck();
+  await expect(page.getByTestId("card-bill-not-added")).toContainText("Not added yet");
+  await page.screenshot({ path: "test-results/card-bill-not-added.png", fullPage: true });
+  await page.getByRole("link", { name: "← Back" }).click();
+  await main.getByRole("link", { name: "Today" }).click();
+
+  // Back on the card page: both changes are still there, still not added.
+  await main.getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: /Amex/ }).click();
+  await expect(page.getByLabel("Amount (LKR)")).toHaveValue("750");
+  await expect(page.getByLabel(/Every cycle/)).not.toBeChecked();
+  await expect(page.getByTestId("card-bill-not-added")).toBeVisible();
+
+  // Adding it clears the draft: the bill shows instead of the form.
+  await page.getByRole("button", { name: "Add the bill" }).click();
+  await expect(page.getByRole("status")).toContainText("Commitment saved");
+  await expect(page.getByRole("link", { name: "Pay the bill" })).toBeVisible();
+  await expect(page.getByTestId("no-card-bill")).toHaveCount(0);
+});
