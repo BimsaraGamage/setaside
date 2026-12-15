@@ -70,6 +70,13 @@ export function cardNotInBillMinor(data: Pick<Ready, "spends" | "commitments">, 
   return cardBillFillMinor(cardBalance(data, card), open);
 }
 
+/** "Rs X not in a bill yet" for an open card bill behind its card's balance (SAB-108), else "". */
+export function notInBillNote(data: Pick<Ready, "cards" | "spends" | "commitments">, c: Commitment): string {
+  const card = isCardBill(c) && c.state === "open" ? data.cards.find((k) => k.id === c.cardId) : undefined;
+  const behind = card ? cardNotInBillMinor(data, card) : 0;
+  return card && behind > 0 ? `${formatMoney(behind, card.currency)} not in a bill yet` : "";
+}
+
 /**
  * A commitment's note on Plan and Next up: a card bill's card balance (spec 10)
  * before what is paid; otherwise `paidNote`.
@@ -92,10 +99,7 @@ export function commitmentNote(
   const card = isCardBill(c) ? data.cards.find((k) => k.id === c.cardId) : undefined;
   if (!card) return paidNote(c);
   const balance = `${card.name} balance ${formatMoney(cardBalance(data, card), card.currency)}`;
-  const behind = c.state === "open" ? cardNotInBillMinor(data, card) : 0;
-  return [balance, behind > 0 ? `${formatMoney(behind, card.currency)} not in a bill yet` : "", paidNote(c)]
-    .filter(Boolean)
-    .join(" · ");
+  return [balance, notInBillNote(data, c), paidNote(c)].filter(Boolean).join(" · ");
 }
 
 /**
