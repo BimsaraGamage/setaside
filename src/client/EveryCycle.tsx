@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { formatMoney } from "../money";
 import { api } from "./api";
-import type { Ready, Recurring } from "./data";
+import { type Ready, type Recurring, usualDayWords } from "./data";
 import { BackLink } from "./nav";
 import type { Toaster } from "./toast";
 
@@ -24,14 +24,6 @@ export function everyCycleActions({ done }: Toaster) {
 }
 
 export type EveryCycleActions = ReturnType<typeof everyCycleActions>;
-
-/** "on the 1st", "on the 22nd". */
-function dayOfMonth(n: number): string {
-  const tens = n % 100;
-  const suffix =
-    tens >= 11 && tens <= 13 ? "th" : n % 10 === 1 ? "st" : n % 10 === 2 ? "nd" : n % 10 === 3 ? "rd" : "th";
-  return `on the ${n}${suffix}`;
-}
 
 /**
  * Every cycle (spec 10): the usual commitments with amount and day, each with an
@@ -56,7 +48,10 @@ export function EveryCyclePage({ data, actions }: { data: Ready; actions: EveryC
             <span className="grow">
               {r.name}
               <span className="tiny mute block">
-                {formatMoney(r.usualAmountMinor, r.currency)} {dayOfMonth(r.usualDay)}
+                {r.kind === "card_bill"
+                  ? "From the card balance"
+                  : formatMoney(r.usualAmountMinor, r.currency)}{" "}
+                {usualDayWords(r.usualDay)}
                 {r.kind === "savings" ? " · savings" : ""}
                 {r.active ? "" : " · paused"}
               </span>

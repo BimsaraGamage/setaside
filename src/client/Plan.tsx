@@ -11,7 +11,15 @@ import {
 } from "../money";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
 import type { CommitmentActions, CommitmentKind } from "./commitment-actions";
-import { type Commitment, cardBalance, dayLabel, entriesOf, type Ready, useToday } from "./data";
+import {
+  type Commitment,
+  cardBalance,
+  dayLabel,
+  entriesOf,
+  type Ready,
+  useToday,
+  usualDayWords,
+} from "./data";
 import { goalShareNote } from "./Goals";
 import { newId } from "./id";
 import { NextCycleCard } from "./NextCycle";
@@ -424,8 +432,10 @@ export function CommitmentPage({
             <span className="grow">
               Every cycle
               <span className="tiny mute block">
-                Filled in again on salary day with this amount, on day {Number(dueOn.slice(8, 10)) || "–"} of
-                the month
+                {cardBill
+                  ? "Salary day adds the next bill, filled from the card balance less what its open bills still owe"
+                  : "Filled in again on salary day with this amount"}
+                {`, ${usualDayWords(Number(dueOn.slice(8, 10)))}`}
               </span>
             </span>
           </label>

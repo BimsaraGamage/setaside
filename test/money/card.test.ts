@@ -16,6 +16,7 @@ import {
   salaryDayDrafts,
   salaryDayGapMinor,
   setAsideMinor,
+  usualDayWords,
 } from "../../src/money";
 
 // Item 18 · Cards and card balance (spec 9, 6). Each case names the rule it checks (spec 16).
@@ -229,6 +230,50 @@ describe("salary day step 4 (spec 6, 9)", () => {
     expect(rows).toEqual([]);
   });
 
+  it("a day-31 card bill falls on each month's last day when shorter (SAB-107)", () => {
+    const on31 = { ...template, usualDay: 31 };
+    const due = (startedOn: string) =>
+      salaryDayDrafts({ recurring: [on31], comingUp: [], startedOn, cardFill: () => 700_000 })[0]?.dueOn;
+    expect(due("2026-12-25")).toBe("2026-12-31");
+    expect(due("2027-01-25")).toBe("2027-01-31");
+    expect(due("2027-02-25")).toBe("2027-02-28");
+    expect(due("2028-02-25")).toBe("2028-02-29");
+    expect(due("2027-04-25")).toBe("2027-04-30");
+    // Salary late, after the month's last day: the next month's.
+    expect(due("2027-03-01")).toBe("2027-03-31");
+  });
+
+  it("the bill due after salary day carries on as it is; the next salary day fills from the card (SAB-107)", () => {
+    const on31 = { ...template, usualDay: 31 };
+    const dec31 = {
+      ...cardBill(300_000),
+      dueOn: "2026-12-31",
+      recurringId: "t-visa",
+      name: "Visa bill",
+      kind: "card_bill" as const,
+    };
+    const dec25 = salaryDayDrafts({
+      recurring: [on31],
+      comingUp: [dec31],
+      startedOn: "2026-12-25",
+      cardFill: () => 0,
+    });
+    expect(dec25).toEqual([
+      expect.objectContaining({
+        dueOn: "2026-12-31",
+        plannedMinor: 300_000,
+        carriedFromId: "bill-visa-300000",
+      }),
+    ]);
+    const jan25 = salaryDayDrafts({
+      recurring: [on31],
+      comingUp: [],
+      startedOn: "2027-01-25",
+      cardFill: () => 123_400,
+    });
+    expect(jan25).toEqual([expect.objectContaining({ dueOn: "2027-01-31", plannedMinor: 123_400 })]);
+  });
+
   it("a coming-up card bill carries on with its card and stands in for the template", () => {
     const comingUp = {
       ...cardBill(300_000),
@@ -246,5 +291,15 @@ describe("salary day step 4 (spec 6, 9)", () => {
     expect(rows).toEqual([
       expect.objectContaining({ cardId: "visa", plannedMinor: 300_000, carriedFromId: "bill-visa-300000" }),
     ]);
+  });
+});
+
+describe("Every cycle day words (SAB-107)", () => {
+  it("names the day, and the month's last day past the 28th", () => {
+    expect(usualDayWords(15)).toBe("on the 15th of each month");
+    expect(usualDayWords(1)).toBe("on the 1st of each month");
+    expect(usualDayWords(22)).toBe("on the 22nd of each month");
+    expect(usualDayWords(31)).toBe("on the 31st of each month, or the month's last day when it is shorter");
+    expect(usualDayWords(Number.NaN)).toBe("on its day of the month");
   });
 });
