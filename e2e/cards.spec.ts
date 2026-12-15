@@ -38,6 +38,28 @@ test("add a card, spend on it, add its bill and pay part of it", async ({ page }
   await page.getByRole("link", { name: /Visa/ }).click();
   await expect(page.getByTestId("card-balance")).toHaveText("Rs 500");
   await expect(page.getByLabel("Amount (LKR)")).toHaveValue("500");
+
+  // A due date and Every cycle set but not added yet are kept when leaving the page (SAB-106).
+  const dueDate = page.getByLabel("Due date");
+  const today = await dueDate.inputValue();
+  const later = new Date(`${today}T00:00:00Z`);
+  later.setUTCDate(later.getUTCDate() + 3);
+  const laterOn = later.toISOString().slice(0, 10);
+  await expect(page.getByTestId("card-bill-not-added")).toHaveText(
+    "No bill yet: press Add the bill to set it.",
+  );
+  await dueDate.fill(laterOn);
+  await page.getByLabel("Every cycle").uncheck();
+  await expect(page.getByTestId("card-bill-not-added")).toContainText(
+    "No bill yet: press Add the bill to set it for",
+  );
+  await page.getByRole("link", { name: "← Back" }).click();
+  await page.getByRole("link", { name: /Visa/ }).click();
+  await expect(page.getByLabel("Due date")).toHaveValue(laterOn);
+  await expect(page.getByLabel("Every cycle")).not.toBeChecked();
+  await page.getByLabel("Due date").fill(today);
+  await page.getByLabel("Every cycle").check();
+
   await page.getByRole("button", { name: "Add the bill" }).click();
   await expect(page.getByRole("status")).toContainText("Commitment saved");
 

@@ -8,6 +8,7 @@ import {
   stillToPayMinor,
 } from "../money";
 import { api } from "./api";
+import { billDraft, dropBillDraft, keepBillDraft } from "./bill-draft";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
 import type { CommitmentActions } from "./commitment-actions";
 import { type Card, cardBalance, dayLabel, type Ready, type Spend, useToday } from "./data";
@@ -296,8 +297,16 @@ function NewBill({
 }) {
   const fill = cardBillFillMinor(balance, []);
   const [text, setText] = useState(fill > 0 ? toText(fill, card.currency) : "");
-  const [dueOn, setDueOn] = useState(today);
-  const [everyCycle, setEveryCycle] = useState(true);
+  // A due date or Every cycle choice set earlier and not added yet comes back (SAB-106).
+  const [kept] = useState(() => billDraft(card.id, data.cycle.startedOn));
+  const [dueOn, setDueOn] = useState(kept?.dueOn ?? today);
+  const [everyCycle, setEveryCycle] = useState(kept?.everyCycle ?? true);
+  const changed = dueOn !== today || !everyCycle;
+
+  function keep(next: { dueOn: string; everyCycle: boolean }) {
+    if (next.dueOn === today && next.everyCycle) dropBillDraft(card.id);
+    else keepBillDraft(card.id, next);
+  }
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const plannedMinor = parseAmount(text, card.currency) ?? 0;
@@ -317,6 +326,7 @@ function NewBill({
     });
     setBusy(false);
     if (!done) setFailed(true);
+    else dropBillDraft(card.id);
   }
 
   if (balance <= 0) return <p className="tiny mute">Nothing owed: no bill to pay.</p>;
@@ -329,7 +339,10 @@ function NewBill({
           value={dueOn}
           min={data.cycle.startedOn}
           required
-          onChange={(e) => setDueOn(e.target.value)}
+          onChange={(e) => {
+            setDueOn(e.target.value);
+            keep({ dueOn: e.target.value, everyCycle });
+          }}
         />
       </label>
       <label className="field">
@@ -345,12 +358,24 @@ function NewBill({
         <span className="tiny mute">Filled from the balance; change it to what the statement says.</span>
       </label>
       <label className="row check">
-        <input type="checkbox" checked={everyCycle} onChange={(e) => setEveryCycle(e.target.checked)} />
+        <input
+          type="checkbox"
+          checked={everyCycle}
+          onChange={(e) => {
+            setEveryCycle(e.target.checked);
+            keep({ dueOn, everyCycle: e.target.checked });
+          }}
+        />
         <span className="grow">
           Every cycle
           <span className="tiny mute block">Salary day adds the next bill, filled from the balance</span>
         </span>
       </label>
+      <p className="small" data-testid="card-bill-not-added">
+        {changed
+          ? `No bill yet: press Add the bill to set it for ${dayLabel(dueOn)}.`
+          : "No bill yet: press Add the bill to set it."}
+      </p>
       {failed && <p className="error">Not saved. Check the connection and try again.</p>}
       <button type="button" className="btn pri" disabled={busy || !valid} onClick={save}>
         Add the bill
