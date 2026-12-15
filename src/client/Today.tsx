@@ -17,7 +17,7 @@ import {
 import { dayLabel, entriesOf, inDaysLabel, potEntry, type Ready, type Spend, useToday } from "./data";
 import { agoLabel } from "./offline-copy";
 import { TodayPlacesLine } from "./Places";
-import { commitmentNote } from "./Plan";
+import { commitmentNote, notInBillNote } from "./Plan";
 import { PotRow } from "./Pots";
 import { type ReminderActions, RemindersCard } from "./Reminders";
 import { cardName, partOf, potName, SpendRow } from "./Spends";
@@ -277,11 +277,13 @@ export function Today({
             day={c.dueOn}
             inDays={inDays}
             amount={formatMoney(c.plannedMinor, c.currency)}
-            note={
-              (c.keptMinor ?? 0) > 0
-                ? `Coming up · next cycle · ${formatMoney(c.keptMinor ?? 0, c.currency)} kept`
-                : "Coming up · next cycle"
-            }
+            note={[
+              "Coming up · next cycle",
+              (c.keptMinor ?? 0) > 0 ? `${formatMoney(c.keptMinor ?? 0, c.currency)} kept` : "",
+              notInBillNote(data, c),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
             coming
             href={`#Commitment/${encodeURIComponent(c.id)}`}
           />
