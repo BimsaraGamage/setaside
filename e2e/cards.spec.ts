@@ -49,6 +49,10 @@ test("add a card, spend on it, add its bill and pay part of it", async ({ page }
   await page.getByRole("button", { name: "Pay", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Payment saved");
   await expect(page.getByTestId("card-bill-note")).toContainText("balance Rs 300");
+  // Every cycle fills the next bill from the card balance, not this amount (SAB-107).
+  await expect(page.getByTestId("every-cycle-hint")).toContainText(
+    "Filled in again on salary day from the card balance",
+  );
 
   // Back goes the way it came (SAB-97): the card page, then Money.
   await page.getByRole("link", { name: "← Back" }).click();

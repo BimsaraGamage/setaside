@@ -52,6 +52,20 @@ export const isPlanPayment = (c: Pick<Commitment, "kind">) => c.kind === "plan_p
 export const isCardBill = (c: Pick<Commitment, "kind">) => c.kind === "card_bill";
 
 /**
+ * What Every cycle does on salary day (spec 3 and 9, SAB-107): a card bill is filled from the card's
+ * balance (and left out when nothing is owed), any other with this amount; a day past a month's end
+ * falls on its last day.
+ */
+export function everyCycleHint(cardBill: boolean, day: number): string {
+  const what = cardBill
+    ? "Filled in again on salary day from the card balance (left out when nothing is owed)"
+    : "Filled in again on salary day with this amount";
+  if (!day) return `${what}, on the same day of the month`;
+  const short = day > 28 ? ", or the month's last day when it is shorter" : "";
+  return `${what}, on day ${day} of the month${short}`;
+}
+
+/**
  * A commitment's note on Plan and Next up: a card bill's card balance (spec 10)
  * before what is paid; otherwise `paidNote`.
  */
@@ -423,9 +437,8 @@ export function CommitmentPage({
             <input type="checkbox" checked={everyCycle} onChange={(e) => setEveryCycle(e.target.checked)} />
             <span className="grow">
               Every cycle
-              <span className="tiny mute block">
-                Filled in again on salary day with this amount, on day {Number(dueOn.slice(8, 10)) || "–"} of
-                the month
+              <span className="tiny mute block" data-testid="every-cycle-hint">
+                {everyCycleHint(cardBill, Number(dueOn.slice(8, 10)))}
               </span>
             </span>
           </label>
