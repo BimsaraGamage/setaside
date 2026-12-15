@@ -203,6 +203,11 @@ export const spend = sqliteTable(
       .notNull()
       .references(() => cycle.id, { onDelete: "cascade" }),
     spentOn: text("spent_on").notNull(),
+    /**
+     * Time of day it was spent, "HH:MM" in the home time zone (SAB-109): the save time unless changed.
+     * Only to tell spends apart (card alerts, statements); no money rule uses it. Older spends have none.
+     */
+    spentAt: text("spent_at"),
     amountMinor: integer("amount_minor").notNull(),
     currency: text("currency").notNull(),
     note: text("note"),

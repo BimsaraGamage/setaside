@@ -62,6 +62,7 @@ describe("spends (item 4, spec 7)", () => {
       {
         id,
         spentOn: today(),
+        spentAt: null,
         currency: "LKR",
         amountMinor: 185_000,
         note: "lunch",
@@ -179,6 +180,7 @@ describe("spends (item 4, spec 7)", () => {
       {
         id,
         spentOn: addDays(today(), -1),
+        spentAt: null,
         currency: "LKR",
         amountMinor: 250_000,
         note: null,
@@ -194,6 +196,43 @@ describe("spends (item 4, spec 7)", () => {
     expect(ahead.status).toBe(400);
     const missing = await send("PATCH", `/api/spends/${crypto.randomUUID()}`, { amountMinor: 1 }, cookie);
     expect(missing.status).toBe(404);
+  });
+
+  it("keeps a time of day: saved, changed, cleared; a bad one is refused (SAB-109)", async () => {
+    const { cookie } = await setUp();
+    const id = crypto.randomUUID();
+    const add = { id, spentOn: today(), amountMinor: 120_000, note: "Books", spentAt: "14:05" };
+    expect((await send("POST", "/api/spends", add, cookie)).status).toBe(201);
+    const later = { ...add, id: crypto.randomUUID(), spentAt: "14:26" };
+    expect((await send("POST", "/api/spends", later, cookie)).status).toBe(201);
+    const old = { ...add, id: crypto.randomUUID(), spentAt: undefined };
+    expect((await send("POST", "/api/spends", old, cookie)).status).toBe(201);
+    // Newest first within the day; one with no time (an older spend) last.
+    const times = async () =>
+      ((await spendsOf(cookie)) as { id: string; spentAt: string | null }[]).map((s) => [s.id, s.spentAt]);
+    expect(await times()).toEqual([
+      [later.id, "14:26"],
+      [id, "14:05"],
+      [old.id, null],
+    ]);
+    expect((await send("PATCH", `/api/spends/${id}`, { spentAt: "13:50" }, cookie)).status).toBe(200);
+    expect((await send("PATCH", `/api/spends/${later.id}`, { amountMinor: 1 }, cookie)).status).toBe(200);
+    expect((await send("PATCH", `/api/spends/${old.id}`, { spentAt: null }, cookie)).status).toBe(200);
+    expect(await times()).toEqual([
+      [later.id, "14:26"],
+      [id, "13:50"],
+      [old.id, null],
+    ]);
+    const bad = await send("PATCH", `/api/spends/${id}`, { spentAt: "25:00" }, cookie);
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ problems: ["spent_at"] });
+    const badNew = await send(
+      "POST",
+      "/api/spends",
+      { ...add, id: crypto.randomUUID(), spentAt: "2pm" },
+      cookie,
+    );
+    expect(badNew.status).toBe(400);
   });
 
   it("saves a spend to finish, and a change finishes it (SAB-76)", async () => {

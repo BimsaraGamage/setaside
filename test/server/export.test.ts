@@ -49,8 +49,8 @@ async function setUp() {
   const cardId = id();
   expect((await send("POST", "/api/cards", { id: cardId, name: "Visa" }, u.cookie)).status).toBe(201);
   const spends = [
-    { id: id(), spentOn: today(), amountMinor: 185_050, note: "=lunch", potId },
-    { id: id(), spentOn: today(), amountMinor: 50_000, note: "Bus", cardId, oneOff: true },
+    { id: id(), spentOn: today(), amountMinor: 185_050, note: "=lunch", potId, spentAt: "21:40" },
+    { id: id(), spentOn: today(), amountMinor: 50_000, note: "Bus", cardId, oneOff: true, spentAt: "09:05" },
   ];
   for (const s of spends) expect((await send("POST", "/api/spends", s, u.cookie)).status).toBe(201);
   const endpoint = "https://fcm.googleapis.com/fcm/send/export-device";
@@ -166,16 +166,17 @@ describe("download my data: CSV of spends (spec 14)", () => {
       `attachment; filename="setaside-spends-${today()}.csv"`,
     );
     const csvLines = (await res.text()).replace(/^﻿/, "").trimEnd().split("\r\n");
-    expect(csvLines[0]).toBe("Date,Amount,Currency,Note,Pot,Card,One-off,Cycle started");
+    expect(csvLines[0]).toBe("Date,Time,Amount,Currency,Note,Pot,Card,One-off,Cycle started");
     const started = (
       await env.DB.prepare("select started_on from cycle where id = ?")
         .bind(u.cycleId)
         .first<{ started_on: string }>()
     )?.started_on;
+    // In time order within a day (SAB-109); a spend with no time comes first.
     expect(csvLines.slice(1)).toEqual([
-      `${today()},1850.50,LKR,'=lunch,"Fuel, petrol",,,${started}`,
-      `${today()},500.00,LKR,Bus,,Visa,yes,${started}`,
-      `${today()},,LKR,Taxi,,,,${started}`,
+      `${today()},,,LKR,Taxi,,,,${started}`,
+      `${today()},09:05,500.00,LKR,Bus,,Visa,yes,${started}`,
+      `${today()},21:40,1850.50,LKR,'=lunch,"Fuel, petrol",,,${started}`,
     ]);
   });
 });

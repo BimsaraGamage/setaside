@@ -12,6 +12,8 @@ import type { Current } from "./data";
 
 export interface SpendDraft {
   spentOn: string;
+  /** Time of day, "HH:MM" in the home time zone (SAB-109); none (a draft queued before it) keeps none. */
+  spentAt?: string | null;
   amountMinor: number;
   note: string | null;
   /** The pot it comes from; null means free money (item 7). */

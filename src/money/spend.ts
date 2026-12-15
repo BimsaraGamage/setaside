@@ -44,6 +44,8 @@ export function noAmountInHandNote(n: number): string {
 export interface SpendInput {
   amountMinor: number;
   spentOn: string;
+  /** Time of day, "HH:MM" in the home time zone (SAB-109); none is fine. No money rule uses it. */
+  spentAt?: string | null;
   currency: string;
   note?: string | null;
   potId?: string | null;
@@ -72,7 +74,20 @@ export interface SpendContext extends Currencies {
   keepPlaceId?: string | null;
 }
 
-export type SpendProblem = "amount" | "spent_on" | "currency" | "note" | "pot" | "card" | "place";
+export type SpendProblem =
+  | "amount"
+  | "spent_on"
+  | "spent_at"
+  | "currency"
+  | "note"
+  | "pot"
+  | "card"
+  | "place";
+
+/** A time of day as a spend keeps it (SAB-109): "HH:MM", 24-hour clock. */
+export function isSpendTime(t: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+}
 
 export const NOTE_MAX = 200;
 
@@ -87,6 +102,7 @@ export function checkSpend(input: SpendInput, ctx: SpendContext): SpendProblem[]
   if (!isDay(input.spentOn) || input.spentOn < ctx.cycleStartedOn || input.spentOn > ctx.today) {
     out.push("spent_on");
   }
+  if (input.spentAt != null && !isSpendTime(input.spentAt)) out.push("spent_at");
   // In the spending currency; a spend in a salary-currency pot is in the pot's (spec 8).
   const inSalaryPot = input.potId != null && input.currency === ctx.salaryCurrency;
   if (input.currency !== ctx.spendingCurrency && !inSalaryPot) out.push("currency");

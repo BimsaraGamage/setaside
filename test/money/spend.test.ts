@@ -112,6 +112,15 @@ describe("a spend is checked before it is saved (spec 2, 7)", () => {
     expect(checkSpend({ ...ok, spentOn: "20-11-2026" }, ctx)).toEqual(["spent_on"]);
   });
 
+  it("may keep a time of day, HH:MM on a 24-hour clock; none is fine (SAB-109)", () => {
+    expect(checkSpend({ ...ok, spentAt: "00:00" }, ctx)).toEqual([]);
+    expect(checkSpend({ ...ok, spentAt: "23:59" }, ctx)).toEqual([]);
+    expect(checkSpend({ ...ok, spentAt: null }, ctx)).toEqual([]);
+    for (const bad of ["24:00", "9:05", "12:60", "12:05:00", "noon", ""]) {
+      expect(checkSpend({ ...ok, spentAt: bad }, ctx)).toEqual(["spent_at"]);
+    }
+  });
+
   it("needs a whole amount above zero in the spending currency", () => {
     expect(checkSpend({ ...ok, amountMinor: 0 }, ctx)).toEqual(["amount"]);
     expect(checkSpend({ ...ok, amountMinor: -5 }, ctx)).toEqual(["amount"]);

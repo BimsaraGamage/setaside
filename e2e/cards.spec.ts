@@ -37,6 +37,10 @@ test("add a card, spend on it, add its bill and pay part of it", async ({ page }
   await expect(main.getByRole("link", { name: "Money" })).toHaveAttribute("aria-current", "page");
   await page.getByRole("link", { name: /Visa/ }).click();
   await expect(page.getByTestId("card-balance")).toHaveText("Rs 500");
+  // Its spends show the day and time, to match a card alert (SAB-109).
+  await expect(page.getByRole("region", { name: "Card spends this cycle" })).toContainText(
+    /Rs 500Today \d{2}:\d{2}/,
+  );
   await expect(page.getByLabel("Amount (LKR)")).toHaveValue("500");
   await page.getByRole("button", { name: "Add the bill" }).click();
   await expect(page.getByRole("status")).toContainText("Commitment saved");

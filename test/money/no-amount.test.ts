@@ -133,11 +133,11 @@ describe("spends CSV (spec 14)", () => {
 
   it("leaves the amount cell empty for a spend with no amount", () => {
     const out = spendsCsv([{ ...row, amountMinor: 0, toFinish: true }]).split("\r\n");
-    expect(out[1]).toBe("2026-11-12,,LKR,,,,,2026-10-25");
+    expect(out[1]).toBe("2026-11-12,,,LKR,,,,,2026-10-25");
   });
 
   it("writes a guessed amount of a spend to finish as it is", () => {
     const out = spendsCsv([{ ...row, amountMinor: 75_000, toFinish: true }]).split("\r\n");
-    expect(out[1]).toBe("2026-11-12,750.00,LKR,,,,,2026-10-25");
+    expect(out[1]).toBe("2026-11-12,,750.00,LKR,,,,,2026-10-25");
   });
 });

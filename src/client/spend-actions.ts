@@ -12,6 +12,7 @@ const remove = async (id: string) =>
 
 const draftOf = (s: Spend): SpendDraft => ({
   spentOn: s.spentOn,
+  spentAt: s.spentAt ?? null,
   amountMinor: s.amountMinor,
   note: s.note,
   potId: s.potId,
