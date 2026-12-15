@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.42](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.41...setaside-v0.1.42) (2026-12-15)
+
+
+### Bug Fixes
+
+* **today:** a coming-up card bill says what is in no bill yet ([#183](https://github.com/BimsaraGamage/setaside/issues/183)) ([21de976](https://github.com/BimsaraGamage/setaside/commit/21de9760619b3b829818ac59183f4342e439f248))
+
 ## [0.1.41](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.40...setaside-v0.1.41) (2026-12-15)
 
 
