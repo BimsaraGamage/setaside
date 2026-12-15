@@ -30,15 +30,20 @@ export function SpendRow({
   pot,
   card,
   split,
+  day,
   onOpen,
 }: {
   spend: Spend;
+  /** The day it was spent, for lists not grouped by day (a card's spends): shown before the time. */
+  day?: string;
   pot?: string;
   card?: string;
   /** "Part of <split>" (SAB-100). */
   split?: string;
   onOpen: () => void;
 }) {
+  // When it was spent (SAB-109): small under the amount, like a card alert or statement line.
+  const when = [day, spend.spentAt].filter(Boolean).join(" ");
   const tags = [
     spend.toFinish && "To finish",
     spend.unsent && "Not sent",
@@ -53,7 +58,10 @@ export function SpendRow({
         {spend.note || "Spend"}
         {tags.length > 0 && <span className="tiny mute block">{tags.join(" · ")}</span>}
       </span>
-      <b>{hasNoAmount(spend) ? "No amount" : formatMoney(spend.amountMinor, spend.currency)}</b>
+      <span className="when">
+        <b>{hasNoAmount(spend) ? "No amount" : formatMoney(spend.amountMinor, spend.currency)}</b>
+        {when && <span className="tiny mute block">{when}</span>}
+      </span>
     </button>
   );
 }

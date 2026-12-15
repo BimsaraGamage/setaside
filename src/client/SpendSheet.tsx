@@ -8,10 +8,11 @@ import {
   NOTE_MAX,
   parseAmount,
   potView,
+  timeIn,
   todayView,
 } from "../money";
 import { currencyContext } from "./CurrencyChoice";
-import { dayLabel, entriesOf, potEntry, type Ready, type Spend } from "./data";
+import { dayLabel, entriesOf, potEntry, type Ready, type Spend, useTimeOfDay } from "./data";
 import { newId } from "./id";
 import { lastPlace, placesFor, rememberPlace } from "./last-place";
 import type { SpendActions } from "./spend-actions";
@@ -73,6 +74,13 @@ export function SpendSheet({
   const [spentOn, setSpentOn] = useState(
     editing && editing.spentOn >= data.cycle.startedOn && editing.spentOn <= today ? editing.spentOn : today,
   );
+  // Time of day (SAB-109): a new spend follows the clock until changed and gets the save time; a changed
+  // one keeps its own. Emptied, it has none (older spends have none too).
+  const zone = data.settings.homeTimeZone;
+  const clock = useTimeOfDay(zone);
+  const [timePick, setTimePick] = useState<string | null | undefined>(
+    editing ? (editing.spentAt ?? null) : undefined,
+  );
   // Only unsent spends can be changed offline (spec 11).
   const waits = offline && editing !== undefined && !editing.unsent;
   const [note, setNote] = useState(editing?.note ?? "");
@@ -111,6 +119,7 @@ export function SpendSheet({
     cardId !== null ? null : placePicked === undefined ? lastPlace(data.places, cur) : placePicked;
   const draft = {
     spentOn,
+    spentAt: timePick === undefined ? clock : timePick,
     amountMinor,
     note: note.trim() || null,
     currency: cur,
@@ -177,7 +186,8 @@ export function SpendSheet({
   }
 
   const save = () => {
-    const d = { spentOn, amountMinor, note: draft.note, potId, cardId, placeId, oneOff, toFinish };
+    const spentAt = timePick === undefined ? timeIn(zone, Date.now()) : timePick;
+    const d = { spentOn, spentAt, amountMinor, note: draft.note, potId, cardId, placeId, oneOff, toFinish };
     // The next spend starts on this place (a card spend leaves the choice as it was).
     if (cardId === null && placeChoices.length > 0) rememberPlace(data.places, cur, placeId);
     return run(() => (editing ? actions.change(editing, cur, d) : actions.add(newId(), cur, d)));
@@ -218,6 +228,15 @@ export function SpendSheet({
                 </option>
               ))}
             </select>
+          </label>
+          <label className="chip">
+            <span className="sr">Time</span>
+            <input
+              type="time"
+              aria-label="Time"
+              value={timePick === undefined ? clock : (timePick ?? "")}
+              onChange={(e) => setTimePick(e.target.value || null)}
+            />
           </label>
           {placeChoices.length > 0 && cardId === null && (
             <label className="chip">

@@ -22,9 +22,13 @@ const cardId = z.uuid().nullish();
 /** The place the money came out of (SAB-51); null moves no place. */
 const placeId = z.uuid().nullish();
 
+/** Time of day, "HH:MM" in the home time zone (SAB-109); `checkSpend` checks its shape. */
+const spentAt = z.string().nullish();
+
 const newSpend = z.object({
   id: z.uuid(),
   spentOn: z.string(),
+  spentAt,
   amountMinor: z.number().int(),
   note,
   potId,
@@ -41,6 +45,7 @@ const newSpend = z.object({
 const changeSpend = z
   .object({
     spentOn: z.string(),
+    spentAt,
     amountMinor: z.number().int(),
     note,
     potId,
@@ -68,14 +73,15 @@ const HOLDERS_OF_SPEND = (table: "pot" | "card" | "place") =>
   HOLDERS(table, `(select ${table}_id from spend where user_id = ?1 and id = ?3)`);
 
 /** The signed-in user's spend with this id. */
-const SPEND = `select id, cycle_id as cycleId, spent_on as spentOn, amount_minor as amountMinor, currency, note,
-    pot_id as potId, card_id as cardId, one_off as oneOff, place_id as placeId, to_finish as toFinish
+const SPEND = `select id, cycle_id as cycleId, spent_on as spentOn, spent_at as spentAt, amount_minor as amountMinor,
+    currency, note, pot_id as potId, card_id as cardId, one_off as oneOff, place_id as placeId, to_finish as toFinish
   from spend where user_id = ?1 and id = ?2`;
 
 interface SpendRow {
   id: string;
   cycleId: string;
   spentOn: string;
+  spentAt: string | null;
   amountMinor: number;
   currency: string;
   note: string | null;
@@ -125,6 +131,7 @@ export const spends = new Hono<SignedIn>()
     const row = {
       ...b,
       spentOn: moved.spentOn,
+      spentAt: b.spentAt ?? null,
       potId: b.potId ?? null,
       cardId: b.cardId ?? null,
       // A card spend moves no place until the card bill is paid (spec 6).
@@ -207,6 +214,7 @@ export const spends = new Hono<SignedIn>()
       .update(spend)
       .set({
         spentOn: next.spentOn,
+        spentAt: next.spentAt,
         amountMinor: next.amountMinor,
         currency: next.currency,
         note: next.note,

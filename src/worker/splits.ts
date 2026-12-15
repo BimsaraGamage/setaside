@@ -1,7 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import * as z from "zod";
-import { checkSplit, paybackName, splitEntries } from "../money";
+import { checkSplit, isSpendTime, paybackName, splitEntries } from "../money";
 import { current } from "./current";
 import { commitment, commitmentPayment, income, personDebt, spend, split } from "./db/schema";
 import { json } from "./json";
@@ -21,6 +21,8 @@ const newSplit = z.object({
   myShareMinor: z.number().int(),
   /** The id of my share's spend (none when my share is 0). */
   spendId: z.uuid().optional(),
+  /** My share's spend time, "HH:MM" in the home time zone (SAB-109); none leaves it without one. */
+  spentAt: z.string().nullish(),
   /** Paid by me: the place the whole bill came out of (null moves no place). */
   placeId,
   /** One-off by default: a shared bill is rarely everyday spending (spec 4). */
@@ -111,6 +113,7 @@ export const splits = new Hono<SignedIn>()
               ...at,
               id: b.spendId,
               spentOn: b.on,
+              spentAt: b.spentAt && isSpendTime(b.spentAt) ? b.spentAt : null,
               amountMinor: e.spend.amountMinor,
               currency,
               note: e.spend.note,

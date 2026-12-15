@@ -110,6 +110,7 @@ export const dataExport = new Hono<SignedIn>()
     const rows = await db
       .select({
         spentOn: spend.spentOn,
+        spentAt: spend.spentAt,
         amountMinor: spend.amountMinor,
         currency: spend.currency,
         note: spend.note,
@@ -124,7 +125,7 @@ export const dataExport = new Hono<SignedIn>()
       .leftJoin(pot, and(eq(pot.id, spend.potId), eq(pot.userId, userId)))
       .leftJoin(card, and(eq(card.id, spend.cardId), eq(card.userId, userId)))
       .where(mine(spend))
-      .orderBy(asc(spend.spentOn), asc(spend.createdAt), asc(spend.id));
+      .orderBy(asc(spend.spentOn), asc(spend.spentAt), asc(spend.createdAt), asc(spend.id));
     return c.body(
       spendsCsv(rows),
       200,

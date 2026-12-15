@@ -260,6 +260,13 @@
       "when": 1796598647762,
       "tag": "0036_low_balance_alert",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1797348548001,
+      "tag": "0037_spend_time",
+      "breakpoints": true
     }
   ]
 }
