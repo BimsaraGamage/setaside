@@ -431,7 +431,7 @@ export function CommitmentPage({
             <input type="checkbox" checked={everyCycle} onChange={(e) => setEveryCycle(e.target.checked)} />
             <span className="grow">
               Every cycle
-              <span className="tiny mute block">
+              <span className="tiny mute block" data-testid="every-cycle-hint">
                 {cardBill
                   ? "Salary day adds the next bill, filled from the card balance less what its open bills still owe"
                   : "Filled in again on salary day with this amount"}

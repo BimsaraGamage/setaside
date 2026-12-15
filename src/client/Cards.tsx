@@ -9,6 +9,7 @@ import {
 } from "../money";
 import { api } from "./api";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
+import { clearCardBillDraft, readCardBillDraft, saveCardBillDraft } from "./card-bill-draft";
 import type { CommitmentActions } from "./commitment-actions";
 import { type Card, cardBalance, dayLabel, type Ready, type Spend, useToday, usualDayWords } from "./data";
 import { newId } from "./id";
@@ -295,13 +296,24 @@ function NewBill({
   actions: CommitmentActions;
 }) {
   const fill = cardBillFillMinor(balance, []);
-  const [text, setText] = useState(fill > 0 ? toText(fill, card.currency) : "");
-  const [dueOn, setDueOn] = useState(today);
-  const [everyCycle, setEveryCycle] = useState(true);
+  const start = { text: fill > 0 ? toText(fill, card.currency) : "", dueOn: today, everyCycle: true };
+  // A bill typed earlier and not added comes back as it was left (SAB-106).
+  const [kept] = useState(() => readCardBillDraft(card.id, data.cycle.startedOn));
+  const [text, setText] = useState(kept?.text ?? start.text);
+  const [dueOn, setDueOn] = useState(kept?.dueOn ?? start.dueOn);
+  const [everyCycle, setEveryCycle] = useState(kept?.everyCycle ?? start.everyCycle);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const plannedMinor = parseAmount(text, card.currency) ?? 0;
   const valid = plannedMinor > 0 && dueOn >= data.cycle.startedOn;
+  const changed = text !== start.text || dueOn !== start.dueOn || everyCycle !== start.everyCycle;
+
+  function keep(next: Partial<{ text: string; dueOn: string; everyCycle: boolean }>) {
+    const d = { text, dueOn, everyCycle, ...next };
+    if (d.text === start.text && d.dueOn === start.dueOn && d.everyCycle === start.everyCycle)
+      clearCardBillDraft(card.id);
+    else saveCardBillDraft(card.id, d);
+  }
 
   async function save() {
     setBusy(true);
@@ -317,11 +329,15 @@ function NewBill({
     });
     setBusy(false);
     if (!done) setFailed(true);
+    else clearCardBillDraft(card.id);
   }
 
   if (balance <= 0) return <p className="tiny mute">Nothing owed: no bill to pay.</p>;
   return (
     <div className="stack">
+      <p className="tiny mute" data-testid="no-card-bill">
+        No bill yet: nothing is set aside until you add it.
+      </p>
       <label className="field">
         Due date
         <input
@@ -329,7 +345,10 @@ function NewBill({
           value={dueOn}
           min={data.cycle.startedOn}
           required
-          onChange={(e) => setDueOn(e.target.value)}
+          onChange={(e) => {
+            setDueOn(e.target.value);
+            keep({ dueOn: e.target.value });
+          }}
         />
       </label>
       <label className="field">
@@ -339,13 +358,23 @@ function NewBill({
           inputMode="decimal"
           onChange={(e) => {
             const t = e.target.value;
-            if (t === "" || parseAmount(t.replace(/\.$/, ""), card.currency) !== null) setText(t);
+            if (t === "" || parseAmount(t.replace(/\.$/, ""), card.currency) !== null) {
+              setText(t);
+              keep({ text: t });
+            }
           }}
         />
         <span className="tiny mute">Filled from the balance; change it to what the statement says.</span>
       </label>
       <label className="row check">
-        <input type="checkbox" checked={everyCycle} onChange={(e) => setEveryCycle(e.target.checked)} />
+        <input
+          type="checkbox"
+          checked={everyCycle}
+          onChange={(e) => {
+            setEveryCycle(e.target.checked);
+            keep({ everyCycle: e.target.checked });
+          }}
+        />
         <span className="grow">
           Every cycle
           <span className="tiny mute block">
@@ -353,6 +382,11 @@ function NewBill({
           </span>
         </span>
       </label>
+      {changed && (
+        <p className="small" role="note" data-testid="card-bill-not-added">
+          Not added yet: press Add the bill to set it aside.
+        </p>
+      )}
       {failed && <p className="error">Not saved. Check the connection and try again.</p>}
       <button type="button" className="btn pri" disabled={busy || !valid} onClick={save}>
         Add the bill
