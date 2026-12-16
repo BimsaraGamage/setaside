@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.43](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.42...setaside-v0.1.43) (2026-12-16)
+
+
+### Features
+
+* **income:** edit extra income and loan money in place ([#190](https://github.com/BimsaraGamage/setaside/issues/190)) ([11bac3e](https://github.com/BimsaraGamage/setaside/commit/11bac3ea56bf9cfa10653e92de9ea5ba594ec892))
+
+
+### Bug Fixes
+
+* **feedback:** skip a pass quietly while wrangler has no Cloudflare token ([#187](https://github.com/BimsaraGamage/setaside/issues/187)) ([c227021](https://github.com/BimsaraGamage/setaside/commit/c22702111584b9f470e5ea2950ec43fc73b8c77f)), closes [#186](https://github.com/BimsaraGamage/setaside/issues/186)
+
 ## [0.1.42](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.41...setaside-v0.1.42) (2026-12-15)
 
 
