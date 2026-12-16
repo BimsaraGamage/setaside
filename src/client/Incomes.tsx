@@ -91,8 +91,8 @@ export function MoneyIncomeRow({ data }: { data: Ready }) {
 
 /**
  * This cycle's income, newest first (SAB-90): salary, extra income, loan money, borrowed and paid
- * back, with who it came from, where it landed and the savings split. Tap extra income, loan money
- * or a Got it back to delete it (Undo in the toast); borrowed money opens its person entry; salary
+ * back, with who it came from, where it landed and the savings split. Tap extra income or loan money
+ * to edit it in place (SAB-112) or delete it, a Got it back to delete it (Undo in the toast); borrowed money opens its person entry; salary
  * and opening money are changed on salary day.
  */
 export function IncomesPage({ data, actions }: { data: Ready; actions: SavingsActions }) {
@@ -109,7 +109,9 @@ export function IncomesPage({ data, actions }: { data: Ready; actions: SavingsAc
         </a>
       </div>
       <h1>Income</h1>
-      <p className="small mute">This cycle, from {dayLabel(data.cycle.startedOn)}. Tap one to delete it.</p>
+      <p className="small mute">
+        This cycle, from {dayLabel(data.cycle.startedOn)}. Tap one to edit or delete it.
+      </p>
       {list.length === 0 && <p className="mute">No income yet.</p>}
       {list.length > 0 && (
         <section className="card">
@@ -142,8 +144,16 @@ export function IncomesPage({ data, actions }: { data: Ready; actions: SavingsAc
                 {open === i.id && (
                   <div className="row">
                     <span className="tiny mute grow">
-                      Takes it back off free money, savings and its place.
+                      {i.kind === "paid_back"
+                        ? "Delete takes it back off free money, savings and its place."
+                        : "Edit changes it in place, same day. Delete takes it back off free money, savings and its place."}
                     </span>
+                    {i.kind !== "paid_back" && (
+                      // Extra income and loan money only (SAB-112): Got it back keeps its person links.
+                      <a className="btn link" href={`#AddIncome/edit/${i.id}`}>
+                        Edit
+                      </a>
+                    )}
                     <button
                       type="button"
                       className="btn"

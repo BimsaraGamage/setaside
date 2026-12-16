@@ -4,6 +4,7 @@ import {
   addDays,
   type CycleEntries,
   checkIncome,
+  checkIncomeChange,
   checkIncomeDay,
   checkSavingsMove,
   freeMoney,
@@ -184,6 +185,29 @@ describe("checks (spec 5)", () => {
     expect(checkIncomeDay("2026-11-24", cycle)).toBe(false);
     expect(checkIncomeDay("2026-12-05", cycle)).toBe(false);
     expect(checkIncomeDay("4 Dec", cycle)).toBe(false);
+  });
+
+  it("income change (SAB-112): extra income and loan money only, savings never below zero", () => {
+    const old = { kind: "extra", currency: "LKR", amountMinor: 1_000_000, toSavingsMinor: 0 };
+    const next = { ...old, toSavingsMinor: 1_000_000 };
+    expect(checkIncomeChange(old, next, 0, ctx)).toEqual([]);
+    // Loan money and extra income may swap; the kinds with links (item 20) never change here.
+    expect(checkIncomeChange(old, { ...next, kind: "loan" }, 0, ctx)).toEqual([]);
+    for (const kind of ["borrowed", "paid_back", "salary"]) {
+      expect(checkIncomeChange(old, { ...next, kind }, 0, ctx)).toContain("kind");
+      expect(checkIncomeChange({ ...old, kind }, next, 0, ctx)).toContain("kind");
+    }
+    expect(checkIncomeChange(old, { ...next, toSavingsMinor: 1_000_001 }, 0, ctx)).toContain("to_savings");
+    // Rs 4,000 of it went to savings; Rs 3,000 of savings has been taken out since: Rs 1,000 left.
+    const saved = { ...old, toSavingsMinor: 400_000 };
+    expect(checkIncomeChange(saved, { ...saved, toSavingsMinor: 300_000 }, 100_000, ctx)).toEqual([]);
+    expect(checkIncomeChange(saved, { ...saved, toSavingsMinor: 299_999 }, 100_000, ctx)).toContain(
+      "savings_spent",
+    );
+    // Moving it to the other currency takes all of it off this currency's savings.
+    const two = { spendingCurrency: "LKR", salaryCurrency: "USD" };
+    expect(checkIncomeChange(saved, { ...saved, currency: "USD" }, 100_000, two)).toContain("savings_spent");
+    expect(checkIncomeChange(saved, { ...saved, currency: "USD" }, 400_000, two)).toEqual([]);
   });
 
   it("put in: any amount above zero", () => {

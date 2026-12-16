@@ -36,6 +36,41 @@ test("income list (SAB-90): who it came from, where it landed, delete and Undo",
   await expect(row).toHaveCount(1);
 });
 
+test("edit an income (SAB-112): all of it to savings in place, same day, Undo puts it back", async ({
+  page,
+}) => {
+  const who = `Bonus ${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  await signInToToday(page);
+  const tabs = page.getByRole("navigation", { name: "Main" });
+  await tabs.getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: /^Add income/ }).click();
+  await page.getByLabel("From whom or what (optional)").fill(who);
+  await page.getByLabel("Amount (LKR)").fill("9");
+  await page.getByRole("button", { name: "Add income" }).click();
+  await expect(page.getByRole("status")).toContainText("Income added");
+  await page.getByRole("link", { name: /^Income/ }).click();
+  const row = page.getByTestId("income").filter({ hasText: who });
+  await expect(row).not.toContainText("to savings");
+
+  // Tap, Edit: the form comes filled in; all of it to savings.
+  await row.click();
+  await page.getByRole("link", { name: "Edit" }).click();
+  await expect(page.getByRole("heading", { name: "Edit income" })).toBeVisible();
+  await expect(page.getByLabel("From whom or what (optional)")).toHaveValue(who);
+  await expect(page.getByLabel("Amount (LKR)")).toHaveValue("9");
+  await expect(page.getByRole("radio", { name: "Borrowed" })).toHaveCount(0);
+  await page.getByLabel("To savings (LKR)").fill("9");
+  await page.getByRole("button", { name: "Save change" }).click();
+  await expect(page.getByRole("status")).toContainText("Income changed");
+  await expect(page.getByRole("heading", { name: "Income" })).toBeVisible();
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("all to savings");
+
+  // Undo: the old split back.
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+  await expect(row).not.toContainText("to savings");
+});
+
 test("add extra income split to savings, put in, take out, a savings set-aside moved", async ({ page }) => {
   const name = `Savings ${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   await signInToToday(page);

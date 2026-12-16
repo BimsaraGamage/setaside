@@ -156,6 +156,10 @@ const probes: Record<string, Probe> = {
     },
   }),
   "DELETE /api/incomes/:id": (o) => ({ path: `/api/incomes/${firstRow(o, "income")}` }),
+  "PATCH /api/incomes/:id": (o) => ({
+    path: `/api/incomes/${firstRow(o, "income")}`,
+    init: { body: JSON.stringify({ kind: "extra", amountMinor: 2, toSavingsMinor: 1 }) },
+  }),
   // Aimed at the first user's conversion id: must not take it over or delete it (or its counting rate).
   "POST /api/conversions": (o) => ({
     path: "/api/conversions",

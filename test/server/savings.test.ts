@@ -225,6 +225,67 @@ describe("Income list (SAB-90)", () => {
   });
 });
 
+describe("edit an income (SAB-112)", () => {
+  it("changes extra income in place: same id and day, the new split counts in savings", async () => {
+    const { cookie } = await setUp();
+    const id = crypto.randomUUID();
+    await send(
+      "POST",
+      "/api/incomes",
+      { id, kind: "extra", amountMinor: 500_000, toSavingsMinor: 0 },
+      cookie,
+    );
+    const before = (await currentOf(cookie)).incomes.find((i) => i.id === id);
+    const change = { kind: "extra", amountMinor: 600_000, toSavingsMinor: 600_000, note: " Bonus " };
+    expect((await send("PATCH", `/api/incomes/${id}`, change, cookie)).status).toBe(200);
+    const cur = await currentOf(cookie);
+    expect(cur.incomes.filter((i) => i.kind === "extra")).toEqual([
+      expect.objectContaining({
+        id,
+        amountMinor: 600_000,
+        toSavingsMinor: 600_000,
+        note: "Bonus",
+        receivedOn: before?.receivedOn,
+      }),
+    ]);
+    expect(cur.savings).toEqual([expect.objectContaining({ id, kind: "income", amountMinor: 600_000 })]);
+    // Undo: the old values back.
+    const undo = { kind: "extra", amountMinor: 500_000, toSavingsMinor: 0, note: null };
+    expect((await send("PATCH", `/api/incomes/${id}`, undo, cookie)).status).toBe(200);
+    const back = await currentOf(cookie);
+    expect(back.incomes.find((i) => i.id === id)).toEqual(
+      expect.objectContaining({ amountMinor: 500_000, toSavingsMinor: 0, note: null }),
+    );
+    expect(back.savings).toEqual([]);
+  });
+
+  it("refuses the opening money, a bad split, and a cut in savings already taken out", async () => {
+    const { cookie } = await setUp();
+    const [opening] = (await currentOf(cookie)).incomes;
+    const ok = { kind: "extra", amountMinor: 100, toSavingsMinor: 0 };
+    expect((await send("PATCH", `/api/incomes/${opening?.id}`, ok, cookie)).status).toBe(404);
+    expect((await send("PATCH", `/api/incomes/${crypto.randomUUID()}`, ok, cookie)).status).toBe(404);
+    const id = crypto.randomUUID();
+    await send(
+      "POST",
+      "/api/incomes",
+      { id, kind: "extra", amountMinor: 400_000, toSavingsMinor: 400_000 },
+      cookie,
+    );
+    const bad = await send("PATCH", `/api/incomes/${id}`, { ...ok, toSavingsMinor: 101 }, cookie);
+    expect(bad.status).toBe(400);
+    expect((await send("PATCH", `/api/incomes/${id}`, { ...ok, kind: "borrowed" }, cookie)).status).toBe(400);
+    // Rs 3,000 of the Rs 4,000 saved is taken out again: the income may keep no less than Rs 3,000 there.
+    await send("POST", "/api/savings-movements", move("take_out", 300_000), cookie);
+    const cut = { kind: "extra", amountMinor: 400_000, toSavingsMinor: 299_999 };
+    const refused = await send("PATCH", `/api/incomes/${id}`, cut, cookie);
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({ error: "invalid", problems: ["savings_spent"] });
+    const fine = await send("PATCH", `/api/incomes/${id}`, { ...cut, toSavingsMinor: 300_000 }, cookie);
+    expect(fine.status).toBe(200);
+  });
+});
+
 describe("savings set-aside (item 10, spec 3, 5)", () => {
   it("is a commitment kind; what is moved on it counts as savings, all cycles", async () => {
     const { cookie } = await setUp();

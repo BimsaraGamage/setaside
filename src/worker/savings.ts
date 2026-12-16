@@ -5,6 +5,7 @@ import {
   checkGoalSpend,
   checkGoalTakeOut,
   checkIncome,
+  checkIncomeChange,
   checkIncomeDay,
   checkSavingsMove,
   placeUsable,
@@ -280,6 +281,21 @@ const newIncome = z.object({
   receivedOn: z.string().optional(),
 });
 
+/** Edit an income in place (SAB-112): the same fields as Add income; its id and day stay. */
+const changeIncome = newIncome.omit({ id: true, receivedOn: true });
+
+/** The income an edit changes (SAB-112), for `readForWrite`; `?2` is its id. */
+const INCOME_NOW = `select cycle_id as cycleId, kind, currency, amount_minor as amountMinor,
+  to_savings_minor as toSavingsMinor from income where user_id = ?1 and id = ?2`;
+
+interface IncomeNowRow {
+  cycleId: string;
+  kind: string;
+  currency: string;
+  amountMinor: number;
+  toSavingsMinor: number;
+}
+
 /** The place a Put in names (SAB-52), for `readForWrite`; `?2` is its id (null: none). */
 const PLACE = `select id, currency, archived from place where user_id = ?1 and id = ?2`;
 
@@ -437,6 +453,55 @@ export const savings = new Hono<SignedIn>()
       return c.json({ error: "conflict" as const }, 409);
     }
     return c.json({ ok: true as const }, 201);
+  })
+  .patch("/incomes/:id", json(changeIncome), async (c) => {
+    const { db, mine } = c.var;
+    const id = c.req.param("id");
+    const b = c.req.valid("json");
+    // One D1 batch for every read (SAB-73): the income, savings now and the place named.
+    const { now, olds, places, ...r } = await readForWrite<
+      SavingsReadRows & { olds: IncomeNowRow[]; places: PlaceRow[] }
+    >(c, { ...SAVINGS_READS, olds: [INCOME_NOW, id], places: [PLACE, b.placeId ?? null] });
+    const old = olds[0];
+    // Only extra income and loan money (SAB-112): the other kinds carry person or payback links.
+    if (!now || !old || (old.kind !== "extra" && old.kind !== "loan")) {
+      return c.json({ error: "not_found" as const }, 404);
+    }
+    if (old.cycleId !== now.cycle.id) return c.json({ error: "locked" as const }, 409);
+    const row = {
+      ...b,
+      currency: b.currency ?? now.settings.spendingCurrency,
+      note: b.note?.trim() || null,
+      placeId: b.placeId ?? null,
+    };
+    const savedMinor = savingsTotal(
+      savingsLinesFrom(r as SavingsReadRows, now.settings.spendingCurrency),
+      old.currency,
+    );
+    const problems: string[] = checkIncomeChange(old, row, savedMinor, now.currencies);
+    if (
+      row.placeId &&
+      !placeUsable(
+        row.placeId,
+        row.currency,
+        places.map((p) => ({ ...p, archived: Number(p.archived) === 1 })),
+      )
+    ) {
+      problems.push("place");
+    }
+    if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
+    await db
+      .update(income)
+      .set({
+        kind: row.kind as "extra" | "loan",
+        currency: row.currency,
+        amountMinor: row.amountMinor,
+        toSavingsMinor: row.toSavingsMinor,
+        placeId: row.placeId,
+        note: row.note,
+      })
+      .where(and(mine(income), eq(income.id, id)));
+    return c.json({ ok: true as const });
   })
   .delete("/incomes/:id", async (c) => {
     const { db, mine } = c.var;
