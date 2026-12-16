@@ -11,9 +11,11 @@ import {
   DENIED,
   doneStep,
   FIXED_REPLY,
+  looksNoToken,
   looksOffline,
   looksSecret,
   NET_WAITS_MS,
+  NO_TOKEN_LINE,
   quotaGate,
   refusedChanges,
   runPass,
@@ -713,6 +715,86 @@ describe("a dropped connection", () => {
     expect(r.skipped).toBe("offline");
     await runPass(deps);
     expect(calls.set).toEqual([{ id, status: "new" }]);
+  });
+});
+
+describe("no Cloudflare token", () => {
+  const noTokenError = () =>
+    Object.assign(new Error("Command failed: npx wrangler d1 execute DB --remote --json"), {
+      status: 1,
+      stdout:
+        '\n{\n  "error": {\n    "text": "In a non-interactive environment, it\'s necessary to set a CLOUDFLARE_API_TOKEN environment variable for wrangler to work."\n  }\n}\n',
+      stderr: "",
+    });
+  const noTokenThrow = () => {
+    throw noTokenError();
+  };
+
+  it("tells wrangler's no-token error from other errors", () => {
+    expect(looksNoToken(noTokenError())).toBe(true);
+    expect(looksNoToken(new Error("fetch failed"))).toBe(false);
+    expect(looksNoToken(new Error("no such table: feedback"))).toBe(false);
+  });
+
+  it("not ready before the first call: one line, no wrangler call, no Claude, no lock left", async () => {
+    const { deps, calls } = fakeDeps([{ id, status: "new" }], decision());
+    let d1Calls = 0;
+    const logged: unknown[] = [];
+    const r = await runPass({
+      ...deps,
+      cloudflareReady: () => false,
+      d1: () => {
+        d1Calls++;
+        return deps.d1();
+      },
+      log: (e: unknown) => logged.push(e),
+    });
+    expect(r).toEqual({ ran: 0, done: 0, skipped: "no-token" });
+    expect(calls.said).toEqual([NO_TOKEN_LINE]);
+    expect(logged).toEqual([{ at: "2026-11-21T12:00:00.000Z", run: "pass", result: "no-cloudflare-token" }]);
+    expect(d1Calls).toBe(0);
+    expect(calls.claude).toEqual([]);
+    expect(calls.set).toEqual([]);
+    expect(existsSync(join(deps.stateDir, "lock"))).toBe(false);
+  });
+
+  it("wrangler's no-token error mid-pass: the same quiet skip, untried, and an owed write stays owed", async () => {
+    const { deps, calls } = fakeDeps([{ id, status: "new" }], decision());
+    writeFileSync(join(deps.stateDir, "owed.json"), JSON.stringify({ [id]: { id, status: "new" } }));
+    const r = await runPass({ ...deps, cloudflareReady: () => true, set: noTokenThrow });
+    expect(r.skipped).toBe("no-token");
+    expect(calls.said).toEqual([NO_TOKEN_LINE]);
+    expect(calls.slept).toEqual([]);
+    expect(calls.claude).toEqual([]);
+    await runPass(deps);
+    expect(calls.set[0]).toEqual({ id, status: "new" });
+  });
+
+  it("says it at most once a day, then again after a day", async () => {
+    const { deps, calls } = fakeDeps([], decision());
+    let now = Date.UTC(2026, 10, 21, 12);
+    const logged: unknown[] = [];
+    const off = { ...deps, d1: noTokenThrow, now: () => now, log: (e: unknown) => logged.push(e) };
+    for (let i = 0; i < 12; i++) {
+      expect((await runPass(off)).skipped).toBe("no-token");
+      now += 5 * 60_000;
+    }
+    expect(calls.said).toEqual([NO_TOKEN_LINE]);
+    expect(logged).toHaveLength(1);
+    now = Date.UTC(2026, 10, 22, 12, 1);
+    await runPass(off);
+    expect(calls.said).toEqual([NO_TOKEN_LINE, NO_TOKEN_LINE]);
+    expect(logged).toHaveLength(2);
+  });
+
+  it("once a token is set, the pass runs as before, and a later loss is said again at once", async () => {
+    const { deps, calls } = fakeDeps([{ id: later, status: "planned" }]);
+    await runPass({ ...deps, cloudflareReady: () => false });
+    const r = await runPass({ ...deps, cloudflareReady: () => true });
+    expect(r.skipped).toBeUndefined();
+    expect(calls.said).toEqual([NO_TOKEN_LINE, "No new feedback."]);
+    await runPass({ ...deps, cloudflareReady: () => false });
+    expect(calls.said.at(-1)).toBe(NO_TOKEN_LINE);
   });
 });
 
