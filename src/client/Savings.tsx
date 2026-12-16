@@ -69,6 +69,26 @@ const addIncome = (
 /** What Add income records (spec 5): extra income, loan money received as cash (item 19), borrowed and paid back to me (item 20). */
 type IncomeKindAdded = (typeof ADD_INCOME_KINDS)[number];
 const removeIncome = (id: string) => ok(api.api.incomes[":id"].$delete({ param: { id } }));
+/** What an income edit sends (SAB-112): Add income's fields; the id and day stay. */
+interface IncomeChange {
+  kind: "extra" | "loan";
+  amountMinor: number;
+  toSavingsMinor: number;
+  currency: string;
+  placeId: string | null;
+  note: string | null;
+}
+const changeIncome = (id: string, json: IncomeChange) =>
+  ok(api.api.incomes[":id"].$patch({ param: { id }, json }));
+/** An income as it is now, as an edit sends it (its Undo). */
+const asChange = (i: IncomeRow): IncomeChange => ({
+  kind: i.kind as "extra" | "loan",
+  amountMinor: i.amountMinor,
+  toSavingsMinor: i.toSavingsMinor,
+  currency: i.currency,
+  placeId: i.placeId ?? null,
+  note: i.note ?? null,
+});
 
 /** One income of this cycle as the Income list has it (SAB-90). */
 type IncomeRow = Ready["incomes"][number];
@@ -177,6 +197,11 @@ export function savingsActions({ done }: Toaster) {
         }),
       );
     },
+    /** Edits extra income or loan money in place (SAB-112); Undo puts the old values back. */
+    editIncome: (i: IncomeRow, next: IncomeChange) =>
+      changeIncome(i.id, next).then((ok) =>
+        done(ok, { text: "Income changed", undo: () => changeIncome(i.id, asChange(i)) }),
+      ),
     /** Deletes extra income, loan money or a Got it back from the Income list (SAB-90); Undo puts it back. */
     deleteIncome: (i: IncomeRow) =>
       removeIncome(i.id).then((ok) => done(ok, { text: "Income deleted", undo: () => putIncomeBack(i) })),
@@ -636,33 +661,52 @@ export function AddIncomePage({
   people,
   kind: startKind,
   personId,
+  editing,
 }: {
   data: Ready;
   actions: SavingsActions;
   people: PeopleActions;
   kind?: string;
   personId?: string;
+  /** Extra income or loan money to change in place (SAB-112), its fields filled in. */
+  editing?: IncomeRow;
 }) {
   const spendCur = data.settings.spendingCurrency;
   const lentOpen = data.people.filter((p) => p.direction === "lent" && !debtProgress(p).closed);
-  const firstKind = (ADD_INCOME_KINDS as readonly string[]).includes(startKind ?? "")
-    ? (startKind as IncomeKindAdded)
-    : "extra";
+  const firstKind = editing
+    ? (editing.kind as IncomeKindAdded)
+    : (ADD_INCOME_KINDS as readonly string[]).includes(startKind ?? "")
+      ? (startKind as IncomeKindAdded)
+      : "extra";
   const [kind, setKind] = useState<IncomeKindAdded>(firstKind);
   const [whoId, setWhoId] = useState(lentOpen.find((p) => p.id === personId)?.id ?? lentOpen[0]?.id ?? "");
   const who = kind === "paid_back" ? lentOpen.find((p) => p.id === whoId) : undefined;
-  const [cur, setCur] = useState(who?.currency ?? spendCur);
+  const [cur, setCur] = useState(editing?.currency ?? who?.currency ?? spendCur);
   const today = useToday(data.settings.homeTimeZone);
-  const [text, setText] = useState(who ? toText(debtProgress(who).owedMinor, who.currency) : "");
-  const [savedText, setSavedText] = useState("");
+  const [text, setText] = useState(
+    editing
+      ? toText(editing.amountMinor, editing.currency)
+      : who
+        ? toText(debtProgress(who).owedMinor, who.currency)
+        : "",
+  );
+  const [savedText, setSavedText] = useState(
+    editing && editing.toSavingsMinor > 0 ? toText(editing.toSavingsMinor, editing.currency) : "",
+  );
   const [name, setName] = useState("");
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(editing?.note ?? "");
   const [paybackOn, setPaybackOn] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const amountMinor = parseAmount(text, cur) ?? 0;
   const toSavingsMinor = parseAmount(savedText, cur) ?? 0;
-  const place = usePlaceChoice(data.places, cur, "in");
+  const place = usePlaceChoice(
+    data.places,
+    cur,
+    "in",
+    false,
+    editing ? (editing.placeId ?? null) : undefined,
+  );
   const problems: string[] = checkIncome(
     { kind, currency: cur, amountMinor, toSavingsMinor },
     currencyContext(data),
@@ -708,8 +752,9 @@ export function AddIncomePage({
       ? {
           ...entries,
           incomes: [
-            ...entries.incomes,
-            { kind, currency: cur, amountMinor, toSavingsMinor, receivedOn: today },
+            // An edit (SAB-112) replaces the saved one, on its own day.
+            ...entries.incomes.filter((i) => !editing || (i as { id?: string }).id !== editing.id),
+            { kind, currency: cur, amountMinor, toSavingsMinor, receivedOn: editing?.receivedOn ?? today },
           ],
           // A payback due by the salary day is set aside at once; money kept stays set aside.
           commitments: payback
@@ -738,8 +783,16 @@ export function AddIncomePage({
     setBusy(true);
     setFailed(false);
     place.remember();
-    const ok =
-      kind === "borrowed"
+    const ok = editing
+      ? await actions.editIncome(editing, {
+          kind: kind as "extra" | "loan",
+          amountMinor,
+          toSavingsMinor,
+          currency: cur,
+          placeId: place.placeId,
+          note: note.trim() || null,
+        })
+      : kind === "borrowed"
         ? await people.add({
             direction: "borrowed",
             personName: name.trim(),
@@ -768,14 +821,14 @@ export function AddIncomePage({
               note.trim() || null,
             );
     setBusy(false);
-    if (ok) moveOn(kind === "borrowed" || kind === "paid_back" ? "People" : "Money");
+    if (ok) moveOn(editing ? "Incomes" : kind === "borrowed" || kind === "paid_back" ? "People" : "Money");
     else setFailed(true);
   }
 
   return (
     <>
-      <Back to="Money" />
-      <h1>Add income</h1>
+      <Back to={editing ? "Incomes" : "Money"} />
+      <h1>{editing ? "Edit income" : "Add income"}</h1>
       <section className="card stack">
         <fieldset className="stack" aria-label="Kind">
           <div className="row wrap">
@@ -786,12 +839,15 @@ export function AddIncomePage({
                 ["borrowed", "Borrowed"],
                 ["paid_back", "Paid back to me"],
               ] as const
-            ).map(([k, label]) => (
-              <label key={k} className="row check grow">
-                <input type="radio" name="income-kind" checked={kind === k} onChange={() => pickKind(k)} />
-                <span>{label}</span>
-              </label>
-            ))}
+            )
+              // An edit (SAB-112) swaps only between the kinds with no person or payback links.
+              .filter(([k]) => !editing || k === "extra" || k === "loan")
+              .map(([k, label]) => (
+                <label key={k} className="row check grow">
+                  <input type="radio" name="income-kind" checked={kind === k} onChange={() => pickKind(k)} />
+                  <span>{label}</span>
+                </label>
+              ))}
           </div>
           <span className="tiny mute">
             {kind === "loan"
@@ -801,6 +857,7 @@ export function AddIncomePage({
                 : kind === "paid_back"
                   ? "Money you lent coming back. Dated today."
                   : "A bonus, a refund. Dated today."}
+            {editing && ` Keeps its day, ${dayLabel(editing.receivedOn)}.`}
           </span>
         </fieldset>
         {kind === "borrowed" && (
@@ -913,7 +970,7 @@ export function AddIncomePage({
       {failed && <p className="error">Not saved. Check the connection and try again.</p>}
       <div className="row">
         <button type="button" className="btn pri grow" disabled={busy || problems.length > 0} onClick={save}>
-          Add income
+          {editing ? "Save change" : "Add income"}
         </button>
       </div>
     </>

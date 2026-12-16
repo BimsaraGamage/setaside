@@ -322,16 +322,28 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             </>
           ))}
         {tab === "Incomes" && <IncomesPage data={ready} actions={savings} />}
-        {tab === "AddIncome" && (
-          // "#AddIncome/borrowed", "#AddIncome/paid_back/<person id>" (item 20).
-          <AddIncomePage
-            key={`${id ?? ""}/${extra ?? ""}`}
-            data={ready}
-            actions={savings}
-            people={people}
-            kind={id}
-            personId={extra}
-          />
+        {tab === "AddIncome" && id === "edit" && !ready.incomes.some((i) => i.id === extra) ? (
+          <>
+            <BackLink parent="Incomes" />
+            <p className="mute">This income is no longer here.</p>
+          </>
+        ) : (
+          tab === "AddIncome" && (
+            // "#AddIncome/borrowed", "#AddIncome/paid_back/<person id>" (item 20), "#AddIncome/edit/<income id>" (SAB-112).
+            <AddIncomePage
+              key={`${id ?? ""}/${extra ?? ""}`}
+              data={ready}
+              actions={savings}
+              people={people}
+              kind={id}
+              personId={extra}
+              editing={
+                id === "edit"
+                  ? ready.incomes.find((i) => i.id === extra && (i.kind === "extra" || i.kind === "loan"))
+                  : undefined
+              }
+            />
+          )
         )}
         {tab === "People" && <PeoplePage data={ready} />}
         {tab === "Lend" && <LendPage data={ready} actions={people} />}

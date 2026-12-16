@@ -69,6 +69,30 @@ export function checkIncome(input: IncomeInput, ctx: Currencies): IncomeProblem[
   return out;
 }
 
+/** The kinds an income can be edited between (SAB-112): no person, loan or payback links to keep. */
+export const EDITABLE_INCOME_KINDS = ["extra", "loan"] as const;
+
+export type IncomeChangeProblem = IncomeProblem | "savings_spent";
+
+/**
+ * Edit an income in place (SAB-112): extra income and loan money only, checked like a new one.
+ * `savedMinor` is the savings total in the old income's currency now; the part it sent there
+ * may only drop by what is still saved (savings never go below zero).
+ */
+export function checkIncomeChange(
+  old: IncomeInput,
+  next: IncomeInput,
+  savedMinor: Minor,
+  ctx: Currencies,
+): IncomeChangeProblem[] {
+  const editable = (k: string) => (EDITABLE_INCOME_KINDS as readonly string[]).includes(k);
+  const out: IncomeChangeProblem[] = checkIncome(next, ctx);
+  if ((!editable(old.kind) || !editable(next.kind)) && !out.includes("kind")) out.push("kind");
+  const stillHere = next.currency === old.currency ? next.toSavingsMinor : 0;
+  if (savedMinor - old.toSavingsMinor + stillHere < 0) out.push("savings_spent");
+  return out;
+}
+
 /**
  * The day an income is saved on (SAB-90): today, or its own earlier day when an Undo of a
  * delete puts it back; never before this cycle started, never after today.

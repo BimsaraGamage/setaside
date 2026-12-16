@@ -18,8 +18,15 @@ export interface PlacePick {
  * going this way in this currency, so it costs no extra tap. A pick is kept while it fits the currency.
  * `off`: this entry moves no place (money that stays where it is).
  */
-export function usePlaceChoice(places: Place[], currency: string, way: PlaceWay, off = false): PlacePick {
-  const [picked, setPicked] = useState<string | null | undefined>(undefined);
+export function usePlaceChoice(
+  places: Place[],
+  currency: string,
+  way: PlaceWay,
+  off = false,
+  /** The place already chosen, when editing a saved entry (SAB-112); none starts on the last used. */
+  start?: string | null,
+): PlacePick {
+  const [picked, setPicked] = useState<string | null | undefined>(start);
   const choices = off ? [] : placesFor(places, currency);
   const fits = picked === null || choices.some((p) => p.id === picked);
   const placeId =
