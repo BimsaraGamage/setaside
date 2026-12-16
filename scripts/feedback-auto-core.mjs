@@ -17,6 +17,7 @@
 // titles that look like a key, a token or an e-mail address are replaced by a fixed text.
 //
 // A dropped connection (SAB-71) ends a pass with one line, exit 0, and no row left stranded: see "A dropped connection".
+// No Cloudflare token for wrangler (SAB-111) ends it the same way, said once a day: see "No Cloudflare token".
 // It never opens a PR, merges, deploys or releases: a pushed branch waits for a person's yes.
 // Everything that reaches outside goes through `deps`, so the tests run a whole pass without Claude,
 // wrangler or the network.
@@ -567,6 +568,7 @@ const isOpen = (file) => !/^## Answer\s*$/m.test(readFileSync(file, "utf8"));
 export async function runPass(deps) {
   const lock = join(deps.stateDir, "lock");
   mkdirSync(deps.stateDir, { recursive: true });
+  if (deps.cloudflareReady && !deps.cloudflareReady()) return noToken(deps);
   if (!takeLock(lock, deps)) {
     deps.say("Another pass is running.");
     return { ran: 0, done: 0, skipped: "locked" };
@@ -580,8 +582,11 @@ export async function runPass(deps) {
   };
   try {
     payOwed(net);
-    return await pass(net);
+    const r = await pass(net);
+    rmSync(noTokenMark(deps), { force: true });
+    return r;
   } catch (e) {
+    if (e instanceof NoToken) return noToken(deps);
     if (!(e instanceof Offline)) throw e;
     deps.say("Offline: try next pass");
     return { ran: 0, done: 0, skipped: "offline" };
@@ -598,6 +603,43 @@ export async function runPass(deps) {
 // the owed ones first. Owed after `seen` is `new` (picked up again); during a build it is `planned`.
 
 export const NET_WAITS_MS = [3000, 10_000];
+
+// ---- No Cloudflare token (ticket SAB-111).
+//
+// With no CLOUDFLARE_API_TOKEN and no wrangler login it can use without a prompt, every wrangler call fails. The
+// pass then stays off like it does without SETASIDE_MAP: one line, exit 0, and the line said (and logged) at most
+// once a day. Before the first call `deps.cloudflareReady` (when given) looks for a token or a login file; a login
+// that can't be used shows as wrangler's non-interactive error on the first call, which stops the pass the same
+// way. Writes owed stay owed (see "A dropped connection"). The token itself is a person's step, never the job's.
+
+export const NO_TOKEN_LINE = "Off: no Cloudflare token for wrangler, skipping this pass";
+const NO_TOKEN = /non-interactive environment, it's necessary to set a CLOUDFLARE_API_TOKEN/;
+
+/** wrangler's error when it has no token and can't ask for a login. */
+export function looksNoToken(e) {
+  return NO_TOKEN.test(`${e?.stdout ?? ""}${e?.stderr ?? ""}${e?.message ?? e}`);
+}
+
+export class NoToken extends Error {}
+
+const noTokenMark = (deps) => join(deps.stateDir, "said-no-token");
+
+/** Ends the pass quietly: the line and a run-log entry at most once a day. */
+function noToken(deps) {
+  const mark = noTokenMark(deps);
+  let said = false;
+  try {
+    said = deps.now() - Number(readFileSync(mark, "utf8")) < NOTICE_EVERY_MS;
+  } catch {
+    // not said yet
+  }
+  if (!said) {
+    deps.say(NO_TOKEN_LINE);
+    deps.log({ at: new Date(deps.now()).toISOString(), run: "pass", result: "no-cloudflare-token" });
+    writeFileSync(mark, String(deps.now()));
+  }
+  return { ran: 0, done: 0, skipped: "no-token" };
+}
 const OFFLINE =
   /fetch failed|ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|socket hang up|UND_ERR_/;
 
@@ -616,6 +658,7 @@ export function retrying(fn, sleep, waits = NET_WAITS_MS) {
       try {
         return fn(...args);
       } catch (e) {
+        if (looksNoToken(e)) throw new NoToken("no token", { cause: e });
         if (!looksOffline(e)) throw e;
         if (i >= waits.length) throw new Offline("offline", { cause: e });
         sleep(waits[i]);

@@ -45,6 +45,8 @@ read-only Claude run, answers the sender in the app, charts a ticket on the main
 builds it on a pushed `fb/<id>` branch (tests first, all checks green). It never opens a PR, merges, deploys or releases.
 
 - **Off by default**: it does nothing unless `SETASIDE_MAP` names the planning map folder.
+- **Waits for a Cloudflare token**: with no `CLOUDFLARE_API_TOKEN` and no wrangler login it can use without a prompt,
+  each pass skips quietly (exit 0, one line a day: `Off: no Cloudflare token for wrangler`) until one is set.
 - **Kept apart**: feedback text is untrusted. The AI works on copies outside the home folder and can't read
   home, so it never sees a login or key. Code it wrote runs only in a [bubblewrap](https://github.com/containers/bubblewrap)
   sandbox (`scripts/feedback-check.mjs`: no network, no home). A fix may change only `src/`, `test/` and `e2e/`.

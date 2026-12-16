@@ -9,7 +9,7 @@
 // in /var/tmp/setaside-feedback-<uid>/, outside the home folder. Needs bubblewrap (`bwrap`) for its checks.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -46,8 +46,26 @@ const sh = (cmd, args, cwd = repo) =>
     stdio: ["ignore", "pipe", "pipe"],
   });
 
+// wrangler can reach Cloudflare without a prompt: a token in the environment, or a login file (SAB-111).
+// Only whether they exist is looked at, never what they hold. `--local` needs neither.
+const wranglerHome = existsSync(join(home, ".wrangler"))
+  ? join(home, ".wrangler")
+  : join(process.env.XDG_CONFIG_HOME || join(home, ".config"), ".wrangler");
+const cloudflareReady = () =>
+  Boolean(process.env.CLOUDFLARE_API_TOKEN) ||
+  Boolean(process.env.CLOUDFLARE_API_KEY && process.env.CLOUDFLARE_EMAIL) ||
+  hasFiles(join(wranglerHome, "config")); // default.toml, or a profile's or keyring's file in newer wranglers
+const hasFiles = (dir) => {
+  try {
+    return readdirSync(dir).length > 0;
+  } catch {
+    return false;
+  }
+};
+
 await runPass({
   repo,
+  cloudflareReady: values.local ? undefined : cloudflareReady,
   mapDir: resolve(mapDir),
   inboxRoot: join(repo, "feedback-inbox"),
   stateDir,
