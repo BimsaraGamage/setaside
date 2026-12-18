@@ -309,17 +309,22 @@ function CoverCard({ totals, two }: { totals: PlaceTotal[]; two: boolean }) {
   return (
     <section className="card" aria-labelledby="places-cover-h">
       <h3 id="places-cover-h">Set aside vs your places</h3>
+      <p className="tiny mute">Money left: what your places hold after everything set aside is paid.</p>
       {totals.map((t) => {
         const money = (m: number) => formatMoney(m, t.currency);
         const s = t.setAside;
+        // Bills and pots always show; cards and savings once there is some (SAB-113).
         const parts: [string, number][] = (
           [
-            ["Bills still to pay", s.billsMinor],
-            ["Left in pots", s.potsMinor],
-            ["Held for cards", s.cardsMinor],
-            ["Savings", s.savingsMinor],
-          ] as [string, number][]
-        ).filter(([, m]) => m !== 0);
+            ["Bills set aside", s.billsMinor, true],
+            ["Pots left", s.potsMinor, true],
+            ["Held for cards", s.cardsMinor, false],
+            ["Savings", s.savingsMinor, false],
+          ] as [string, number, boolean][]
+        )
+          .filter(([, m, always]) => always || m !== 0)
+          .map(([label, m]) => [label, m]);
+        const setAside = s.billsMinor + s.potsMinor + s.cardsMinor + s.savingsMinor;
         const before = t.afterMinor === null ? null : t.afterMinor + s.savingsMinor;
         return (
           <div key={t.currency} data-testid={`places-cover-${t.currency}`}>
@@ -331,15 +336,19 @@ function CoverCard({ totals, two }: { totals: PlaceTotal[]; two: boolean }) {
             {parts.map(([label, m]) => (
               <div key={label} className="li">
                 <span className="grow mute">{label}</span>
-                <span>− {money(m)}</span>
+                <span data-testid={`places-cover-${label}-${t.currency}`}>{money(m)}</span>
               </div>
             ))}
+            <div className="li">
+              <span className="grow mute">All set aside</span>
+              <b data-testid={`places-set-aside-${t.currency}`}>{money(setAside)}</b>
+            </div>
             {t.afterMinor === null ? (
               <p className="tiny mute">Set every {t.currency} place's balance to see if it covers it.</p>
             ) : (
               <>
                 <div className="li">
-                  <span className="grow">{t.afterMinor < 0 ? "Short" : "Left if all paid now"}</span>
+                  <span className="grow">{t.afterMinor < 0 ? "Short" : "Money left"}</span>
                   <b
                     className={t.afterMinor < 0 ? "bad" : undefined}
                     data-testid={`places-after-${t.currency}`}
