@@ -339,3 +339,46 @@ describe("the difference with rupees short, covered from the dollars (spec 6, 8)
     ]);
   });
 });
+
+describe("can the places cover what is set aside (spec 6, SAB-113)", () => {
+  const cards: CardEntry[] = [{ id: "visa", currency: "LKR", archived: false, earlierMinor: 700_000 }];
+  const savings = [{ currency: "LKR", amountMinor: 2_500_000 }];
+  const held = (places: PlaceEntry[]) => placesView(places, { entries: one, savings, cards });
+
+  it("lists what is set aside: bills still to pay, pots left, held for cards, savings", () => {
+    // Rent Rs 30,000, pot Rs 6,000 left, card Rs 7,000, saved Rs 25,000.
+    expect(held([place("Bank", 10_000_000)]).totals[0]?.setAside).toEqual({
+      billsMinor: 3_000_000,
+      potsMinor: 600_000,
+      cardsMinor: 700_000,
+      savingsMinor: 2_500_000,
+    });
+  });
+
+  it("says what is left in the places once all of it is paid", () => {
+    // Rs 100,000 held less Rs 68,000 set aside.
+    expect(held([place("Bank", 10_000_000)]).totals[0]?.afterMinor).toBe(3_200_000);
+    // Rs 60,000 held: Rs 8,000 short.
+    expect(held([place("Bank", 6_000_000)]).totals[0]?.afterMinor).toBe(-800_000);
+  });
+
+  it("waits for every place's balance, like the difference", () => {
+    expect(held([place("Bank", 10_000_000), place("In hand", null)]).totals[0]?.afterMinor).toBeNull();
+  });
+
+  it("counts each currency apart", () => {
+    const entries: CycleEntries = {
+      ...two,
+      commitments: [{ dueOn: "2026-12-20", currency: "USD", plannedMinor: 30_000, state: "open" }],
+    };
+    const v = placesView([place("Dollars", 100_000, { currency: "USD" }), place("Bank", 1_000_000)], {
+      entries,
+      savings: [],
+      cards: [],
+    });
+    expect(v.totals.map((t) => [t.currency, t.setAside.billsMinor, t.afterMinor])).toEqual([
+      ["LKR", 0, 1_000_000],
+      ["USD", 30_000, 70_000],
+    ]);
+  });
+});

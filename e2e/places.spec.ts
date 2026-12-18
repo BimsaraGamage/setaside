@@ -44,6 +44,10 @@ test("add places, type their balances, see them follow spends, payments and move
   await expect(page.getByTestId("places-difference-LKR")).toHaveText(
     "Rs 10,000 less than the app counts: spends not entered?",
   );
+  // Nothing set aside yet: all Rs 80,000 is left if it were all paid now (SAB-113).
+  await expect(page.getByTestId("places-set-aside-LKR")).toHaveText("Rs 0");
+  await expect(page.getByTestId("places-after-LKR")).toHaveText("Rs 80,000");
+  await expect(page.getByTestId("places-cover-LKR")).toContainText("Your places cover everything set aside");
 
   // Set balance: the bank holds Rs 70,000 after all; Undo puts Rs 60,000 back.
   await page.getByRole("link", { name: /Pan Asia/ }).click();
