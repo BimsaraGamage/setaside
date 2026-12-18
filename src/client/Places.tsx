@@ -280,6 +280,7 @@ export function PlacesPage({ data, actions }: { data: Ready; actions: PlaceActio
           </p>
         </section>
       )}
+      {view.totals.length > 0 && <CoverCard totals={view.totals} two={two} />}
       {view.notInUse.length > 0 && (
         <section className="card" aria-labelledby="places-off-h">
           <h3 id="places-off-h">Not in use</h3>
@@ -297,6 +298,68 @@ export function PlacesPage({ data, actions }: { data: Ready; actions: PlaceActio
         </a>
       )}
     </>
+  );
+}
+
+/**
+ * Can the places cover it (spec 6, 10, SAB-113): per currency, what the places
+ * hold next to everything set aside, and what would be left if it were all paid now.
+ */
+function CoverCard({ totals, two }: { totals: PlaceTotal[]; two: boolean }) {
+  return (
+    <section className="card" aria-labelledby="places-cover-h">
+      <h3 id="places-cover-h">Set aside vs your places</h3>
+      {totals.map((t) => {
+        const money = (m: number) => formatMoney(m, t.currency);
+        const s = t.setAside;
+        const parts: [string, number][] = (
+          [
+            ["Bills still to pay", s.billsMinor],
+            ["Left in pots", s.potsMinor],
+            ["Held for cards", s.cardsMinor],
+            ["Savings", s.savingsMinor],
+          ] as [string, number][]
+        ).filter(([, m]) => m !== 0);
+        const before = t.afterMinor === null ? null : t.afterMinor + s.savingsMinor;
+        return (
+          <div key={t.currency} data-testid={`places-cover-${t.currency}`}>
+            {two && <p className="small mute">In {t.currency}</p>}
+            <div className="li">
+              <span className="grow mute">In your places</span>
+              <b>{money(t.totalMinor)}</b>
+            </div>
+            {parts.map(([label, m]) => (
+              <div key={label} className="li">
+                <span className="grow mute">{label}</span>
+                <span>− {money(m)}</span>
+              </div>
+            ))}
+            {t.afterMinor === null ? (
+              <p className="tiny mute">Set every {t.currency} place's balance to see if it covers it.</p>
+            ) : (
+              <>
+                <div className="li">
+                  <span className="grow">{t.afterMinor < 0 ? "Short" : "Left if all paid now"}</span>
+                  <b
+                    className={t.afterMinor < 0 ? "bad" : undefined}
+                    data-testid={`places-after-${t.currency}`}
+                  >
+                    {money(Math.abs(t.afterMinor))}
+                  </b>
+                </div>
+                <p className={`tiny${t.afterMinor < 0 ? " bad" : " mute"}`}>
+                  {t.afterMinor >= 0
+                    ? "Your places cover everything set aside and your savings."
+                    : before !== null && before >= 0 && s.savingsMinor > 0
+                      ? `Covers what is set aside, but ${money(-t.afterMinor)} of savings is not in your places.`
+                      : `${money(-(before ?? t.afterMinor))} short of what is set aside, before savings.`}
+                </p>
+              </>
+            )}
+          </div>
+        );
+      })}
+    </section>
   );
 }
 

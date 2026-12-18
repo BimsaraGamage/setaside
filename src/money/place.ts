@@ -132,15 +132,37 @@ export interface HeldEntries {
  * apart (spec 8): rupees short are counted as short; `placesView` then moves the
  * reserved dollars the dollar places miss over to rupees.
  */
-export function appCountsMinor({ entries, savings, cards }: HeldEntries, currency: string): Minor {
-  let total = freeIn(entries, currency);
-  total += setAsideMinor(entries.commitments ?? [], entries.expectedSalaryOn, currency);
+export function appCountsMinor(held: HeldEntries, currency: string): Minor {
+  return freeIn(held.entries, currency) + setAsideTotal(setAsideParts(held, currency));
+}
+
+/** What is set aside in one currency, part by part (spec 6, SAB-113): everything the app counts but free money. */
+export interface SetAsideParts {
+  /** Still to pay on this cycle's open commitments (bills, savings set-asides, paybacks). */
+  billsMinor: Minor;
+  /** What is left in the pots in use. */
+  potsMinor: Minor;
+  /** Money held for card balances. */
+  cardsMinor: Minor;
+  /** Savings. */
+  savingsMinor: Minor;
+}
+
+export function setAsideParts({ entries, savings, cards }: HeldEntries, currency: string): SetAsideParts {
+  let potsMinor = 0;
   for (const p of entries.pots ?? []) {
-    if (p.currency === currency && !p.archived) total += potView(p, entries.spends).leftMinor;
+    if (p.currency === currency && !p.archived) potsMinor += potView(p, entries.spends).leftMinor;
   }
-  total += savingsTotal(savings, currency);
-  total += heldForCardsMinor(cards, entries.spends, entries.commitments ?? [], currency);
-  return total;
+  return {
+    billsMinor: setAsideMinor(entries.commitments ?? [], entries.expectedSalaryOn, currency),
+    potsMinor,
+    cardsMinor: heldForCardsMinor(cards, entries.spends, entries.commitments ?? [], currency),
+    savingsMinor: savingsTotal(savings, currency),
+  };
+}
+
+export function setAsideTotal(p: SetAsideParts): Minor {
+  return p.billsMinor + p.potsMinor + p.cardsMinor + p.savingsMinor;
 }
 
 /**
@@ -235,6 +257,13 @@ export interface PlaceTotal {
    * income not entered. Null while a place in use has no balance yet.
    */
   differenceMinor: Minor | null;
+  /** What is set aside in this currency, part by part (SAB-113). */
+  setAside: SetAsideParts;
+  /**
+   * The places less everything set aside (SAB-113): what would be left if it
+   * were all paid now; below zero, short. Null while a place in use has no balance yet.
+   */
+  afterMinor: Minor | null;
 }
 
 /**
@@ -296,11 +325,15 @@ export function placesView<P extends PlaceEntry>(places: P[], held: HeldEntries)
     }
     const totalMinor = mine.reduce((sum, p) => sum + (p.balanceMinor ?? 0), 0);
     const appMinor = appCountsMinor(held, currency);
+    const setAside = setAsideParts(held, currency);
+    const all = mine.every((p) => p.balanceMinor !== null);
     totals.push({
       currency,
       totalMinor,
       appMinor,
-      differenceMinor: mine.every((p) => p.balanceMinor !== null) ? totalMinor - appMinor : null,
+      differenceMinor: all ? totalMinor - appMinor : null,
+      setAside,
+      afterMinor: all ? totalMinor - setAsideTotal(setAside) : null,
     });
   }
   moveReserved(totals, entries);

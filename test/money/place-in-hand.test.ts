@@ -8,6 +8,8 @@ const total = (differenceMinor: number | null): PlaceTotal => ({
   totalMinor: 0,
   appMinor: 0,
   differenceMinor,
+  setAside: { billsMinor: 0, potsMinor: 0, cardsMinor: 0, savingsMinor: 0 },
+  afterMinor: null,
 });
 
 describe("in hand from the places (spec 6)", () => {
