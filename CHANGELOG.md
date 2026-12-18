@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.44](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.43...setaside-v0.1.44) (2026-12-18)
+
+
+### Features
+
+* **places:** show money set aside next to the places, and whether they cover it ([#192](https://github.com/BimsaraGamage/setaside/issues/192)) ([99c3590](https://github.com/BimsaraGamage/setaside/commit/99c3590b1fdc3631b42e608fece58ec979b816ad))
+
 ## [0.1.43](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.42...setaside-v0.1.43) (2026-12-16)
 
 
