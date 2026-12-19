@@ -342,7 +342,7 @@ Rows for Spends, Savings, Where my money is, Change dollars, Income ("4 this cyc
 
 ### Settings
 
-Salary and spending currency, counting rate, usual pay day, home time zone; **Reminders** (section 12: seven switches, Low balance the seventh); passkeys + Add, Google backup, Sign out, Sign out everywhere; **Send feedback** (section 14); **Download my data**; **Delete account**.
+Salary and spending currency, counting rate, usual pay day, home time zone; **Reminders** (section 12: seven switches, Low balance the seventh); passkeys + Add, Google backup, Sign out, Sign out everywhere; **Agent keys** (section 13); **Send feedback** (section 14); **Download my data**; **Delete account**.
 
 ### Salary day and first use
 
@@ -394,12 +394,13 @@ See [ADR 0004](adr/0004-passkey-and-google-login-no-email.md).
 - **Per-user data**: one database for all users; every stored record carries its owning user. The API reads and writes only through one shared check that scopes every query to the signed-in user; no route touches data without it.
 - **Local development**: a **Sign in as demo user** button that exists only in local development, never on the live site. Passkeys also work on `localhost`. No Google setup is needed to build the app.
 - Account recovery depends on Google: losing both the passkey and the Google account means losing access.
+- **Agent keys** ([ADR 0005](adr/0005-agent-keys-save-spends-only.md)): Settings → **Agent keys** makes a key (named by the user, at most 5) that lets an agent the user trusts save spends for them. The key shows once, with Copy; the list shows each key's name, start, when made and last used, with **Remove**, which stops it at once. A key, sent as `Authorization: Bearer`, opens only the agent part of the API: `GET /api/agent/choices` (today, the spending currency, and the places, pots and cards in use) and `POST /api/agent/spends` (the same body and checks as adding a spend in the app, saved once). It never signs in and opens no other route. Only its SHA-256 is stored.
 
 ## 14. Data download and delete account
 
 - **Download my data**: one JSON file with every record of the account. A CSV of spends as a second choice.
   - Settings → **Your data**: "Download my data" and "Download spends". The phone fetches the file first, so offline or signed out says "Not downloaded" instead of opening a broken page.
-  - **JSON** (`setaside-data-<today>.json`, today in the home time zone): `app`, `format` (1), `exportedAt`, the account (id, name, email, made), sign-in methods (provider, added) and passkeys (name, device type, backed up, added), then `records`: every table with the user's id, by table name ([data-model.md](data-model.md)), each row as stored (field names as in code, times as ISO text), oldest first. The table list comes from the schema, so a new table is in it without a change here. Left out: the owner id, session and sign-in tokens, passkey keys, and a phone's push address and keys (secrets).
+  - **JSON** (`setaside-data-<today>.json`, today in the home time zone): `app`, `format` (1), `exportedAt`, the account (id, name, email, made), sign-in methods (provider, added) and passkeys (name, device type, backed up, added), then `records`: every table with the user's id, by table name ([data-model.md](data-model.md)), each row as stored (field names as in code, times as ISO text), oldest first. The table list comes from the schema, so a new table is in it without a change here. Left out: the owner id, session and sign-in tokens, passkey keys, a phone's push address and keys, and agent key hashes (secrets).
   - **CSV** (`setaside-spends-<today>.csv`): Date, Time (HH:MM in the home time zone; empty for a spend with none, SAB-109), Amount (plain decimal, like 1850.50; empty for a spend to finish with no amount, SAB-83), Currency, Note, Pot, Card, One-off ("yes"), Cycle started; oldest first (by date, then time; one with no time first in its day). RFC 4180 lines with a byte-order mark, so spreadsheet apps read Sinhala and Tamil notes; a note starting with `=`, `+`, `-` or `@` gets a leading `'` so it never runs as a formula.
 - **Delete account**: a warning, a "download first" button, and typing DELETE to confirm. It deletes the account and all its data (every row with the user's id) and signs out every device.
   - Settings → **Delete account** → "Delete my account…" opens the warning, "Download my data first" (the JSON file above), a box to type DELETE (exactly, capitals) and "Delete my account", which stays off until then; "Keep my account" closes it. The server checks the word too.

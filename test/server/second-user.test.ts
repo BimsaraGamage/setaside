@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { app, buildHeader, PUBLIC_ROUTES } from "../../src/worker";
+import { agentCheck } from "../../src/worker/agent-check";
 import { userCheck } from "../../src/worker/user-check";
 import { call, ownedTables, seedEveryTable, signIn } from "./helpers";
 
@@ -456,6 +457,26 @@ const probes: Record<string, Probe> = {
     path: "/api/settings",
     init: { body: JSON.stringify({ usualPayDay: 2 }) },
   }),
+  // Agent keys (ADR 0005): a session can list, make and remove only its own keys.
+  "GET /api/agent-keys": () => ({ path: "/api/agent-keys" }),
+  "POST /api/agent-keys": () => ({
+    path: "/api/agent-keys",
+    init: { body: JSON.stringify({ name: "x" }) },
+  }),
+  "DELETE /api/agent-keys/:id": (o) => ({ path: `/api/agent-keys/${firstRow(o, "agent_key")}` }),
+  // The agent part takes only a key, never a session (the second user's cookie is refused too).
+  "GET /api/agent/choices": () => ({ path: "/api/agent/choices" }),
+  "POST /api/agent/spends": (o) => ({
+    path: "/api/agent/spends",
+    init: {
+      body: JSON.stringify({
+        id: firstRow(o, "spend"),
+        spentOn: "2026-11-12",
+        amountMinor: 1,
+        placeId: firstRow(o, "place"),
+      }),
+    },
+  }),
   // Must stay last: it really deletes the second user's own account (aimed at the
   // first user's id, which the route ignores), and the first user's rows must stay.
   "POST /api/account/delete": (o) => ({
@@ -483,7 +504,7 @@ function isPublic(path: string) {
 /** Every handler route of the app ("METHOD /path"), without middleware. */
 function appRoutes(): string[] {
   const keys = app.routes
-    .filter((r) => r.handler !== userCheck && r.handler !== buildHeader)
+    .filter((r) => r.handler !== userCheck && r.handler !== agentCheck && r.handler !== buildHeader)
     .map((r) => `${r.method} ${r.path}`);
   return [...new Set(keys)];
 }

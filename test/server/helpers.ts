@@ -139,6 +139,10 @@ export async function seedEveryTable(ownerId: string, endpoint: string) {
     env.DB.prepare(
       "insert into feedback (id, user_id, kind, text, context, trail, screenshot, created_at, updated_at) values (?, ?, 'problem', 'Today is wrong', '{}', '[]', 'data:image/webp;base64,AAAA', ?, ?)",
     ).bind(crypto.randomUUID(), ownerId, now, now),
+    env.DB.prepare(
+      // An agent key (ADR 0005): only its hash is stored, unique across users.
+      "insert into agent_key (id, user_id, name, prefix, key_hash, created_at, updated_at) values (?, ?, 'Claude', 'sa_agent_abcd', ?, ?, ?)",
+    ).bind(crypto.randomUUID(), ownerId, crypto.randomUUID(), now, now),
   ]);
 }
 
