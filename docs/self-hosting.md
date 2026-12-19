@@ -105,6 +105,10 @@ Phone notifications (spec 12) need a VAPID key pair as two more Worker secrets. 
 
 Changing the key pair later turns alerts off on every phone: each one taps Turn on reminders again.
 
+## Tell it's backup reader
+
+Tell it (spec 10) reads plain sentences with its own rules on the phone. For lines the rules can't read it asks Workers AI through the `AI` binding in `wrangler.jsonc`; nothing to set up, and on the free plan it stops at 10,000 Neurons a day (then the form opens) and never bills. To turn it off, remove the `ai` block from `wrangler.jsonc`: Tell it then uses its rules only. Local development never calls it (`remoteBindings: false`), so it needs no login.
+
 ## Updates
 
 On GitHub, **Sync fork** (or pull upstream's `main` into yours), then merge the Release PR. Keep your own `database_id` and `APP_URL` in `wrangler.jsonc` if a sync touches them. Migrations are additive only. A release that needs a manual step is marked breaking in `CHANGELOG.md`.

@@ -16,6 +16,7 @@ export * from "./next-cycle";
 export * from "./past";
 export * from "./people";
 export * from "./place";
+export * from "./plain-words";
 export * from "./plan";
 export * from "./pot";
 export * from "./prepayment";

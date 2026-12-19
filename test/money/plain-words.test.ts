@@ -1,0 +1,283 @@
+import { describe, expect, it } from "vitest";
+import { checkTold, readAmounts, readTold, type TellNames, toldMinor } from "../../src/money";
+
+// Made-up names and amounts only: the repo is public.
+const names: TellNames = {
+  today: "2026-12-16", // a Wednesday
+  cycleStartedOn: "2026-11-25",
+  spendingCurrency: "LKR",
+  salaryCurrency: "USD",
+  pots: [
+    { id: "pot-groc", name: "Groceries", currency: "LKR" },
+    { id: "pot-fuel", name: "Fuel", currency: "LKR" },
+    { id: "pot-subs", name: "Subscriptions", currency: "USD" },
+  ],
+  places: [
+    { id: "pl-wallet", name: "Wallet", currency: "LKR" },
+    { id: "pl-bank", name: "Main bank", currency: "LKR" },
+    { id: "pl-wise", name: "Wise", currency: "USD" },
+  ],
+  cards: [
+    { id: "card-visa", name: "Visa", currency: "LKR" },
+    { id: "card-amex", name: "Amex", currency: "LKR" },
+  ],
+  people: [{ id: "pd-kasun", name: "Kasun", currency: "LKR" }],
+  bills: [
+    { id: "c-rent", name: "Rent", currency: "LKR", cardId: null },
+    { id: "c-net", name: "Internet", currency: "LKR", cardId: null },
+    { id: "c-visa", name: "Visa bill", currency: "LKR", cardId: "card-visa" },
+  ],
+};
+
+const one = (text: string, n: TellNames = names) => {
+  const r = readTold(text, n);
+  if (!("entries" in r)) throw new Error(`not read: ${JSON.stringify(r)}`);
+  expect(r.entries).toHaveLength(1);
+  return r.entries[0]!;
+};
+
+describe("amount reader (shared with the bank message parser)", () => {
+  it.each([
+    ["1,250", "1250", 0],
+    ["1250.50", "1250.50", 0],
+    ["1.2k", "1.2", 3],
+    ["2k", "2", 3],
+    ["1.5 lakh", "1.5", 5],
+    ["Rs. 900", "900", 0],
+    ["LKR 4,500.00", "4500.00", 0],
+    ["$20", "20", 0],
+    ["20 dollars", "20", 0],
+  ])("reads %s", (text, digits, power) => {
+    const [a] = readAmounts(text);
+    expect(a?.digits).toBe(digits);
+    expect(a?.power).toBe(power);
+  });
+
+  it("names the currency it says", () => {
+    expect(readAmounts("Rs. 900")[0]?.said).toBe("rupee");
+    expect(readAmounts("LKR 900")[0]?.said).toBe("LKR");
+    expect(readAmounts("$20")[0]?.said).toBe("dollar");
+    expect(readAmounts("20 usd")[0]?.said).toBe("USD");
+    expect(readAmounts("900")[0]?.said).toBeNull();
+  });
+
+  it("skips times, ordinals and days of the month", () => {
+    expect(readAmounts("at 14:05 on the 3rd")).toEqual([]);
+  });
+
+  it("turns into minor units without floats", () => {
+    const [k] = readAmounts("1.25k");
+    expect(toldMinor(k!, "LKR")).toBe(125_000);
+    expect(toldMinor(k!, "JPY")).toBe(1_250);
+    expect(toldMinor(readAmounts("0.105")[0]!, "LKR")).toBeNull();
+    expect(toldMinor(readAmounts("0")[0]!, "LKR")).toBeNull();
+  });
+});
+
+describe("plain words → entries", () => {
+  it("a spend from a pot by card", () => {
+    expect(one("paid 1,250 for groceries by card")).toEqual({
+      kind: "spend",
+      amountMinor: 125_000,
+      currency: "LKR",
+      on: "2026-12-16",
+      potId: "pot-groc",
+      cardId: "card-visa",
+      placeId: null,
+      note: null,
+      oneOff: false,
+      unsure: ["cardId"],
+    });
+  });
+
+  it("a named card and a place", () => {
+    const e = one("spent 900 on lunch with amex");
+    expect(e).toMatchObject({ kind: "spend", cardId: "card-amex", note: "Lunch", unsure: [] });
+    expect(one("lunch 900 from wallet")).toMatchObject({ placeId: "pl-wallet", cardId: null, note: "Lunch" });
+  });
+
+  it("day words", () => {
+    expect(one("fuel 3000 yesterday")).toMatchObject({ on: "2026-12-15", potId: "pot-fuel" });
+    expect(one("bought shoes 8,500 on monday")).toMatchObject({ on: "2026-12-14", note: "Shoes" });
+    expect(one("taxi 600 3 days ago")).toMatchObject({ on: "2026-12-13" });
+    // Before the cycle started: today, marked unsure.
+    expect(one("taxi 600 40 days ago")).toMatchObject({ on: "2026-12-16", unsure: ["on"] });
+  });
+
+  it("a pot in the salary currency", () => {
+    expect(one("$12.99 subscriptions")).toMatchObject({
+      kind: "spend",
+      amountMinor: 1_299,
+      currency: "USD",
+      potId: "pot-subs",
+    });
+  });
+
+  it("one-off", () => {
+    expect(one("one-off gift 5000")).toMatchObject({ oneOff: true, note: "Gift" });
+  });
+
+  it("no amount: a spend to finish", () => {
+    expect(one("groceries at the market")).toMatchObject({
+      kind: "spend",
+      amountMinor: null,
+      potId: "pot-groc",
+    });
+  });
+
+  it("a bill payment", () => {
+    expect(one("paid rent 45,000")).toEqual({
+      kind: "payment",
+      commitmentId: "c-rent",
+      amountMinor: 4_500_000,
+      currency: "LKR",
+      on: "2026-12-16",
+      placeId: null,
+      unsure: [],
+    });
+    expect(one("paid the visa 20k from main bank")).toMatchObject({
+      kind: "payment",
+      commitmentId: "c-visa",
+      placeId: "pl-bank",
+    });
+    expect(one("internet bill paid")).toMatchObject({
+      kind: "payment",
+      commitmentId: "c-net",
+      amountMinor: null,
+    });
+  });
+
+  it("extra income", () => {
+    expect(one("got 15,000 for the logo job into main bank")).toEqual({
+      kind: "income",
+      amountMinor: 1_500_000,
+      currency: "LKR",
+      on: "2026-12-16",
+      placeId: "pl-bank",
+      note: "Logo job",
+      unsure: [],
+    });
+    expect(one("received $200 freelance in wise")).toMatchObject({
+      kind: "income",
+      currency: "USD",
+      placeId: "pl-wise",
+    });
+  });
+
+  it("lent and borrowed", () => {
+    expect(one("lent 2000 to Nimal")).toEqual({
+      kind: "lent",
+      personName: "Nimal",
+      amountMinor: 200_000,
+      currency: "LKR",
+      on: "2026-12-16",
+      placeId: null,
+      unsure: [],
+    });
+    expect(one("gave kasun 1500 from wallet")).toMatchObject({
+      kind: "lent",
+      personName: "Kasun",
+      placeId: "pl-wallet",
+    });
+    expect(one("borrowed 10k from Saman Perera")).toMatchObject({
+      kind: "borrowed",
+      personName: "Saman Perera",
+      amountMinor: 1_000_000,
+    });
+  });
+
+  it("got back", () => {
+    expect(one("kasun paid me 1000")).toEqual({
+      kind: "gotBack",
+      personId: "pd-kasun",
+      amountMinor: 100_000,
+      currency: "LKR",
+      on: "2026-12-16",
+      placeId: null,
+      unsure: [],
+    });
+    expect(one("got 500 back from Kasun")).toMatchObject({ kind: "gotBack", personId: "pd-kasun" });
+  });
+
+  it("several lines, each read", () => {
+    const r = readTold("lunch 900\nkasun paid me 2000", names);
+    expect("entries" in r && r.entries.map((e) => e.kind)).toEqual(["spend", "gotBack"]);
+  });
+
+  it("leaves to the fallback what it can't read", () => {
+    // Two amounts in one line.
+    expect(readTold("lunch 900 cash, Kasun paid me 2,000", names)).toEqual({ unread: true, amount: "900" });
+    // Got back from someone with nothing lent.
+    expect(readTold("Saman paid me back 500", names)).toEqual({ unread: true, amount: "500" });
+    // Lent with no one named.
+    expect(readTold("lent 500", names)).toEqual({ unread: true, amount: "500" });
+    expect(readTold("   ", names)).toEqual({ unread: true, amount: null });
+  });
+
+  it("says what it can't do from a sentence", () => {
+    expect(readTold("salary 250,000 came in", names)).toEqual({ cant: "salary" });
+    expect(readTold("put 5000 in savings", names)).toEqual({ cant: "savings" });
+    expect(readTold("changed $100 to rupees", names)).toEqual({ cant: "dollars" });
+    expect(readTold("delete yesterday's lunch", names)).toEqual({ cant: "edit" });
+  });
+});
+
+describe("checkTold: an entry only with this user's own ids", () => {
+  const read = one("paid 1,250 for groceries by card");
+  if (read.kind !== "spend") throw new Error("not a spend");
+  const spend = read;
+
+  it("keeps a good entry", () => {
+    expect(checkTold(spend, names)).toEqual([]);
+  });
+
+  it("refuses ids that are not theirs, a bad amount or day", () => {
+    expect(checkTold({ ...spend, potId: "someone-else" }, names)).toEqual(["potId"]);
+    expect(checkTold({ ...spend, cardId: "x" }, names)).toEqual(["cardId"]);
+    expect(checkTold({ ...spend, amountMinor: -5 }, names)).toEqual(["amountMinor"]);
+    expect(checkTold({ ...spend, on: "2026-11-01" }, names)).toEqual(["on"]);
+    expect(checkTold({ ...spend, currency: "EUR" }, names)).toEqual(["currency"]);
+    expect(
+      checkTold(
+        {
+          kind: "gotBack",
+          personId: "pd-x",
+          amountMinor: 1,
+          currency: "LKR",
+          on: names.today,
+          placeId: null,
+          unsure: [],
+        },
+        names,
+      ),
+    ).toEqual(["personId"]);
+    expect(
+      checkTold(
+        {
+          kind: "payment",
+          commitmentId: "c-x",
+          amountMinor: 1,
+          currency: "LKR",
+          on: names.today,
+          placeId: null,
+          unsure: [],
+        },
+        names,
+      ),
+    ).toEqual(["commitmentId"]);
+    expect(
+      checkTold(
+        {
+          kind: "lent",
+          personName: " ",
+          amountMinor: 1,
+          currency: "LKR",
+          on: names.today,
+          placeId: null,
+          unsure: [],
+        },
+        names,
+      ),
+    ).toEqual(["personName"]);
+  });
+});

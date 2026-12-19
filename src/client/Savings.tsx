@@ -188,13 +188,16 @@ export function savingsActions({ done }: Toaster) {
       currency: string,
       placeId: string | null = null,
       note: string | null = null,
+      /** Tell it (SAB-121): a day said in the sentence; else today. */
+      receivedOn?: string,
     ) => {
       const id = newId();
-      return addIncome(id, kind, amountMinor, toSavingsMinor, currency, placeId, note).then((ok) =>
-        done(ok, {
-          text: kind === "loan" ? "Loan money added" : "Income added",
-          undo: () => removeIncome(id),
-        }),
+      return addIncome(id, kind, amountMinor, toSavingsMinor, currency, placeId, note, receivedOn).then(
+        (ok) =>
+          done(ok, {
+            text: kind === "loan" ? "Loan money added" : "Income added",
+            undo: () => removeIncome(id),
+          }),
       );
     },
     /** Edits extra income or loan money in place (SAB-112); Undo puts the old values back. */

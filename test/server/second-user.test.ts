@@ -1,8 +1,9 @@
 import { env } from "cloudflare:workers";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { app, buildHeader, PUBLIC_ROUTES } from "../../src/worker";
 import { agentCheck } from "../../src/worker/agent-check";
 import { lentOnly } from "../../src/worker/agent-keys";
+import { tellModel } from "../../src/worker/tell-it";
 import { userCheck } from "../../src/worker/user-check";
 import { call, ownedTables, seedEveryTable, signIn } from "./helpers";
 
@@ -460,6 +461,15 @@ const probes: Record<string, Probe> = {
   }),
   // Agent keys (ADR 0005): a session can list, make and remove only its own keys.
   "GET /api/agent-keys": () => ({ path: "/api/agent-keys" }),
+  // Tell it's fallback reads only the signed-in user's names; a stand-in model answers.
+  "POST /api/tell-it": () => {
+    vi.spyOn(tellModel, "of").mockReturnValue({
+      run: (async () => ({
+        response: { entries: [{ kind: "spend", amount: "900", currency: "LKR", daysAgo: 0, note: "lunch" }] },
+      })) as never,
+    });
+    return { path: "/api/tell-it", init: { body: JSON.stringify({ text: "lunch 900 groceries" }) } };
+  },
   "POST /api/agent-keys": () => ({
     path: "/api/agent-keys",
     init: { body: JSON.stringify({ name: "x" }) },
@@ -561,6 +571,8 @@ describe("second user is refused", () => {
     owner = { id: first.id, email: first.email, rows };
     second = await signIn("second");
   });
+
+  afterEach(() => vi.restoreAllMocks());
 
   it("finds the private routes", () => {
     expect(routes.length).toBeGreaterThan(0);

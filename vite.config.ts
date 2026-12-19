@@ -18,7 +18,9 @@ const appVersion: string = JSON.parse(
 ).version;
 
 export default defineConfig({
-  plugins: [serviceWorker(), react(), cloudflare()],
+  // Local runs never reach Cloudflare (SAB-121): Tell it's backup reader (the `AI` binding) is
+  // live-only, so development needs no login and uses none of the free daily Neurons.
+  plugins: [serviceWorker(), react(), cloudflare({ remoteBindings: false })],
   define: { __BUILD_ID__: JSON.stringify(buildId), __APP_VERSION__: JSON.stringify(appVersion) },
 });
 

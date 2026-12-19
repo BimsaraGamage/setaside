@@ -27,6 +27,7 @@ import { savings } from "./savings";
 import { savingsGoals } from "./savings-goals";
 import { spends } from "./spends";
 import { splits } from "./splits";
+import { tellIt } from "./tell-it";
 import { type SignedIn, userCheck } from "./user-check";
 
 export type Bindings = Env;
@@ -66,7 +67,8 @@ const signedIn = new Hono<SignedIn>()
   .route("/", deleteAccount)
   .route("/", salaryDay)
   .route("/", agentKeys)
-  .route("/", dayCheckRoutes);
+  .route("/", dayCheckRoutes)
+  .route("/", tellIt);
 
 /**
  * Agent API (ADR 0005): every route here runs behind the agent check, which takes an

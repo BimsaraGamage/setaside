@@ -20,6 +20,9 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Tell it's fallback (SAB-121): a small model, only what the rules on the phone can't read.
+  // Workers Free: past the free daily Neurons Cloudflare refuses, never bills; the app opens the form.
+  "ai": { "binding": "AI" },
   "vars": {
     // The live address, filled in at first-time setup (see docs/self-hosting.md). Passkeys and
     // Google sign-in are bound to it. Local development uses the dev server's own address.

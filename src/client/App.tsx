@@ -30,6 +30,7 @@ import { SpendSheet } from "./SpendSheet";
 import { Money, SpendsPage } from "./Spends";
 import { SplitPage, splitActions } from "./Split";
 import { spendActions } from "./spend-actions";
+import { type SpendPrefill, TellIt } from "./TellIt";
 import { cycleActions } from "./ThisCycle";
 import { Today } from "./Today";
 import { useToast } from "./toast";
@@ -162,7 +163,9 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
   const zone = zoneActions(toaster);
   const reminders = reminderActions(toaster);
   /** The spend sheet: open for a new spend, or for one being changed. */
-  const [sheet, setSheet] = useState<{ today: string; editing?: Spend } | null>(null);
+  const [sheet, setSheet] = useState<{ today: string; editing?: Spend; prefill?: SpendPrefill } | null>(null);
+  /** Tell it (SAB-121): a sentence in plain words, opened from the spend sheet. */
+  const [tell, setTell] = useState<{ today: string } | null>(null);
 
   useEffect(() => {
     const on = () => setRoute(routeFromHash());
@@ -423,9 +426,30 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
           data={ready}
           today={sheet.today}
           editing={sheet.editing}
+          prefill={sheet.prefill}
           actions={spends}
           offline={offlineSince !== null}
+          onTell={() => {
+            setTell({ today: sheet.today });
+            setSheet(null);
+          }}
           onClose={() => setSheet(null)}
+        />
+      )}
+      {tell && (
+        <TellIt
+          data={ready}
+          today={tell.today}
+          offline={offlineSince !== null}
+          spends={spends}
+          commitments={commitments}
+          savings={savings}
+          people={people}
+          onSpendForm={(prefill) => {
+            setSheet({ today: tell.today, prefill });
+            setTell(null);
+          }}
+          onClose={() => setTell(null)}
         />
       )}
       {toast && (
