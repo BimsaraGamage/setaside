@@ -108,6 +108,12 @@ export function PlanPots({ data }: { data: Ready }) {
         {using.map((p) => (
           <PotRow key={p.id} pot={p} spends={data.spends} href={`#Pot/${p.id}`} />
         ))}
+        {using.length > 0 && (
+          <a className="li tap link" href="#Spends/pots">
+            <span className="grow">All pot spends</span>
+            <span className="small mute">When and what ›</span>
+          </a>
+        )}
         <a className="btn link add" href="#Pot">
           + New pot
         </a>
