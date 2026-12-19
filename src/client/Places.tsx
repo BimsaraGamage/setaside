@@ -1,7 +1,9 @@
 import { useState } from "react";
 import {
+  type CoverPart,
   checkPlace,
   checkPlaceMove,
+  coverBar,
   formatMoney,
   isAlertBelow,
   PLACE_NAME_MAX,
@@ -195,6 +197,87 @@ export function TodayPlacesLine({ data }: { data: Ready }) {
   return (
     <a className="tiny mute link block" href="#Places" data-testid="places-line">
       {parts.length ? parts.join(" · ") : "Where my money is ›"}
+    </a>
+  );
+}
+
+const COVER_LABEL: Record<CoverPart, string> = {
+  bills: "Bills",
+  pots: "Pots",
+  cards: "Cards",
+  savings: "Savings",
+  left: "Left",
+};
+
+/**
+ * Do my places cover it (spec 10, SAB-114): Today's glance at the Set aside vs
+ * your places card. Per currency, one line (covers it and what is left, or
+ * short by how much) over one bar: the places split into bills, pots, cards,
+ * savings and what is left; when short, the bar runs past where the places end.
+ * Taps through to Where my money is. Hidden with no place in use.
+ */
+export function TodayCoverCard({ data }: { data: Ready }) {
+  const view = placesOf(data);
+  if (view.totals.length === 0) return null;
+  const two = view.totals.length > 1;
+  return (
+    <a
+      className="card tap link cover"
+      href="#Places"
+      data-testid="today-cover"
+      aria-labelledby="today-cover-h"
+    >
+      <h3 id="today-cover-h">Set aside vs your places</h3>
+      {view.totals.map((t) => {
+        const money = (m: number) => formatMoney(m, t.currency);
+        const bar = coverBar(t);
+        if (t.afterMinor === null) {
+          return (
+            <p key={t.currency} className="tiny mute" data-testid={`today-cover-${t.currency}`}>
+              Set every {t.currency} place's balance to see if they cover what is set aside ›
+            </p>
+          );
+        }
+        const short = t.afterMinor < 0;
+        const set = t.totalMinor - t.afterMinor;
+        return (
+          <div key={t.currency} data-testid={`today-cover-${t.currency}`}>
+            <div className="row">
+              <span className="grow">
+                {short ? "Your places fall short" : "Your places cover it"}
+                {two && <span className="tiny mute"> · {t.currency}</span>}
+              </span>
+              <b className={short ? "bad" : "good"} data-testid={`today-cover-after-${t.currency}`}>
+                {short ? `${money(-t.afterMinor)} short` : `${money(t.afterMinor)} left`}
+              </b>
+            </div>
+            {bar && (
+              <div
+                className="cover-bar"
+                role="img"
+                aria-label={`${money(t.totalMinor)} in your places, ${money(set)} set aside`}
+              >
+                {bar.segments.map((g) => (
+                  <span key={g.part} className={`seg ${g.part}`} style={{ width: `${g.share * 100}%` }} />
+                ))}
+                {bar.placesShare < 1 && (
+                  <span className="gap" style={{ left: `${bar.placesShare * 100}%` }} />
+                )}
+              </div>
+            )}
+            {bar && (
+              <p className="tiny mute cover-key">
+                {bar.segments.map((g) => (
+                  <span key={g.part}>
+                    <i className={`dot ${g.part}`} />
+                    {COVER_LABEL[g.part]} {money(g.minor)}
+                  </span>
+                ))}
+              </p>
+            )}
+          </div>
+        );
+      })}
     </a>
   );
 }
