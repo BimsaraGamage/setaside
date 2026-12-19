@@ -14,29 +14,21 @@ export const MAX_EVENTS = 100;
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const day = z.string().refine(isDay);
 
-const sentEvent = z
-  .object({
-    ref: z.string().trim().min(1).max(120),
-    kind: z.string().trim().min(1).max(30),
-    day,
-    at: time.nullish(),
-    title: z.string().trim().min(1).max(160),
-    amountMinor: z.number().int().positive().nullish(),
-    currency: z
-      .string()
-      .regex(/^[A-Z]{3}$/)
-      .nullish(),
-    status: z.enum(["recorded", "missing"]).nullish(),
-    recordedIn: z.string().trim().max(80).nullish(),
-  })
-  // Either the sender says whether it got recorded, or Setaside matches it by amount.
-  .refine((e) => e.status != null || (e.amountMinor != null && e.currency != null));
+const sentEvent = z.object({
+  ref: z.string().trim().min(1).max(120),
+  kind: z.string().trim().min(1).max(30),
+  day,
+  at: time.nullish(),
+  title: z.string().trim().min(1).max(160),
+  amountMinor: z.number().int().positive(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+});
 
 const sentEvents = z.object({ events: z.array(sentEvent).min(1).max(MAX_EVENTS) });
 
 /**
- * `POST /api/agent/events` (ADR 0006), behind the agent check: an agent sends the events of a
- * day it knows about. Sending one again (same `ref`) changes the same row and keeps his mark.
+ * `POST /api/agent/events` (ADR 0006), behind the agent check: an agent sends payments it saw
+ * (a bank message, a purse spend). Sending one again (same `ref`) changes the same row and keeps his mark.
  */
 export const addEvents = new Hono<SignedIn>().post("/events", json(sentEvents), async (c) => {
   const { db, userId } = c.var;
@@ -47,10 +39,8 @@ export const addEvents = new Hono<SignedIn>().post("/events", json(sentEvents), 
       day: e.day,
       at: e.at ?? null,
       title: e.title,
-      amountMinor: e.amountMinor ?? null,
-      currency: e.currency ?? null,
-      status: e.status ?? null,
-      recordedIn: e.recordedIn || null,
+      amountMinor: e.amountMinor,
+      currency: e.currency,
     };
     return db
       .insert(dayEvent)
@@ -87,8 +77,6 @@ export const dayCheckRoutes = new Hono<SignedIn>()
           title: dayEvent.title,
           amountMinor: dayEvent.amountMinor,
           currency: dayEvent.currency,
-          status: dayEvent.status,
-          recordedIn: dayEvent.recordedIn,
           mark: dayEvent.mark,
         })
         .from(dayEvent)

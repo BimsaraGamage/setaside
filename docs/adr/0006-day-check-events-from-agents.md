@@ -1,21 +1,19 @@
-# Day check: events of a day sent in by agents
+# Day check: payments seen outside the app, sent in by agents
 
-Decided 2026-12-20 (SAB-115). The user wants one place to pick a day and see whether everything that happened that day got recorded, instead of looking in several places. The things that happen are not all in Setaside: bank messages are read by an agent in a chat, and laptop sessions and shared work live on the user's own computer. Setaside runs on Cloudflare and cannot read any of them.
+Decided 2026-12-20 (SAB-115). The user wants one place to pick a day and see whether every money event of that day got recorded in Setaside, instead of checking the bank messages against the spends by hand. Bank messages and purse spends never reach Setaside: the user pastes them into a chat, and an agent saves the spend with its agent key (ADR 0005). So Setaside only knows a payment happened if the agent tells it.
 
-So agents **send the events in**, with the agent key they already have (ADR 0005): `POST /api/agent/events`, up to 100 at once. Each event has the sender's own `ref` (sending it again changes the same row, so a sender can resend a whole day safely), a `kind` label the sender picks ("Bank message", "Laptop session", "Shared work"), the day, an optional time, a title, and either:
+So agents **send the payments in**, with the agent key they already have: `POST /api/agent/events`, up to 100 at once. Each has the sender's own `ref` (sending it again changes the same row, so a sender can resend safely), a `kind` label ("Bank message", "Purse"), the day, an optional time, a short title, and its amount and currency. Setaside decides: it is recorded once a spend or money lent of that amount and currency is in Setaside that day; each entry answers one payment, the closest in time. Saving the spend later turns it to recorded with no resend.
 
-- **an amount and currency**: Setaside decides. It is recorded once a spend or money lent of that amount and currency is in Setaside that day; each entry answers one event, the closest in time. Saving the spend later turns it to recorded with no resend.
-- **a status** (recorded or missing) and where it got recorded: the sender checked it itself (a laptop session that has a ticket, a shared work item that was written up).
-
-The user can mark an event **Recorded** or **Not needed** in the app; a resend keeps the mark. Spends and money lent no event names are listed too, as recorded.
+The user can mark one **Recorded** or **Not needed** in the app; a resend keeps the mark. Spends and money lent no payment names are listed too, as recorded.
 
 - Same agent key, no new kind of key: the event route sits in `agentRoutes` behind the agent check; reading and marking sit behind the user check.
-- Free labels, not a fixed list of kinds, so a new source needs no release.
-- Events hold titles, not message text: a sender writes a short title ("Card used at a shop"), never the bank message or card number.
+- A free label, not a fixed list, so a new source of payments needs no release.
+- Titles, not message text: a sender writes "Card used at a shop", never the bank message or a card number.
+- Only money: events of the user's day outside money (work, sessions) are out of scope.
 
-Rejected: Setaside reading the laptop or the chats itself (it can't reach them, and giving it access would widen what a leak exposes), a fixed list of event kinds (every new source would need a release), matching bank messages on the agent's side (the spend is often saved after the message, so the answer would go stale).
+Rejected: matching on the agent's side (the spend is often saved after the message, so the answer would go stale), a sender-set "recorded" status (only Setaside's own entries decide).
 
 ## Consequences
 
-- A key can now add events as well as spends and money lent; Remove still stops it at once.
+- A key can now send payments seen as well as save spends and money lent; Remove still stops it at once.
 - Events are in Download my data and go with Delete account, like any owned table.

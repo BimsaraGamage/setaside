@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "640a61f8-dae8-4c92-a399-8af0894809a6",
+  "id": "69b76aa4-2315-47be-a2af-ca2634145cd4",
   "prevId": "a3703f6c-842b-4fda-bad5-edd3f6042886",
   "tables": {
     "account": {
@@ -1284,28 +1284,14 @@
           "name": "amount_minor",
           "type": "integer",
           "primaryKey": false,
-          "notNull": false,
+          "notNull": true,
           "autoincrement": false
         },
         "currency": {
           "name": "currency",
           "type": "text",
           "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "recorded_in": {
-          "name": "recorded_in",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
+          "notNull": true,
           "autoincrement": false
         },
         "mark": {

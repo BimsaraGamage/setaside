@@ -500,7 +500,9 @@ const probes: Record<string, Probe> = {
     path: "/api/agent/events",
     init: {
       body: JSON.stringify({
-        events: [{ ref: "seed-event", kind: "x", day: "2026-11-12", title: "x", status: "recorded" }],
+        events: [
+          { ref: "seed-event", kind: "x", day: "2026-11-12", title: "x", amountMinor: 1, currency: "LKR" },
+        ],
       }),
     },
   }),

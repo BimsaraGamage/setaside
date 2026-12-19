@@ -8,10 +8,8 @@ const ev = (over: Partial<DayEvent> & { id: string }): DayEvent => ({
   day: "2026-12-02",
   at: null,
   title: "Card used",
-  amountMinor: null,
-  currency: null,
-  status: null,
-  recordedIn: null,
+  amountMinor: 1_000_00,
+  currency: "LKR",
   mark: null,
   ...over,
 });
@@ -95,24 +93,10 @@ describe("dayCheck", () => {
     expect(by.s1?.state).toBe("recorded");
   });
 
-  it("an event the sender already checked keeps its own status and where", () => {
-    const out = dayCheck(
-      [
-        ev({ id: "e1", kind: "Laptop session", status: "recorded", recordedIn: "ticket SAB-115" }),
-        ev({ id: "e2", kind: "Shared work", status: "missing" }),
-      ],
-      [],
-    );
-    expect(out.rows.map((r) => [r.state, r.recordedIn])).toEqual([
-      ["recorded", "ticket SAB-115"],
-      ["missing", null],
-    ]);
-  });
-
   it("his own mark wins: recorded by hand, or not needed (left out of both counts)", () => {
     const out = dayCheck(
       [
-        ev({ id: "e1", status: "missing", mark: "recorded" }),
+        ev({ id: "e1", amountMinor: 7_00, mark: "recorded" }),
         ev({ id: "e2", amountMinor: 5_00, currency: "LKR", mark: "not_needed" }),
       ],
       [spend({ id: "s1", amountMinor: 5_00 })],
@@ -128,7 +112,7 @@ describe("dayCheck", () => {
 
   it("rows run by time; rows with no time go last", () => {
     const out = dayCheck(
-      [ev({ id: "e1", status: "missing" }), ev({ id: "e2", status: "missing", at: "23:00" })],
+      [ev({ id: "e1", amountMinor: 1_00 }), ev({ id: "e2", amountMinor: 2_00, at: "23:00" })],
       [spend({ id: "s1", at: "07:30" })],
     );
     expect(out.rows.map((r) => r.eventId ?? r.entryId)).toEqual(["s1", "e2", "e1"]);

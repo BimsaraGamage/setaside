@@ -72,8 +72,8 @@ export function AgentKeys() {
       <h3 id="agent-keys-h">Agent keys</h3>
       <p className="tiny mute">
         A key lets an agent you trust, like Claude, save spends and money you lend to people for you, and send
-        the events of a day for the Day check. It can see your places, pots and cards to pick from, and
-        nothing else.
+        the payments it saw (bank messages) for the Day check. It can see your places, pots and cards to pick
+        from, and nothing else.
       </p>
       {keys?.map((k) => (
         <div className="li" key={k.id}>

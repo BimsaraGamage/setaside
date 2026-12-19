@@ -145,7 +145,7 @@ export async function seedEveryTable(ownerId: string, endpoint: string) {
     ).bind(crypto.randomUUID(), ownerId, crypto.randomUUID(), now, now),
     env.DB.prepare(
       // An event for the Day check (SAB-115), sent by an agent.
-      "insert into day_event (id, user_id, ref, kind, day, title, status, created_at, updated_at) values (?, ?, 'seed-event', 'Bank message', '2026-11-12', 'Card used', 'missing', ?, ?)",
+      "insert into day_event (id, user_id, ref, kind, day, title, amount_minor, currency, created_at, updated_at) values (?, ?, 'seed-event', 'Bank message', '2026-11-12', 'Card used', 1000, 'LKR', ?, ?)",
     ).bind(crypto.randomUUID(), ownerId, now, now),
   ]);
 }

@@ -101,15 +101,22 @@ describe("day check (SAB-115)", () => {
           currency: "LKR",
         },
         {
-          ref: "session-1",
-          kind: "Laptop session",
+          ref: "purse-1",
+          kind: "Purse",
           day,
           at: "10:00",
-          title: "Built a page",
-          status: "recorded",
-          recordedIn: "ticket SAB-115",
+          title: "Tea",
+          amountMinor: 150_00,
+          currency: "LKR",
         },
-        { ref: "work-1", kind: "Shared work", day, title: "Pay the rent", status: "missing" },
+        {
+          ref: "sms-2",
+          kind: "Bank message",
+          day,
+          title: "Online payment",
+          amountMinor: 20_00,
+          currency: "USD",
+        },
       ],
     });
     expect(sent.status).toBe(201);
@@ -117,12 +124,12 @@ describe("day check (SAB-115)", () => {
     let out = await check(u.cookie, day);
     expect(out.rows.map((r) => [r.kind, r.state, r.recordedIn])).toEqual([
       ["Bank message", "missing", null],
-      ["Laptop session", "recorded", "ticket SAB-115"],
-      ["Shared work", "missing", null],
+      ["Purse", "missing", null],
+      ["Bank message", "missing", null],
     ]);
-    expect(out).toMatchObject({ recorded: 1, missing: 2 });
+    expect(out).toMatchObject({ recorded: 0, missing: 3 });
     expect(out.days).toHaveLength(7);
-    expect(out.days[0]).toEqual({ day, recorded: 1, missing: 2 });
+    expect(out.days[0]).toEqual({ day, recorded: 0, missing: 3 });
     expect(out.days[6]?.day).toBe(addDays(day, -6));
 
     // Saving the spend (here through the agent too) turns the bank message to recorded.
@@ -141,13 +148,20 @@ describe("day check (SAB-115)", () => {
       recordedIn: "Setaside: Groceries",
       entryId: spendId,
     });
-    expect(out).toMatchObject({ recorded: 2, missing: 1 });
+    expect(out).toMatchObject({ recorded: 1, missing: 2 });
   });
 
   it("a resend changes the same row and keeps his mark; marks can be undone", async () => {
     const u = await setUp();
     const day = today();
-    const one = { ref: "work-1", kind: "Shared work", day, title: "Pay the rent", status: "missing" };
+    const one = {
+      ref: "sms-1",
+      kind: "Bank message",
+      day,
+      title: "Card used",
+      amountMinor: 900_00,
+      currency: "LKR",
+    };
     expect((await withKey(u.key, "POST", "/api/agent/events", { events: [one] })).status).toBe(201);
     const id = (await check(u.cookie, day)).rows[0]?.eventId as string;
 
@@ -155,11 +169,11 @@ describe("day check (SAB-115)", () => {
       200,
     );
     await withKey(u.key, "POST", "/api/agent/events", {
-      events: [{ ...one, title: "Pay the rent (December)" }],
+      events: [{ ...one, title: "Card used at a shop" }],
     });
     let out = await check(u.cookie, day);
     expect(out.rows).toEqual([
-      expect.objectContaining({ eventId: id, title: "Pay the rent (December)", state: "not_needed" }),
+      expect.objectContaining({ eventId: id, title: "Card used at a shop", state: "not_needed" }),
     ]);
     expect(out).toMatchObject({ recorded: 0, missing: 0 });
 
@@ -168,21 +182,22 @@ describe("day check (SAB-115)", () => {
     expect(out.rows[0]?.state).toBe("missing");
   });
 
-  it("refuses an event with neither a status nor an amount, bad days and times, and too many at once", async () => {
+  it("refuses an event with no amount or currency, bad days and times, and too many at once", async () => {
     const u = await setUp();
     const day = today();
-    const base = { ref: "x", kind: "Bank message", day, title: "x" };
+    const base = { ref: "x", kind: "Bank message", day, title: "x", amountMinor: 100, currency: "LKR" };
     for (const e of [
-      base,
-      { ...base, amountMinor: 100 },
-      { ...base, status: "maybe" },
-      { ...base, status: "missing", day: "2026-02-30" },
-      { ...base, status: "missing", at: "25:00" },
-      { ...base, status: "missing", title: " " },
+      { ...base, amountMinor: undefined },
+      { ...base, currency: undefined },
+      { ...base, amountMinor: 0 },
+      { ...base, currency: "rs" },
+      { ...base, day: "2026-02-30" },
+      { ...base, at: "25:00" },
+      { ...base, title: " " },
     ]) {
       expect((await withKey(u.key, "POST", "/api/agent/events", { events: [e] })).status).toBe(400);
     }
-    const many = Array.from({ length: 101 }, (_, i) => ({ ...base, ref: `r${i}`, status: "missing" }));
+    const many = Array.from({ length: 101 }, (_, i) => ({ ...base, ref: `r${i}` }));
     expect((await withKey(u.key, "POST", "/api/agent/events", { events: many })).status).toBe(400);
     expect((await send(u.cookie, "GET", "/api/day-check?day=yesterday")).status).toBe(400);
     expect(
@@ -193,7 +208,9 @@ describe("day check (SAB-115)", () => {
 
   it("a session can't send events, and a key can't read the day check", async () => {
     const u = await setUp();
-    const body = { events: [{ ref: "x", kind: "k", day: today(), title: "x", status: "missing" }] };
+    const body = {
+      events: [{ ref: "x", kind: "k", day: today(), title: "x", amountMinor: 1, currency: "LKR" }],
+    };
     expect((await send(u.cookie, "POST", "/api/agent/events", body)).status).toBe(401);
     expect((await withKey(u.key, "GET", `/api/day-check?day=${today()}`)).status).toBe(401);
   });

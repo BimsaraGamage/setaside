@@ -2,34 +2,28 @@ import type { Money } from "./amount";
 import { addDays, type Day } from "./days";
 
 /**
- * Day check (SAB-115, spec 10 › Past): every event of a day and whether it got recorded.
+ * Day check (SAB-115, spec 10 › Past): every money event of a day and whether it got recorded.
  *
- * Events come from outside the app, sent by an agent (`POST /api/agent/events`): a bank message
- * the agent read, a laptop session, a shared work item. An event with an amount and no status of
- * its own is recorded when a spend or money lent of the same amount and currency is in Setaside
- * that day; each entry answers one event, the one closest in time. An event the sender checked
- * itself carries its own status. His own mark wins over both. Entries no event names are listed
- * too, as recorded: they are events of the day that are in Setaside.
+ * Events are payments seen outside the app (a bank message, a purse spend), sent by an agent
+ * (`POST /api/agent/events`). One is recorded when a spend or money lent of the same amount and
+ * currency is in Setaside that day; each entry answers one event, the one closest in time. His
+ * own mark wins. Entries no event names are listed too, as recorded: they are events of the day
+ * that are in Setaside.
  */
 
-export type EventStatus = "recorded" | "missing";
 export type EventMark = "recorded" | "not_needed";
-export type RowState = EventStatus | "not_needed";
+export type RowState = "recorded" | "missing" | "not_needed";
 
 export interface DayEvent {
   id: string;
-  /** The sender's own label: "Bank message", "Laptop session", "Shared work". */
+  /** The sender's own label: "Bank message", "Purse". */
   kind: string;
   day: Day;
   /** "HH:MM" in the home time zone, if known. */
   at: string | null;
   title: string;
-  amountMinor: number | null;
-  currency: string | null;
-  /** Set by the sender when it checked the record itself; null: matched against Setaside. */
-  status: EventStatus | null;
-  /** Where it got recorded, as the sender says ("ticket SAB-115"). */
-  recordedIn: string | null;
+  amountMinor: number;
+  currency: string;
   /** His own mark in the app. */
   mark: EventMark | null;
 }
@@ -50,7 +44,7 @@ export interface DayRow {
   kind: string;
   at: string | null;
   title: string;
-  amount: Money | null;
+  amount: Money;
   state: RowState;
   recordedIn: string | null;
   /** The event shown (null for a Setaside entry no event names). */
@@ -84,8 +78,8 @@ const entryWords = (e: DayEntry) =>
 
 /** One day's rows, by time (rows with no time last), with the recorded and missing counts. */
 export function dayCheck(events: readonly DayEvent[], entries: readonly DayEntry[]): DayCheck {
-  // Events that need a Setaside entry: an amount, no status of their own, no mark.
-  const open = events.filter((e) => e.mark === null && e.status === null && e.amountMinor !== null);
+  // Events that need a Setaside entry: all but the ones he marked.
+  const open = events.filter((e) => e.mark === null);
   const pairs: { e: number; s: number; d: number }[] = [];
   open.forEach((ev, e) => {
     entries.forEach((en, s) => {
@@ -104,8 +98,7 @@ export function dayCheck(events: readonly DayEvent[], entries: readonly DayEntry
   }
 
   const rows: DayRow[] = events.map((ev) => {
-    const amount =
-      ev.amountMinor !== null && ev.currency ? { minor: ev.amountMinor, currency: ev.currency } : null;
+    const amount = { minor: ev.amountMinor, currency: ev.currency };
     const base = {
       kind: ev.kind,
       at: ev.at,
@@ -117,7 +110,6 @@ export function dayCheck(events: readonly DayEvent[], entries: readonly DayEntry
     if (ev.mark === "recorded")
       return { ...base, state: "recorded", recordedIn: "Marked by you", entryId: null };
     if (ev.mark === "not_needed") return { ...base, state: "not_needed", recordedIn: null, entryId: null };
-    if (ev.status) return { ...base, state: ev.status, recordedIn: ev.recordedIn, entryId: null };
     const entry = matched.get(ev.id);
     if (entry)
       return { ...base, state: "recorded", recordedIn: `Setaside: ${entryWords(entry)}`, entryId: entry.id };

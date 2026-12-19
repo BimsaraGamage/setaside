@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { signInFreshToToday } from "./helpers";
 
-// Journey: Day check (SAB-115, spec 10 › Past). An agent sends the day's events with its key;
+// Journey: Day check (SAB-115, spec 10 › Past). An agent sends payments it saw with its key;
 // Past › Day check shows each recorded or not; saving the spend turns the bank message to
 // recorded; a row not recorded can be marked not needed and undone.
 
@@ -11,6 +11,11 @@ test("day check: events of a day, recorded or not", async ({ page }) => {
   const { key } = await made.json();
   const auth = { authorization: `Bearer ${key}` };
   const { today } = await (await page.request.get("/api/agent/choices", { headers: auth })).json();
+  // The bus fare is already saved.
+  await page.request.post("/api/agent/spends", {
+    headers: auth,
+    data: { id: crypto.randomUUID(), spentOn: today, spentAt: "10:05", amountMinor: 30_000, note: "Bus" },
+  });
   const sent = await page.request.post("/api/agent/events", {
     headers: auth,
     data: {
@@ -25,21 +30,22 @@ test("day check: events of a day, recorded or not", async ({ page }) => {
           currency: "LKR",
         },
         {
-          ref: "s-1",
-          kind: "Laptop session",
+          ref: "purse-1",
+          kind: "Purse",
           day: today,
           at: "10:00",
-          title: "Built the day check",
-          status: "recorded",
-          recordedIn: "ticket SAB-115",
+          title: "Bus fare",
+          amountMinor: 30_000,
+          currency: "LKR",
         },
         {
-          ref: "w-1",
-          kind: "Shared work",
+          ref: "purse-2",
+          kind: "Purse",
           day: today,
           at: "11:30",
-          title: "Book the bus",
-          status: "missing",
+          title: "Tea at the station",
+          amountMinor: 15_000,
+          currency: "LKR",
         },
       ],
     },
@@ -54,7 +60,7 @@ test("day check: events of a day, recorded or not", async ({ page }) => {
   const rows = page.getByTestId("day-event");
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText("Not recorded");
-  await expect(rows.nth(1)).toContainText("Recorded · ticket SAB-115");
+  await expect(rows.nth(1)).toContainText("Recorded · Setaside: Bus");
 
   // The spend gets saved: the bank message is now recorded.
   await page.request.post("/api/agent/spends", {

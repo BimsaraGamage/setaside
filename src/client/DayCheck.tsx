@@ -35,9 +35,9 @@ function stateWords(r: DayRow) {
 }
 
 /**
- * Past › Day check (SAB-115, spec 10): pick a day and see every event of it, each marked recorded or
- * not recorded. Events come from Setaside itself (spends, money lent) and from agents (bank messages
- * they read, laptop sessions, shared work). A row not recorded can be marked recorded or not needed.
+ * Past › Day check (SAB-115, spec 10): pick a day and see every money event of it, each marked
+ * recorded or not recorded: Setaside's own spends and money lent, and the payments an agent saw
+ * (bank messages, purse spends). A row not recorded can be marked recorded or not needed.
  */
 export function DayCheckPage({ data, day }: { data: Ready; day?: string }) {
   const today = useToday(data.settings.homeTimeZone);
@@ -218,9 +218,7 @@ export function DayCheckPage({ data, day }: { data: Ready; day?: string }) {
                       </span>
                     )}
                   </span>
-                  {r.amount && (
-                    <span className="small">{formatMoney(r.amount.minor, r.amount.currency)}</span>
-                  )}
+                  {<span className="small">{formatMoney(r.amount.minor, r.amount.currency)}</span>}
                 </div>
               ))}
             </section>

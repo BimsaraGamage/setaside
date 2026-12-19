@@ -949,19 +949,15 @@ export const dayEvent = sqliteTable(
     userId: ownerColumn(),
     /** The sender's own id for it: sending it again changes the same row. */
     ref: text("ref").notNull(),
-    /** The sender's label: "Bank message", "Laptop session", "Shared work". */
+    /** The sender's label: "Bank message", "Purse". */
     kind: text("kind").notNull(),
     day: text("day").notNull(),
     /** "HH:MM" in the home time zone, if known. */
     at: text("at"),
     title: text("title").notNull(),
-    /** With a currency and no status: recorded once a spend or money lent of this amount is in Setaside that day. */
-    amountMinor: integer("amount_minor"),
-    currency: text("currency"),
-    /** Set by a sender that checked the record itself; none: matched against Setaside. */
-    status: text("status", { enum: ["recorded", "missing"] }),
-    /** Where it got recorded, as the sender says. */
-    recordedIn: text("recorded_in"),
+    /** Recorded once a spend or money lent of this amount and currency is in Setaside that day. */
+    amountMinor: integer("amount_minor").notNull(),
+    currency: text("currency").notNull(),
     /** His own mark in the app; a resend keeps it. */
     mark: text("mark", { enum: ["recorded", "not_needed"] }),
     ...appTimestamps,
