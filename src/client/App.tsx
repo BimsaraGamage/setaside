@@ -4,6 +4,7 @@ import { authClient } from "./auth";
 import { CardPage, cardActions } from "./Cards";
 import { ChangeDollarsPage, conversionActions } from "./ChangeDollars";
 import { commitmentActions } from "./commitment-actions";
+import { DayCheckPage } from "./DayCheck";
 import { type Spend, useCurrent } from "./data";
 import { EveryCyclePage, everyCycleActions } from "./EveryCycle";
 import { FeedbackHost, openFeedback } from "./Feedback";
@@ -65,6 +66,7 @@ const pages = {
   EveryCycle: "Plan",
   SalaryDay: "Plan",
   PastCycle: "Past",
+  DayCheck: "Past",
 } as const;
 type Tab = (typeof tabs)[number] | keyof typeof pages;
 
@@ -407,6 +409,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
         )}
         {tab === "Past" && <PastList data={ready} />}
         {tab === "PastCycle" && id && <PastCyclePage key={id} data={ready} id={id} />}
+        {tab === "DayCheck" && <DayCheckPage data={ready} day={id} />}
       </main>
       <nav className="tabs" aria-label="Main" hidden={isPage}>
         {tabs.map((t) => (
