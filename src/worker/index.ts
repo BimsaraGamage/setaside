@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { Hono, type MiddlewareHandler } from "hono";
+import { agentCheck } from "./agent-check";
+import { agentKeys, agentRoutes } from "./agent-keys";
 import { getAuth, googleConfigured } from "./auth";
 import { cards } from "./cards";
 import { commitments } from "./commitments";
@@ -61,7 +63,15 @@ const signedIn = new Hono<SignedIn>()
   .route("/", dataExport)
   .route("/", feedbackRoutes)
   .route("/", deleteAccount)
-  .route("/", salaryDay);
+  .route("/", salaryDay)
+  .route("/", agentKeys);
+
+/**
+ * Agent API (ADR 0005): every route here runs behind the agent check, which takes an
+ * agent key and never a session. It is added before the signed-in part, so the user
+ * check never runs for it; the user check takes no key, so a key opens nothing else.
+ */
+const agent = new Hono<SignedIn>().use(agentCheck).route("/", agentRoutes);
 
 const app = new Hono<{ Bindings: Bindings }>()
   .basePath("/api")
@@ -73,6 +83,7 @@ const app = new Hono<{ Bindings: Bindings }>()
   })
   .get("/sign-in-options", (c) => c.json({ google: googleConfigured(c.env), demo: import.meta.env.DEV }))
   .on(["GET", "POST"], "/auth/*", (c) => getAuth(c.env, c.req.raw).handler(c.req.raw))
+  .route("/agent", agent)
   .route("/", signedIn);
 
 export type AppType = typeof app;

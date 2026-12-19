@@ -12,8 +12,14 @@ type OwnedTable = SQLiteTable & { userId: SQLiteColumn };
 /** Login tables (Better Auth): summed up on their own, without tokens or keys. */
 const LOGIN_TABLES = new Set(["user", "session", "account", "passkey", "verification"]);
 
-/** Columns left out of the file besides `userId`: secrets. The push endpoint is a secret URL. */
-const SECRET_COLUMNS: Record<string, string[]> = { push_subscription: ["endpoint", "p256dh", "auth"] };
+/**
+ * Columns left out of the file besides `userId`: secrets. The push endpoint is a secret URL;
+ * an agent key's hash is left out too (ADR 0005).
+ */
+const SECRET_COLUMNS: Record<string, string[]> = {
+  push_subscription: ["endpoint", "p256dh", "auth"],
+  agent_key: ["keyHash"],
+};
 
 /** Pictures sent with feedback (ticket SAB-55): not in the file, only whether one is kept (`screenshotKept`). */
 const KEPT_ONLY_COLUMNS: Record<string, string[]> = { feedback: ["screenshot", "picture"] };

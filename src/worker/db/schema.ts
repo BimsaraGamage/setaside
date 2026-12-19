@@ -881,6 +881,28 @@ export const FEEDBACK_STATUSES = [
  * `context`, `trail` and `today` are JSON text; the pictures are data URLs
  * (WebP, or JPEG where the browser makes no WebP), at most 300 KB each.
  */
+/**
+ * An agent key (ADR 0005, spec 13): lets an agent the user trusts save spends for
+ * them, and read the places, pots and cards to pick from. Only the key's SHA-256
+ * is kept; the key itself is shown once when made. Removing the row stops it.
+ */
+export const agentKey = sqliteTable(
+  "agent_key",
+  {
+    id: text("id").primaryKey(),
+    userId: ownerColumn(),
+    /** The user's own name for it, e.g. "Claude". */
+    name: text("name").notNull(),
+    /** The key's start (`sa_agent_` and 4 more), so the user can tell keys apart. */
+    prefix: text("prefix").notNull(),
+    /** SHA-256 of the whole key, hex. A secret: never in Download my data. */
+    keyHash: text("key_hash").notNull().unique(),
+    lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
+    ...appTimestamps,
+  },
+  (t) => [index("agent_key_user_id_idx").on(t.userId)],
+);
+
 export const feedback = sqliteTable(
   "feedback",
   {

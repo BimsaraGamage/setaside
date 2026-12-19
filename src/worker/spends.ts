@@ -104,67 +104,72 @@ function only(rows: Holder[], id: string | null | undefined) {
  * use, marked one-off or not, out of a place or none (SAB-51; a card spend never
  * has one), to finish later or not (SAB-76). The phone works out every number.
  */
+export const addSpend = new Hono<SignedIn>().post("/spends", json(newSpend), async (c) => {
+  const { db, userId } = c.var;
+  const { queued, ...b } = c.req.valid("json");
+  // One D1 batch for every read (SAB-45).
+  const { now, saved, pots, cards, places } = await readForWrite<{
+    saved: SpendRow[];
+    pots: Holder[];
+    cards: Holder[];
+    places: Holder[];
+  }>(c, {
+    saved: [SPEND, b.id],
+    pots: [HOLDERS("pot"), b.potId ?? null, null],
+    cards: [HOLDERS("card"), b.cardId ?? null, null],
+    places: [HOLDERS("place"), b.placeId ?? null, null],
+  });
+  // Saved once (item 24, spec 11): a resend of this user's spend is answered as saved, whatever its cycle now.
+  if (saved[0]) return c.json({ ok: true as const, cycleId: saved[0].cycleId, already: true as const }, 200);
+  if (!now) return c.json({ error: "not_set_up" as const }, 404);
+  const inPot = only(pots, b.potId);
+  const moved = queued
+    ? moveIntoCycle(b.spentOn, now.cycle.startedOn)
+    : { spentOn: b.spentOn, movedFrom: null };
+  const row = {
+    ...b,
+    spentOn: moved.spentOn,
+    spentAt: b.spentAt ?? null,
+    potId: b.potId ?? null,
+    cardId: b.cardId ?? null,
+    // A card spend moves no place until the card bill is paid (spec 6).
+    placeId: b.cardId ? null : (b.placeId ?? null),
+    oneOff: b.oneOff ?? false,
+    toFinish: b.toFinish ?? false,
+    // A spend is in its pot's currency (a salary-currency pot's, spec 8), else the spending currency.
+    currency: inPot[0]?.currency ?? now.settings.spendingCurrency,
+  };
+  const problems = checkSpend(row, {
+    today: now.today,
+    cycleStartedOn: now.cycle.startedOn,
+    ...now.currencies,
+    pots: inPot,
+    cards: only(cards, row.cardId),
+    places: only(places, row.placeId),
+  });
+  if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
+  try {
+    await db.insert(spend).values({ ...row, userId, cycleId: now.cycle.id });
+  } catch {
+    // The id is already in use.
+    return c.json({ error: "conflict" as const }, 409);
+  }
+  return c.json(
+    {
+      ok: true as const,
+      cycleId: now.cycle.id,
+      ...(moved.movedFrom ? { movedFrom: moved.movedFrom } : {}),
+    },
+    201,
+  );
+});
+
+/**
+ * Change and delete a spend. Adding one is `addSpend`, kept on its own so the agent
+ * part of the API (ADR 0005) saves a spend through the very same route and checks.
+ */
 export const spends = new Hono<SignedIn>()
-  .post("/spends", json(newSpend), async (c) => {
-    const { db, userId } = c.var;
-    const { queued, ...b } = c.req.valid("json");
-    // One D1 batch for every read (SAB-45).
-    const { now, saved, pots, cards, places } = await readForWrite<{
-      saved: SpendRow[];
-      pots: Holder[];
-      cards: Holder[];
-      places: Holder[];
-    }>(c, {
-      saved: [SPEND, b.id],
-      pots: [HOLDERS("pot"), b.potId ?? null, null],
-      cards: [HOLDERS("card"), b.cardId ?? null, null],
-      places: [HOLDERS("place"), b.placeId ?? null, null],
-    });
-    // Saved once (item 24, spec 11): a resend of this user's spend is answered as saved, whatever its cycle now.
-    if (saved[0])
-      return c.json({ ok: true as const, cycleId: saved[0].cycleId, already: true as const }, 200);
-    if (!now) return c.json({ error: "not_set_up" as const }, 404);
-    const inPot = only(pots, b.potId);
-    const moved = queued
-      ? moveIntoCycle(b.spentOn, now.cycle.startedOn)
-      : { spentOn: b.spentOn, movedFrom: null };
-    const row = {
-      ...b,
-      spentOn: moved.spentOn,
-      spentAt: b.spentAt ?? null,
-      potId: b.potId ?? null,
-      cardId: b.cardId ?? null,
-      // A card spend moves no place until the card bill is paid (spec 6).
-      placeId: b.cardId ? null : (b.placeId ?? null),
-      oneOff: b.oneOff ?? false,
-      toFinish: b.toFinish ?? false,
-      // A spend is in its pot's currency (a salary-currency pot's, spec 8), else the spending currency.
-      currency: inPot[0]?.currency ?? now.settings.spendingCurrency,
-    };
-    const problems = checkSpend(row, {
-      today: now.today,
-      cycleStartedOn: now.cycle.startedOn,
-      ...now.currencies,
-      pots: inPot,
-      cards: only(cards, row.cardId),
-      places: only(places, row.placeId),
-    });
-    if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
-    try {
-      await db.insert(spend).values({ ...row, userId, cycleId: now.cycle.id });
-    } catch {
-      // The id is already in use.
-      return c.json({ error: "conflict" as const }, 409);
-    }
-    return c.json(
-      {
-        ok: true as const,
-        cycleId: now.cycle.id,
-        ...(moved.movedFrom ? { movedFrom: moved.movedFrom } : {}),
-      },
-      201,
-    );
-  })
+  .route("/", addSpend)
   .patch("/spends/:id", json(changeSpend), async (c) => {
     const { db, mine } = c.var;
     const b = c.req.valid("json");

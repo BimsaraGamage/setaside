@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { DUE_SOON_DAYS_MAX, parseRate, type ReminderSettings, reminderTimes } from "../money";
+import { AgentKeys } from "./AgentKeys";
 import { api } from "./api";
 import { DeleteAccount } from "./DeleteAccount";
 import type { Current } from "./data";
@@ -328,6 +329,7 @@ export function Settings({
       </section>
       <YourData />
       <SignInSettings onSignedOut={onSignedOut} />
+      <AgentKeys />
       <DeleteAccount userId={userId} onDeleted={onSignedOut} />
     </>
   );

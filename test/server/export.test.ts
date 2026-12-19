@@ -132,6 +132,29 @@ describe("download my data: JSON (spec 14)", () => {
     ]);
   });
 
+  it("holds no agent key or its hash (ADR 0005)", async () => {
+    const u = await setUp();
+    const made = await (await send("POST", "/api/agent-keys", { name: "Claude" }, u.cookie)).json<{
+      key: string;
+    }>();
+    const hash = await env.DB.prepare("select key_hash from agent_key where user_id = ?")
+      .bind(u.id)
+      .first<string>("key_hash");
+    const text = await (await call("/api/export", {}, u.cookie)).text();
+    expect(text).not.toContain(made.key);
+    expect(text).not.toContain(hash);
+    const body = JSON.parse(text) as { records: { agent_key: Record<string, unknown>[] } };
+    expect(body.records.agent_key).toHaveLength(1);
+    expect(Object.keys(body.records.agent_key[0] ?? {}).sort()).toEqual([
+      "createdAt",
+      "id",
+      "lastUsedAt",
+      "name",
+      "prefix",
+      "updatedAt",
+    ]);
+  });
+
   it("works before first use: the account and empty lists", async () => {
     const u = await signIn("second");
     for (const t of [
