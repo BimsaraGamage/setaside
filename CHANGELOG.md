@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.47](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.46...setaside-v0.1.47) (2026-12-19)
+
+
+### Features
+
+* **people:** agent keys can record money lent to a person ([#200](https://github.com/BimsaraGamage/setaside/issues/200)) ([f6759a7](https://github.com/BimsaraGamage/setaside/commit/f6759a762db8ba5207f2c1a3bdd3676c7fddf05c))
+* **settings:** agent keys, so an agent can save spends for you ([#199](https://github.com/BimsaraGamage/setaside/issues/199)) ([fe7f19d](https://github.com/BimsaraGamage/setaside/commit/fe7f19dd5c5e720db21bd74cddbb5c2894aeb0ee))
+
 ## [0.1.46](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.45...setaside-v0.1.46) (2026-12-19)
 
 
