@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.46](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.45...setaside-v0.1.46) (2026-12-19)
+
+
+### Features
+
+* **spends:** every pot's spends, when and what, in one place ([#197](https://github.com/BimsaraGamage/setaside/issues/197)) ([1c908dc](https://github.com/BimsaraGamage/setaside/commit/1c908dc38698e6bb7907bb3d49fc9e8efc12c248))
+
 ## [0.1.45](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.44...setaside-v0.1.45) (2026-12-19)
 
 
