@@ -594,3 +594,75 @@ textarea {
   justify-content: space-between;
   gap: 0.5rem;
 }
+
+/* Today's cover glance (SAB-114): one bar, the places split into what is set aside and what is left. */
+a.card.cover {
+  display: block;
+}
+.cover .row {
+  align-items: baseline;
+}
+.good {
+  color: var(--ok);
+}
+.cover-bar {
+  position: relative;
+  display: flex;
+  height: 0.7rem;
+  margin: 0.45rem 0 0.35rem;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: var(--chip);
+}
+.cover-bar .seg {
+  height: 100%;
+}
+.cover-bar .seg + .seg {
+  border-left: 2px solid var(--card);
+}
+.seg.bills,
+.dot.bills {
+  background: var(--acc);
+}
+.seg.pots,
+.dot.pots {
+  background: color-mix(in srgb, var(--acc) 55%, var(--card));
+}
+.seg.cards,
+.dot.cards {
+  background: var(--mute);
+}
+.seg.savings,
+.dot.savings {
+  background: color-mix(in srgb, var(--acc) 30%, var(--ink));
+}
+.seg.left,
+.dot.left {
+  background: var(--ok);
+}
+/* Short: past where the places end, the set-aside is not covered. */
+.cover-bar .gap {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  border-left: 2px solid var(--bad);
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--bad) 70%, transparent) 0 4px,
+    transparent 4px 8px
+  );
+}
+.cover-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.75rem;
+  margin: 0;
+}
+.dot {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.3rem;
+  border-radius: 50%;
+}

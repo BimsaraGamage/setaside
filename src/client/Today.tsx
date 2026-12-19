@@ -16,7 +16,7 @@ import {
 } from "../money";
 import { dayLabel, entriesOf, inDaysLabel, potEntry, type Ready, type Spend, useToday } from "./data";
 import { agoLabel } from "./offline-copy";
-import { TodayPlacesLine } from "./Places";
+import { TodayCoverCard, TodayPlacesLine } from "./Places";
 import { commitmentNote, notInBillNote } from "./Plan";
 import { PotRow } from "./Pots";
 import { type ReminderActions, RemindersCard } from "./Reminders";
@@ -243,6 +243,8 @@ export function Today({
           </p>
         )}
       </section>
+
+      <TodayCoverCard data={data} />
 
       <section className="card" aria-labelledby="next-h">
         <div className="row">

@@ -29,6 +29,7 @@ test("add places, type their balances, see them follow spends, payments and move
   await expect(page.getByTestId("free-money")).toHaveText("Rs 90,000");
   // No place yet: nothing about places on Today.
   await expect(page.getByTestId("places-line")).toHaveCount(0);
+  await expect(page.getByTestId("today-cover")).toHaveCount(0);
 
   await main.getByRole("link", { name: "Money" }).click();
   await expect(page.getByTestId("money-places")).toContainText("Add a place");
@@ -79,6 +80,12 @@ test("add places, type their balances, see them follow spends, payments and move
   await expect(page.getByTestId("money-places")).toContainText("Rs 90,000");
   await main.getByRole("link", { name: "Today" }).click();
   await expect(page.getByTestId("places-line")).toHaveText("In hand Rs 20,000 · Pan Asia Rs 70,000");
+  // The cover glance (SAB-114): nothing set aside yet, so all Rs 90,000 is left; it opens the full card.
+  await expect(page.getByTestId("today-cover-after-LKR")).toHaveText("Rs 90,000 left");
+  await expect(page.getByTestId("today-cover-LKR")).toContainText("Your places cover it");
+  await page.getByTestId("today-cover").click();
+  await expect(page.getByTestId("places-after-LKR")).toHaveText("Rs 90,000");
+  await page.goBack();
   await addSpend(page, "500");
   await expect(page.getByTestId("free-money")).toHaveText("Rs 89,500");
   await expect(page.getByTestId("places-line")).toHaveText("In hand Rs 19,500 · Pan Asia Rs 70,000");
