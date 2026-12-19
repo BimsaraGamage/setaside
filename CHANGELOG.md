@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.45](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.44...setaside-v0.1.45) (2026-12-19)
+
+
+### Features
+
+* **today:** glance at whether the places cover what is set aside ([#195](https://github.com/BimsaraGamage/setaside/issues/195)) ([a75709e](https://github.com/BimsaraGamage/setaside/commit/a75709e8a66486083bdc592c7de188fbd971dad7))
+
 ## [0.1.44](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.43...setaside-v0.1.44) (2026-12-18)
 
 
