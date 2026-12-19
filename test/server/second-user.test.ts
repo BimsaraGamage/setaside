@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { app, buildHeader, PUBLIC_ROUTES } from "../../src/worker";
 import { agentCheck } from "../../src/worker/agent-check";
+import { lentOnly } from "../../src/worker/agent-keys";
 import { userCheck } from "../../src/worker/user-check";
 import { call, ownedTables, seedEveryTable, signIn } from "./helpers";
 
@@ -477,6 +478,18 @@ const probes: Record<string, Probe> = {
       }),
     },
   }),
+  "POST /api/agent/people": (o) => ({
+    path: "/api/agent/people",
+    init: {
+      body: JSON.stringify({
+        id: firstRow(o, "person_debt"),
+        direction: "lent",
+        personName: "x",
+        amountMinor: 1,
+        placeId: firstRow(o, "place"),
+      }),
+    },
+  }),
   // Must stay last: it really deletes the second user's own account (aimed at the
   // first user's id, which the route ignores), and the first user's rows must stay.
   "POST /api/account/delete": (o) => ({
@@ -504,7 +517,13 @@ function isPublic(path: string) {
 /** Every handler route of the app ("METHOD /path"), without middleware. */
 function appRoutes(): string[] {
   const keys = app.routes
-    .filter((r) => r.handler !== userCheck && r.handler !== agentCheck && r.handler !== buildHeader)
+    .filter(
+      (r) =>
+        r.handler !== userCheck &&
+        r.handler !== agentCheck &&
+        r.handler !== lentOnly &&
+        r.handler !== buildHeader,
+    )
     .map((r) => `${r.method} ${r.path}`);
   return [...new Set(keys)];
 }

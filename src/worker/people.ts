@@ -178,73 +178,79 @@ const settle = z.object({ settled: z.boolean() });
  * money lent (split like extra income); paybacks added on money borrowed;
  * Settled closes an entry. Undo of each is a delete or the opposite change.
  */
+export const addPersonDebt = new Hono<SignedIn>().post("/people", json(newDebt), async (c) => {
+  const { db, userId } = c.var;
+  const b = c.req.valid("json");
+  const now = await current(c);
+  if (!now) return c.json({ error: "not_set_up" as const }, 404);
+  const currency = b.currency ?? now.settings.spendingCurrency;
+  const problems: string[] = checkPersonDebt(
+    { ...b, currency },
+    { ...now.currencies, cycleStartedOn: now.cycle.startedOn },
+  );
+  if (b.direction === "borrowed" && !b.incomeId) problems.push("new_id");
+  if (!(await placesUsable(c, [{ placeId: b.placeId, currency }]))) problems.push("place");
+  if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
+  try {
+    await db.batch([
+      db.insert(personDebt).values({
+        id: b.id,
+        userId,
+        cycleId: now.cycle.id,
+        personName: b.personName,
+        direction: b.direction,
+        currency,
+        amountMinor: b.amountMinor,
+        madeOn: now.today,
+        // Money lent leaves its place here; money borrowed lands with its income.
+        placeId: b.direction === "lent" ? (b.placeId ?? null) : null,
+        backBy: b.backBy ?? null,
+      }),
+      ...(b.direction === "borrowed" && b.incomeId
+        ? [
+            db.insert(income).values({
+              id: b.incomeId,
+              userId,
+              cycleId: now.cycle.id,
+              kind: "borrowed",
+              currency,
+              amountMinor: b.amountMinor,
+              toSavingsMinor: b.toSavingsMinor,
+              receivedOn: now.today,
+              personDebtId: b.id,
+              placeId: b.placeId ?? null,
+            }),
+          ]
+        : []),
+      ...(b.direction === "borrowed" && b.payback
+        ? [
+            db.insert(commitment).values({
+              id: b.payback.id,
+              userId,
+              cycleId: now.cycle.id,
+              name: paybackName(b.personName),
+              kind: "person_payback",
+              currency,
+              plannedMinor: b.payback.plannedMinor,
+              dueOn: b.payback.dueOn,
+              personDebtId: b.id,
+            }),
+          ]
+        : []),
+    ]);
+  } catch {
+    // An id is already in use.
+    return c.json({ error: "conflict" as const }, 409);
+  }
+  return c.json({ ok: true as const }, 201);
+});
+
+/**
+ * The rest of People. Adding an entry is `addPersonDebt`, kept on its own so the agent
+ * part of the API (ADR 0005) records money lent through the very same route and checks.
+ */
 export const people = new Hono<SignedIn>()
-  .post("/people", json(newDebt), async (c) => {
-    const { db, userId } = c.var;
-    const b = c.req.valid("json");
-    const now = await current(c);
-    if (!now) return c.json({ error: "not_set_up" as const }, 404);
-    const currency = b.currency ?? now.settings.spendingCurrency;
-    const problems: string[] = checkPersonDebt(
-      { ...b, currency },
-      { ...now.currencies, cycleStartedOn: now.cycle.startedOn },
-    );
-    if (b.direction === "borrowed" && !b.incomeId) problems.push("new_id");
-    if (!(await placesUsable(c, [{ placeId: b.placeId, currency }]))) problems.push("place");
-    if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
-    try {
-      await db.batch([
-        db.insert(personDebt).values({
-          id: b.id,
-          userId,
-          cycleId: now.cycle.id,
-          personName: b.personName,
-          direction: b.direction,
-          currency,
-          amountMinor: b.amountMinor,
-          madeOn: now.today,
-          // Money lent leaves its place here; money borrowed lands with its income.
-          placeId: b.direction === "lent" ? (b.placeId ?? null) : null,
-          backBy: b.backBy ?? null,
-        }),
-        ...(b.direction === "borrowed" && b.incomeId
-          ? [
-              db.insert(income).values({
-                id: b.incomeId,
-                userId,
-                cycleId: now.cycle.id,
-                kind: "borrowed",
-                currency,
-                amountMinor: b.amountMinor,
-                toSavingsMinor: b.toSavingsMinor,
-                receivedOn: now.today,
-                personDebtId: b.id,
-                placeId: b.placeId ?? null,
-              }),
-            ]
-          : []),
-        ...(b.direction === "borrowed" && b.payback
-          ? [
-              db.insert(commitment).values({
-                id: b.payback.id,
-                userId,
-                cycleId: now.cycle.id,
-                name: paybackName(b.personName),
-                kind: "person_payback",
-                currency,
-                plannedMinor: b.payback.plannedMinor,
-                dueOn: b.payback.dueOn,
-                personDebtId: b.id,
-              }),
-            ]
-          : []),
-      ]);
-    } catch {
-      // An id is already in use.
-      return c.json({ error: "conflict" as const }, 409);
-    }
-    return c.json({ ok: true as const }, 201);
-  })
+  .route("/", addPersonDebt)
   .delete("/people/:id", async (c) => {
     const { db, mine } = c.var;
     const id = c.req.param("id");

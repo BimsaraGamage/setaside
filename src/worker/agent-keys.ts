@@ -1,9 +1,11 @@
 import { and, asc, count, eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { createMiddleware } from "hono/factory";
 import * as z from "zod";
 import { hashKey, KEY_START, newKey } from "./agent-check";
 import { agentKey } from "./db/schema";
 import { json } from "./json";
+import { addPersonDebt } from "./people";
 import { addSpend } from "./spends";
 import type { SignedIn } from "./user-check";
 import { readForWrite } from "./write-read";
@@ -65,9 +67,20 @@ const IN_USE = (table: "place" | "pot" | "card", order: string) =>
   `select id, name, currency from ${table} where user_id = ?1 and archived = 0 order by ${order}`;
 
 /**
+ * Money lent only (ADR 0005): an agent never records money borrowed, which brings
+ * in income and a payback commitment. The body is read once and kept for the route.
+ */
+export const lentOnly = createMiddleware<SignedIn>(async (c, next) => {
+  const body = (await c.req.json().catch(() => null)) as { direction?: unknown } | null;
+  if (body?.direction !== "lent") return c.json({ error: "lent_only" as const }, 400);
+  await next();
+});
+
+/**
  * The agent part of the API (ADR 0005), behind the agent check: what an agent
- * needs to pick where a spend came from, and saving the spend itself, through
- * the same route and checks as the app (`addSpend`).
+ * needs to pick where a spend came from, saving the spend itself, and money lent
+ * to a person (I lent money), each through the same route and checks as the app
+ * (`addSpend`, `addPersonDebt`).
  */
 export const agentRoutes = new Hono<SignedIn>()
   .get("/choices", async (c) => {
@@ -84,4 +97,6 @@ export const agentRoutes = new Hono<SignedIn>()
     if (!now) return c.json({ error: "not_set_up" as const }, 404);
     return c.json({ today: now.today, spendingCurrency: now.settings.spendingCurrency, places, pots, cards });
   })
-  .route("/", addSpend);
+  .route("/", addSpend)
+  .use("/people", lentOnly)
+  .route("/", addPersonDebt);
