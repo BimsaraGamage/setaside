@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.48](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.47...setaside-v0.1.48) (2026-12-19)
+
+
+### Features
+
+* **past:** day check, every event of a day and whether it got recorded ([#202](https://github.com/BimsaraGamage/setaside/issues/202)) ([ab66d51](https://github.com/BimsaraGamage/setaside/commit/ab66d51d66dbaf043f423aa86f4f6306ab79698e))
+
 ## [0.1.47](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.46...setaside-v0.1.47) (2026-12-19)
 
 
