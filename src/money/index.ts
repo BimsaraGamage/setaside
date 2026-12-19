@@ -9,6 +9,7 @@ export * from "./commitment";
 export * from "./conversion";
 export * from "./cycle";
 export * from "./cycle-close";
+export * from "./day-check";
 export * from "./days";
 export * from "./first-use";
 export * from "./next-cycle";

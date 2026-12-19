@@ -937,3 +937,33 @@ export const feedback = sqliteTable(
   },
   (t) => [index("feedback_user_id_idx").on(t.userId), index("feedback_status_idx").on(t.status, t.createdAt)],
 );
+
+/**
+ * An event of a day sent in by an agent (SAB-115, ADR 0006): a bank message it read, a laptop
+ * session, a shared work item. The Day check shows it with whether it got recorded.
+ */
+export const dayEvent = sqliteTable(
+  "day_event",
+  {
+    id: text("id").primaryKey(),
+    userId: ownerColumn(),
+    /** The sender's own id for it: sending it again changes the same row. */
+    ref: text("ref").notNull(),
+    /** The sender's label: "Bank message", "Purse". */
+    kind: text("kind").notNull(),
+    day: text("day").notNull(),
+    /** "HH:MM" in the home time zone, if known. */
+    at: text("at"),
+    title: text("title").notNull(),
+    /** Recorded once a spend or money lent of this amount and currency is in Setaside that day. */
+    amountMinor: integer("amount_minor").notNull(),
+    currency: text("currency").notNull(),
+    /** His own mark in the app; a resend keeps it. */
+    mark: text("mark", { enum: ["recorded", "not_needed"] }),
+    ...appTimestamps,
+  },
+  (t) => [
+    uniqueIndex("day_event_user_ref_idx").on(t.userId, t.ref),
+    index("day_event_user_day_idx").on(t.userId, t.day),
+  ],
+);

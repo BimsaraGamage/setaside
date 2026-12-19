@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import * as z from "zod";
 import { hashKey, KEY_START, newKey } from "./agent-check";
+import { addEvents } from "./day-check";
 import { agentKey } from "./db/schema";
 import { json } from "./json";
 import { addPersonDebt } from "./people";
@@ -80,7 +81,7 @@ export const lentOnly = createMiddleware<SignedIn>(async (c, next) => {
  * The agent part of the API (ADR 0005), behind the agent check: what an agent
  * needs to pick where a spend came from, saving the spend itself, and money lent
  * to a person (I lent money), each through the same route and checks as the app
- * (`addSpend`, `addPersonDebt`).
+ * (`addSpend`, `addPersonDebt`), and the events of a day for the Day check (`addEvents`, ADR 0006).
  */
 export const agentRoutes = new Hono<SignedIn>()
   .get("/choices", async (c) => {
@@ -99,4 +100,5 @@ export const agentRoutes = new Hono<SignedIn>()
   })
   .route("/", addSpend)
   .use("/people", lentOnly)
-  .route("/", addPersonDebt);
+  .route("/", addPersonDebt)
+  .route("/", addEvents);

@@ -7,6 +7,7 @@ import { getAuth, googleConfigured } from "./auth";
 import { cards } from "./cards";
 import { commitments } from "./commitments";
 import { conversions } from "./conversions";
+import { dayCheckRoutes } from "./day-check";
 import { dayChoices } from "./day-choices";
 import { deleteAccount } from "./delete-account";
 import { dataExport } from "./export";
@@ -64,7 +65,8 @@ const signedIn = new Hono<SignedIn>()
   .route("/", feedbackRoutes)
   .route("/", deleteAccount)
   .route("/", salaryDay)
-  .route("/", agentKeys);
+  .route("/", agentKeys)
+  .route("/", dayCheckRoutes);
 
 /**
  * Agent API (ADR 0005): every route here runs behind the agent check, which takes an

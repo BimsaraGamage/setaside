@@ -490,6 +490,22 @@ const probes: Record<string, Probe> = {
       }),
     },
   }),
+  // Day check (SAB-115): a session reads and marks only its own events; only a key sends them.
+  "GET /api/day-check": () => ({ path: "/api/day-check?day=2026-11-12" }),
+  "POST /api/day-check/:id/mark": (o) => ({
+    path: `/api/day-check/${firstRow(o, "day_event")}/mark`,
+    init: { body: JSON.stringify({ mark: "not_needed" }) },
+  }),
+  "POST /api/agent/events": () => ({
+    path: "/api/agent/events",
+    init: {
+      body: JSON.stringify({
+        events: [
+          { ref: "seed-event", kind: "x", day: "2026-11-12", title: "x", amountMinor: 1, currency: "LKR" },
+        ],
+      }),
+    },
+  }),
   // Must stay last: it really deletes the second user's own account (aimed at the
   // first user's id, which the route ignores), and the first user's rows must stay.
   "POST /api/account/delete": (o) => ({

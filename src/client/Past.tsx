@@ -151,6 +151,15 @@ export function PastList({ data }: { data: Ready }) {
   return (
     <>
       <h1>Past</h1>
+      <section className="card day-check-row" aria-label="Day check">
+        <a className="li tap link" href="#DayCheck" data-testid="day-check-link">
+          <span className="grow">
+            Day check
+            <span className="tiny mute block">Every event of a day, and whether it got recorded</span>
+          </span>
+          <span className="small mute">›</span>
+        </a>
+      </section>
       <Loading state={state} retry={retry}>
         {({ cycles }) =>
           cycles.length === 0 ? (
