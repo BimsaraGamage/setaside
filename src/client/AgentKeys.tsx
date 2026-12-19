@@ -71,8 +71,8 @@ export function AgentKeys() {
     <section className="card" aria-labelledby="agent-keys-h">
       <h3 id="agent-keys-h">Agent keys</h3>
       <p className="tiny mute">
-        A key lets an agent you trust, like Claude, save spends for you. It can see your places, pots and
-        cards to pick from, and nothing else.
+        A key lets an agent you trust, like Claude, save spends and money you lend to people for you. It can
+        see your places, pots and cards to pick from, and nothing else.
       </p>
       {keys?.map((k) => (
         <div className="li" key={k.id}>

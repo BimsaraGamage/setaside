@@ -195,6 +195,44 @@ describe("agent keys (ADR 0005, spec 13)", () => {
     expect(list.keys[0]?.lastUsedAt).not.toBeNull();
   });
 
+  it("records money lent to a person from a place, and never money borrowed", async () => {
+    const u = await setUp();
+    const { key } = await makeKey(u.cookie);
+    await env.DB.prepare("delete from person_debt where user_id = ?").bind(u.id).run();
+    const id = crypto.randomUUID();
+    const lent = { id, direction: "lent", personName: " Dilka ", amountMinor: 30_000, placeId: u.purse };
+    const res = await withKey(key, "POST", "/api/agent/people", lent);
+    expect(res.status).toBe(201);
+    const row = await env.DB.prepare(
+      "select person_name, direction, amount_minor, place_id, made_on from person_debt where id = ? and user_id = ?",
+    )
+      .bind(id, u.id)
+      .first();
+    expect(row).toEqual({
+      person_name: "Dilka",
+      direction: "lent",
+      amount_minor: 30_000,
+      place_id: u.purse,
+      made_on: today(),
+    });
+
+    // Sent again: the id is taken, nothing doubles.
+    expect((await withKey(key, "POST", "/api/agent/people", lent)).status).toBe(409);
+
+    const borrowed = await withKey(key, "POST", "/api/agent/people", {
+      id: crypto.randomUUID(),
+      direction: "borrowed",
+      personName: "Dilka",
+      amountMinor: 100,
+      incomeId: crypto.randomUUID(),
+    });
+    expect(borrowed.status).toBe(400);
+    expect(await borrowed.json()).toEqual({ error: "lent_only" });
+    expect(
+      await env.DB.prepare("select count(*) as n from person_debt where user_id = ?").bind(u.id).first("n"),
+    ).toBe(1);
+  });
+
   it("opens nothing else: no app routes, no key routes, no sign-in", async () => {
     const u = await setUp();
     const { key } = await makeKey(u.cookie);
@@ -205,6 +243,11 @@ describe("agent keys (ADR 0005, spec 13)", () => {
       ["GET", "/api/agent-keys"],
       ["POST", "/api/agent-keys", { name: "more" }],
       ["PATCH", `/api/spends/${crypto.randomUUID()}`, { amountMinor: 1 }],
+      [
+        "POST",
+        "/api/people",
+        { id: crypto.randomUUID(), direction: "lent", personName: "x", amountMinor: 1 },
+      ],
       ["POST", "/api/account/delete", { confirm: "DELETE" }],
     ] as const) {
       const res = await withKey(key, method, path, body);
