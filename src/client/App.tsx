@@ -523,6 +523,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
           commitments={commitments}
           savings={savings}
           people={people}
+          places={places}
           onSpendForm={(prefill) => {
             setSheet({ today: tell.today, prefill });
             setTell(null);

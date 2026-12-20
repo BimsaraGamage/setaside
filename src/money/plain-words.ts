@@ -53,11 +53,15 @@ export type Told =
       cardId: string | null;
       note: string | null;
       oneOff: boolean;
+      /** The time of day, "HH:MM", when a bank message says it (SAB-123); else the save time. */
+      at?: string | null;
     })
   | (Base & { kind: "payment"; commitmentId: string })
   | (Base & { kind: "income"; note: string | null })
   | (Base & { kind: "lent" | "borrowed"; personName: string })
-  | (Base & { kind: "gotBack"; personId: string });
+  | (Base & { kind: "gotBack"; personId: string })
+  /** Move money (SAB-123, from a pasted ATM message): out of `placeId` into `toPlaceId`, same currency. */
+  | (Base & { kind: "move"; toPlaceId: string | null });
 
 /** Things a sentence can't do yet (SAB-120): each has its own guided page. */
 export type TellCant = "salary" | "savings" | "dollars" | "edit";
@@ -382,6 +386,7 @@ export function checkTold(e: Told, names: TellNames): string[] {
   const out: string[] = [];
   const mine = [names.spendingCurrency, ...(names.salaryCurrency ? [names.salaryCurrency] : [])];
   const known = (list: TellName[], id: string | null) => id === null || list.some((x) => x.id === id);
+  if (e.kind === "move") return checkMove(e, names);
   if (!(TOLD_KINDS as readonly string[]).includes(e.kind)) return ["kind"];
   if (!mine.includes(e.currency)) out.push("currency");
   const needsAmount = e.kind !== "spend" && e.kind !== "payment";
@@ -400,5 +405,21 @@ export function checkTold(e: Told, names: TellNames): string[] {
   if (e.kind === "payment" && !names.bills.some((b) => b.id === e.commitmentId)) out.push("commitmentId");
   if (e.kind === "gotBack" && !names.people.some((p) => p.id === e.personId)) out.push("personId");
   if ((e.kind === "lent" || e.kind === "borrowed") && !e.personName.trim()) out.push("personName");
+  return out;
+}
+
+/** A move: an amount between two different places of the user, both in its currency. */
+function checkMove(e: Extract<Told, { kind: "move" }>, names: TellNames): string[] {
+  const out: string[] = [];
+  const ok = (id: string | null) => names.places.some((p) => p.id === id && p.currency === e.currency);
+  if (
+    e.amountMinor === null ||
+    !Number.isSafeInteger(e.amountMinor) ||
+    e.amountMinor <= 0 ||
+    e.amountMinor >= 1e15
+  )
+    out.push("amountMinor");
+  if (!ok(e.placeId)) out.push("placeId");
+  if (!ok(e.toPlaceId) || e.toPlaceId === e.placeId) out.push("toPlaceId");
   return out;
 }

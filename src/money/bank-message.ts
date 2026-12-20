@@ -8,7 +8,8 @@
  * so they give null and nothing is asked.
  */
 import { minorDigits } from "./amount";
-import { readAmounts, type TellName } from "./plain-words";
+import type { Day } from "./days";
+import { readAmounts, type TellName, type TellNames, type Told } from "./plain-words";
 
 /** What the reader knows of the user: his places and cards in use. */
 export interface BankNames {
@@ -112,4 +113,150 @@ export function readBankMessage(message: string, from: string, names: BankNames)
   const cardId = named(names.cards, from, text, currency);
   const placeId = cardId ? null : named(names.places, from, text, currency);
   return { amountMinor, currency, shop, title: shop ?? "Bank payment", placeId, cardId };
+}
+
+// ── Pasted into Tell it (SAB-123) ──────────────────────────────────────────────
+
+export interface CashOut {
+  amountMinor: number;
+  currency: string;
+  /** The bank place the message names; null when it names none of his. */
+  fromPlaceId: string | null;
+  /** The day and time the message says, when it says them. */
+  on: Day | null;
+  at: string | null;
+}
+
+/** Cash out of an ATM: money moving from a bank place to cash, not a spend. */
+const CASH_OUT = /\b(?:atm|cash\s*withdraw(?:n|al)?|withdraw(?:n|al))\b/i;
+/** Not money gone after all, or not a withdrawal. */
+const NOT_CASH_OUT =
+  /\b(?:otp|one[- ]time|verification|passcode|declined|failed|unsuccessful|insufficient|rejected|refund(?:ed)?|revers(?:ed|al)|purchase|pos)\b/i;
+/** A bank message rather than plain words: an account or card, and a bank's verb. */
+const BANK_WORDS = /\b(?:a\/c|acc(?:oun)?t|card)\b/i;
+const BANK_VERBS = /\b(?:debited|credited|withdraw(?:n|al)?|atm|purchase|approved|transaction|txn)\b/i;
+/** Names a place that holds cash. */
+const CASH_PLACE = /\b(?:cash|purse|wallet)\b/i;
+
+/** "20/12/2026", "20-12-26": day first, as Sri Lankan banks write it. */
+function dayIn(text: string): Day | null {
+  const m = /\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/.exec(text);
+  if (!m) return null;
+  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3]!.length === 2 ? `20${m[3]}` : m[3])];
+  const date = new Date(Date.UTC(y, mo - 1, d));
+  if (date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
+  return date.toISOString().slice(0, 10);
+}
+
+function timeIn(text: string): string | null {
+  const m = /(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/.exec(text);
+  return m ? `${m[1]!.padStart(2, "0")}:${m[2]}` : null;
+}
+
+/** The amount the message moves: the first with a currency that is not a balance or limit. */
+function amountIn(text: string): { amountMinor: number; currency: string } | null {
+  const amount = readAmounts(text).find((a) => a.said && !BALANCE_BEFORE.test(text.slice(0, a.start)));
+  if (!amount?.said || amount.power !== 0) return null;
+  const currency = CURRENCY_OF[amount.said] ?? amount.said;
+  const amountMinor = minorOf(amount.digits, currency);
+  return amountMinor === null ? null : { amountMinor, currency };
+}
+
+/** The ATM withdrawal this bank message is, or null. */
+export function readCashOut(message: string, from: string, names: BankNames): CashOut | null {
+  const text = plainMessage(message);
+  if (!CASH_OUT.test(text) || NOT_CASH_OUT.test(text)) return null;
+  if (IN.test(text) && !/\b(?:debited|withdrawn|withdrawal)\b/i.test(text)) return null;
+  const amount = amountIn(text);
+  if (!amount) return null;
+  return {
+    ...amount,
+    fromPlaceId: named(names.places, from, text, amount.currency),
+    on: dayIn(text),
+    at: timeIn(text),
+  };
+}
+
+/** Rupee ATMs pay out in hundreds: the rupees over the last hundred are the bank's fee. */
+const NOTES_OF: Record<string, number> = { LKR: 100 };
+
+/**
+ * A bank message pasted into Tell it (SAB-123): an ATM withdrawal → Move money from the bank into
+ * the cash place (and its fee as a spend); a spend message → a spend. Null for plain words, or a
+ * bank message that is neither, so the plain-words reader goes on.
+ */
+export function readToldBank(text: string, names: TellNames): Told[] | null {
+  if (!BANK_WORDS.test(text) || !BANK_VERBS.test(text)) return null;
+  const mine = [names.spendingCurrency, ...(names.salaryCurrency ? [names.salaryCurrency] : [])];
+  const dayOf = (on: Day | null, unsure: string[]): Day => {
+    if (on && on >= names.cycleStartedOn && on <= names.today) return on;
+    if (on) unsure.push("on");
+    return names.today;
+  };
+
+  const cash = readCashOut(text, "", names);
+  if (cash) {
+    if (!mine.includes(cash.currency)) return null;
+    const unsure: string[] = [];
+    const on = dayOf(cash.on, unsure);
+    const cashPlaces = names.places.filter(
+      (p) => p.currency === cash.currency && p.id !== cash.fromPlaceId && CASH_PLACE.test(p.name),
+    );
+    const toPlaceId = cashPlaces.length === 1 ? (cashPlaces[0]?.id ?? null) : null;
+    if (!cash.fromPlaceId) unsure.push("placeId");
+    if (!toPlaceId) unsure.push("toPlaceId");
+    const notes = NOTES_OF[cash.currency];
+    const unit = notes ? notes * 10 ** minorDigits(cash.currency) : 0;
+    const fee = unit ? cash.amountMinor % unit : 0;
+    const moved = cash.amountMinor - fee;
+    if (moved <= 0) return null;
+    const out: Told[] = [
+      {
+        kind: "move",
+        amountMinor: moved,
+        currency: cash.currency,
+        on,
+        placeId: cash.fromPlaceId,
+        toPlaceId,
+        unsure,
+      },
+    ];
+    if (fee > 0)
+      out.push({
+        kind: "spend",
+        amountMinor: fee,
+        currency: cash.currency,
+        on,
+        at: on === cash.on ? cash.at : null,
+        placeId: cash.fromPlaceId,
+        potId: null,
+        cardId: null,
+        note: "ATM fee",
+        oneOff: true,
+        unsure: ["amountMinor"],
+      });
+    return out;
+  }
+
+  const spend = readBankMessage(text, "", names);
+  if (!spend || !mine.includes(spend.currency)) return null;
+  const plain = plainMessage(text);
+  const said = dayIn(plain);
+  const unsure: string[] = [];
+  const on = dayOf(said, unsure);
+  return [
+    {
+      kind: "spend",
+      amountMinor: spend.amountMinor,
+      currency: spend.currency,
+      on,
+      at: on === said ? timeIn(plain) : null,
+      placeId: spend.placeId,
+      potId: null,
+      cardId: spend.cardId,
+      note: spend.shop,
+      oneOff: false,
+      unsure,
+    },
+  ];
 }
