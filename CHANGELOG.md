@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.55](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.54...setaside-v0.1.55) (2026-12-20)
+
+
+### Bug Fixes
+
+* **spend:** keep the Add a spend sheet inside the phone's width ([#217](https://github.com/BimsaraGamage/setaside/issues/217)) ([259c4b7](https://github.com/BimsaraGamage/setaside/commit/259c4b79f7b5cb0254bcbefe13373067566bd4e4))
+
 ## [0.1.54](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.53...setaside-v0.1.54) (2026-12-20)
 
 
