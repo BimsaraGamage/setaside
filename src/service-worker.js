@@ -81,20 +81,64 @@ self.addEventListener("push", (event) => {
   } catch {
     message.body = event.data?.text() ?? "";
   }
+  // A bank message to add (SAB-119) gets its own notification with Add and Skip; a tap opens it to
+  // change. Phones that show no buttons (iPhone) open it on a tap, where the same three choices are.
+  const ask = message.ask;
   event.waitUntil(
     self.registration.showNotification(message.title, {
       body: message.body,
       icon: "/icon-192.png",
       badge: "/icon-192.png",
-      tag: "setaside-reminders",
-      data: { url: message.url },
+      tag: message.tag ?? "setaside-reminders",
+      data: { url: message.url, ask },
+      ...(ask
+        ? {
+            actions: [
+              ...(ask.canAdd ? [{ action: "add", title: "Add" }] : []),
+              { action: "skip", title: "Skip" },
+            ],
+          }
+        : {}),
     }),
   );
 });
 
+/** Add or Skip pressed on a bank message (SAB-119): sent straight from here, with his sign-in cookie. */
+async function answerAsk(action, ask, url) {
+  const send = (path, body) =>
+    fetch(path, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  try {
+    const res =
+      action === "add"
+        ? await send("/api/spends", ask.spend)
+        : await send(`/api/day-check/${ask.eventId}/mark`, { mark: "not_needed" });
+    // Already added (pressed in the app too) answers 200; anything else, offer to do it in the app.
+    if (res.ok) return;
+  } catch {
+    // No signal: the same note below, so it is not lost.
+  }
+  await self.registration.showNotification(action === "add" ? "Couldn't add it" : "Couldn't skip it", {
+    body: "Tap to do it in Setaside.",
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
+    tag: `ask-${ask.eventId}`,
+    data: { url },
+  });
+}
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = new URL(event.notification.data?.url ?? "/", self.location.origin).href;
+  const ask = event.notification.data?.ask;
+  if (ask && (event.action === "add" || event.action === "skip")) {
+    event.waitUntil(answerAsk(event.action, ask, url));
+    return;
+  }
   event.waitUntil(
     (async () => {
       const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });

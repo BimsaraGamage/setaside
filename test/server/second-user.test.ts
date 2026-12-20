@@ -514,6 +514,11 @@ const probes: Record<string, Probe> = {
       }),
     },
   }),
+  "GET /api/bank-asks": () => ({ path: "/api/bank-asks" }),
+  "POST /api/agent/sms": () => ({
+    path: "/api/agent/sms",
+    init: { body: JSON.stringify({ from: "LOTUSBANK", text: "Purchase at TEA HUT for LKR 1.00" }) },
+  }),
   // Must stay last: it really deletes the second user's own account (aimed at the
   // first user's id, which the route ignores), and the first user's rows must stay.
   "POST /api/account/delete": (o) => ({

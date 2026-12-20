@@ -29,6 +29,10 @@ export interface PushMessage {
   body: string;
   /** Opened when the notification is tapped. */
   url: string;
+  /** Its own notification (a bank message to add, SAB-119); reminders share one and replace each other. */
+  tag?: string;
+  /** A bank message to add (SAB-119): the notification's Add saves this spend, Skip marks the event. */
+  ask?: object;
 }
 
 /** Keep an undelivered push this long (seconds): a morning summary is stale by the evening. */

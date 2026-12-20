@@ -24,6 +24,10 @@ export type SpendPrefill = Partial<
 > & {
   /** The amount as typed (the form reads it in the spend's currency). */
   amountText?: string;
+  /** The spend's own id (a bank message to add, SAB-119): saved once, however often it is added. */
+  id?: string;
+  /** The time of day it was spent, "HH:MM" (a bank message's time). */
+  spentAt?: string | null;
 };
 
 /** The user's own names, as the rules and the fallback's check read them (SAB-121). */

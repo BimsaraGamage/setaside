@@ -135,6 +135,13 @@ h3 + .li {
 .li.tap {
   cursor: pointer;
 }
+/* A bank message to add: name and amount on one line, its buttons on the next. */
+.li.ask {
+  flex-wrap: wrap;
+}
+.ask-do {
+  flex-basis: 100%;
+}
 .grow {
   flex: 1;
 }

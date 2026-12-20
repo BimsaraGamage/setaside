@@ -1,6 +1,8 @@
 import { useEffect, useReducer, useState } from "react";
 import { todayIn } from "../money";
+import { api } from "./api";
 import { authClient } from "./auth";
+import { askPrefill, type BankAsk, BankAsksCard, useBankAsks } from "./BankAsks";
 import { CardPage, cardActions } from "./Cards";
 import { ChangeDollarsPage, conversionActions } from "./ChangeDollars";
 import { commitmentActions } from "./commitment-actions";
@@ -166,6 +168,43 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
   const [sheet, setSheet] = useState<{ today: string; editing?: Spend; prefill?: SpendPrefill } | null>(null);
   /** Tell it (SAB-121): a sentence in plain words, opened from the spend sheet. */
   const [tell, setTell] = useState<{ today: string } | null>(null);
+  /** Bank messages to add (SAB-119): read again whenever Today's data changes. */
+  const bank = useBankAsks(data);
+  const zoneOf = () => data?.settings?.homeTimeZone ?? "UTC";
+  const askActions = {
+    add: async (a: BankAsk) => {
+      const s = a.spend;
+      await spends.add(s.id, a.currency, {
+        spentOn: s.spentOn,
+        spentAt: s.spentAt,
+        amountMinor: s.amountMinor,
+        note: s.note ?? "",
+        potId: null,
+        cardId: s.cardId,
+        placeId: s.placeId,
+        oneOff: false,
+        toFinish: false,
+      });
+      await bank.reload();
+    },
+    change: (a: BankAsk) => setSheet({ today: todayIn(zoneOf(), Date.now()), prefill: askPrefill(a) }),
+    skip: async (a: BankAsk) => {
+      const res = await api.api["day-check"][":id"].mark
+        .$post({ param: { id: a.eventId }, json: { mark: "not_needed" } })
+        .catch(() => null);
+      if (!res?.ok) toaster.say("Couldn't skip it. Check the connection.");
+      await bank.reload();
+    },
+  };
+  // A tap on a bank message's notification opens "/?ask=<id>": the spend sheet, filled in.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("ask");
+    if (!id || !data?.settings) return;
+    const ask = bank.asks.find((a) => a.eventId === id);
+    if (!ask) return;
+    window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+    setSheet({ today: todayIn(data.settings.homeTimeZone, Date.now()), prefill: askPrefill(ask) });
+  }, [bank.asks, data]);
 
   useEffect(() => {
     const on = () => setRoute(routeFromHash());
@@ -243,6 +282,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             reminders={reminders}
             offlineSince={offlineSince}
           >
+            <BankAsksCard asks={bank.asks} actions={askActions} />
             <UnsentCards
               data={ready}
               state={unsent.state}
@@ -439,7 +479,10 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             setTell({ today: sheet.today });
             setSheet(null);
           }}
-          onClose={() => setSheet(null)}
+          onClose={() => {
+            setSheet(null);
+            if (sheet.prefill?.id) void bank.reload();
+          }}
         />
       )}
       {tell && (

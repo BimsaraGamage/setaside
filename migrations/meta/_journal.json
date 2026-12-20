@@ -281,6 +281,13 @@
       "when": 1797714117695,
       "tag": "0039_day_events",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1797733699025,
+      "tag": "0040_bank_messages",
+      "breakpoints": true
     }
   ]
 }
