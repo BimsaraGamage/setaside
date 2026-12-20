@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.51](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.50...setaside-v0.1.51) (2026-12-20)
+
+
+### Features
+
+* **people:** fix a Got it back in place ([#208](https://github.com/BimsaraGamage/setaside/issues/208)) ([0047145](https://github.com/BimsaraGamage/setaside/commit/004714562b692dc4ed8f8360ca07c61ebe5b6e35))
+
 ## [0.1.50](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.49...setaside-v0.1.50) (2026-12-20)
 
 
