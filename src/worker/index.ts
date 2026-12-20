@@ -4,6 +4,7 @@ import { Hono, type MiddlewareHandler } from "hono";
 import { agentCheck } from "./agent-check";
 import { agentKeys, agentRoutes } from "./agent-keys";
 import { getAuth, googleConfigured } from "./auth";
+import { bankAsks } from "./bank-messages";
 import { cards } from "./cards";
 import { commitments } from "./commitments";
 import { conversions } from "./conversions";
@@ -66,7 +67,8 @@ const signedIn = new Hono<SignedIn>()
   .route("/", deleteAccount)
   .route("/", salaryDay)
   .route("/", agentKeys)
-  .route("/", dayCheckRoutes);
+  .route("/", dayCheckRoutes)
+  .route("/", bankAsks);
 
 /**
  * Agent API (ADR 0005): every route here runs behind the agent check, which takes an

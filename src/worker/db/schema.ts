@@ -960,10 +960,21 @@ export const dayEvent = sqliteTable(
     currency: text("currency").notNull(),
     /** His own mark in the app; a resend keeps it. */
     mark: text("mark", { enum: ["recorded", "not_needed"] }),
+    /** A bank message the phone forwarded (SAB-119): the sender's name ("LOTUSBANK"), never the message. */
+    sender: text("sender"),
+    /** A message to add (SAB-119): he is asked to add it as it is, change it or skip it, until he answers. */
+    asks: integer("asks", { mode: "boolean" }).notNull().default(false),
+    /** The spend Add makes: its id comes from `ref`, so adding twice saves once. */
+    spendId: text("spend_id"),
+    /** The spend the message most likely is: the shop as the note, the place or card it names. */
+    note: text("note"),
+    placeId: text("place_id"),
+    cardId: text("card_id"),
     ...appTimestamps,
   },
   (t) => [
     uniqueIndex("day_event_user_ref_idx").on(t.userId, t.ref),
+    index("day_event_user_sender_idx").on(t.userId, t.sender),
     index("day_event_user_day_idx").on(t.userId, t.day),
   ],
 );

@@ -89,7 +89,7 @@ export function SpendSheet({
   const zone = data.settings.homeTimeZone;
   const clock = useTimeOfDay(zone);
   const [timePick, setTimePick] = useState<string | null | undefined>(
-    editing ? (editing.spentAt ?? null) : undefined,
+    editing ? (editing.spentAt ?? null) : prefill?.spentAt,
   );
   // Only unsent spends can be changed offline (spec 11).
   const waits = offline && editing !== undefined && !editing.unsent;
@@ -200,7 +200,9 @@ export function SpendSheet({
     const d = { spentOn, spentAt, amountMinor, note: draft.note, potId, cardId, placeId, oneOff, toFinish };
     // The next spend starts on this place (a card spend leaves the choice as it was).
     if (cardId === null && placeChoices.length > 0) rememberPlace(data.places, cur, placeId);
-    return run(() => (editing ? actions.change(editing, cur, d) : actions.add(newId(), cur, d)));
+    return run(() =>
+      editing ? actions.change(editing, cur, d) : actions.add(prefill?.id ?? newId(), cur, d),
+    );
   };
 
   return (
