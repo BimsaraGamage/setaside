@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { signInToToday } from "./helpers";
+import { signInFreshToToday, signInToToday } from "./helpers";
 
 // Journey: add a spend (spec 16, backlog item 4). Notes are unique per run,
 // because a local run shares one demo user between the two browsers.
@@ -89,7 +89,15 @@ test("add a spend, undo it, add it again, change it on Money › Spends, delete 
 for (const width of [320, 411]) {
   test(`the Add a spend sheet fits a ${width} px phone with no sideways scroll`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await signInToToday(page);
+    await signInFreshToToday(page);
+    // A place with a long name, as in real use: its Paid from select is as wide as its longest name.
+    const place = {
+      id: crypto.randomUUID(),
+      name: "Commercial Bank salary account (main)",
+      balance: { id: crypto.randomUUID(), amountMinor: 2_000_000 },
+    };
+    expect((await page.request.post("/api/places", { data: place })).ok()).toBe(true);
+    await page.reload();
     await page.getByRole("button", { name: "Add a spend" }).click();
     const sheet = page.getByRole("dialog", { name: "Add a spend" });
     await expect(sheet).toBeVisible();

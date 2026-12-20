@@ -302,8 +302,14 @@ main.with-tabs > * {
   grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
 }
+/* A chip never grows past the sheet: a long place name is cut with "…" instead (SAB-124). */
+.sheet .chip {
+  min-width: 0;
+  max-width: 100%;
+}
 .sheet .chip select {
   max-width: 100%;
+  text-overflow: ellipsis;
 }
 .sheet h2 {
   margin: 0;
