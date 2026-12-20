@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.52](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.51...setaside-v0.1.52) (2026-12-20)
+
+
+### Features
+
+* **spend:** bank messages ask to be added, from the phone's SMS forwarder ([#210](https://github.com/BimsaraGamage/setaside/issues/210)) ([e4c237b](https://github.com/BimsaraGamage/setaside/commit/e4c237b5e748da1b2dbdf3a0cce7b5339a24eac6))
+
 ## [0.1.51](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.50...setaside-v0.1.51) (2026-12-20)
 
 
