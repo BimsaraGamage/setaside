@@ -611,8 +611,11 @@ export const NET_WAITS_MS = [3000, 10_000];
 // once a day. Before the first call `deps.cloudflareReady` (when given) looks for a token or a login file; a login
 // that can't be used shows as wrangler's non-interactive error on the first call, which stops the pass the same
 // way. Writes owed stay owed (see "A dropped connection"). The token itself is a person's step, never the job's.
+// Quiet is not silent (SAB-125): each time the line is said, the owner is also told (`deps.notify`), so a dead key
+// can't hold feedback unseen for days.
 
 export const NO_TOKEN_LINE = "Off: no Cloudflare token for wrangler, skipping this pass";
+export const NO_TOKEN_NOTE = "Setaside feedback is paused: the Cloudflare key stopped working";
 const NO_TOKEN = /non-interactive environment, it's necessary to set a CLOUDFLARE_API_TOKEN/;
 
 /** wrangler's error when it has no token and can't ask for a login. */
@@ -635,6 +638,7 @@ function noToken(deps) {
   }
   if (!said) {
     deps.say(NO_TOKEN_LINE);
+    deps.notify(NO_TOKEN_NOTE, "New feedback waits until the job's Cloudflare key works again.");
     deps.log({ at: new Date(deps.now()).toISOString(), run: "pass", result: "no-cloudflare-token" });
     writeFileSync(mark, String(deps.now()));
   }
