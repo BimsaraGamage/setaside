@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.49](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.48...setaside-v0.1.49) (2026-12-20)
+
+
+### Features
+
+* **spend:** tell it in plain words ([#204](https://github.com/BimsaraGamage/setaside/issues/204)) ([7dc16e7](https://github.com/BimsaraGamage/setaside/commit/7dc16e78eb730e1ebc5381677bcab8ef4dc3af93))
+
 ## [0.1.48](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.47...setaside-v0.1.48) (2026-12-19)
 
 
