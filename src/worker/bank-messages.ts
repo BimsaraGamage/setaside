@@ -129,15 +129,24 @@ interface Names {
   currency: string;
 }
 
+/** A bank message to take in: the forwarder's (with its sender and stamp) or one shared in the app. */
+interface Incoming {
+  text: string;
+  from: string;
+  at: number;
+}
+
+type Taken =
+  | { saved: false; why: "not_set_up" | "not_a_spend" }
+  | { saved: false; why: "already"; eventId: string }
+  | { saved: true; ask: BankAsk | null };
+
 /**
- * `POST /api/agent/sms` (SAB-119), behind the agent check: one forwarded SMS. Always 200 unless
- * the body is wrong, so the forwarder never retries one that is not a spend. Sent again (the
- * forwarder retries), the same message changes nothing and asks nothing.
+ * One bank message into a Day check event (SAB-119; shared ones SAB-118): read by the rules, kept
+ * without its text, and an ask made unless the Day check already finds it recorded. Seen before
+ * (same ref, however it came): nothing changes.
  */
-export const smsRoute = new Hono<SignedIn>().post("/sms", json(forwarded), async (c) => {
-  const { userId } = c.var;
-  const d1 = c.var.db.$client;
-  const sms = c.req.valid("json");
+async function takeMessage(d1: D1Database, userId: string, sms: Incoming): Promise<Taken> {
   const ref = await messageRef(sms.text);
   const sender = sms.from.slice(0, 40);
   const [settingsR, placesR, cardsR, hadR, lastR] = await d1.batch([
@@ -148,8 +157,9 @@ export const smsRoute = new Hono<SignedIn>().post("/sms", json(forwarded), async
     d1.prepare(LAST_ANSWER).bind(userId, sender),
   ]);
   const settings = settingsR?.results[0] as { spendingCurrency: string; homeTimeZone: string } | undefined;
-  if (!settings) return c.json({ error: "not_set_up" as const }, 404);
-  if (hadR?.results.length) return c.json({ saved: false as const, why: "already" as const });
+  if (!settings) return { saved: false, why: "not_set_up" };
+  const had = hadR?.results[0] as { id: string } | undefined;
+  if (had) return { saved: false, why: "already", eventId: had.id };
   const places = (placesR?.results ?? []) as unknown as Names[];
   const cards = (cardsR?.results ?? []) as unknown as Names[];
   const read = readBankMessage(sms.text, sender, {
@@ -157,11 +167,10 @@ export const smsRoute = new Hono<SignedIn>().post("/sms", json(forwarded), async
     places,
     cards,
   });
-  if (!read) return c.json({ saved: false as const, why: "not_a_spend" as const });
+  if (!read) return { saved: false, why: "not_a_spend" };
 
   const reading = withLastAnswer(read, lastR?.results[0] as LastAnswer | undefined, places, cards);
-  const at = sms.receivedStamp ?? sms.sentStamp ?? Date.now();
-  const when = Number.isFinite(at) && at > 0 ? at : Date.now();
+  const when = Number.isFinite(sms.at) && sms.at > 0 ? sms.at : Date.now();
   const day = todayIn(settings.homeTimeZone, when);
   const time = timeIn(settings.homeTimeZone, when);
   const [eventsR, entriesR] = await d1.batch([
@@ -213,24 +222,84 @@ export const smsRoute = new Hono<SignedIn>().post("/sms", json(forwarded), async
       now,
     )
     .run();
-  if (recorded) return c.json({ saved: true as const, asked: false as const }, 201);
+  if (recorded) return { saved: true, ask: null };
+  return {
+    saved: true,
+    ask: askOf({
+      id: eventId,
+      day,
+      at: time,
+      title: reading.title,
+      amountMinor: reading.amountMinor,
+      currency: reading.currency,
+      spendId,
+      note: reading.shop,
+      placeId: reading.placeId,
+      cardId: reading.cardId,
+      spendingCurrency: settings.spendingCurrency,
+    }),
+  };
+}
 
-  const ask = askOf({
-    id: eventId,
-    day,
-    at: time,
-    title: reading.title,
-    amountMinor: reading.amountMinor,
-    currency: reading.currency,
-    spendId,
-    note: reading.shop,
-    placeId: reading.placeId,
-    cardId: reading.cardId,
-    spendingCurrency: settings.spendingCurrency,
+/**
+ * `POST /api/agent/sms` (SAB-119), behind the agent check: one forwarded SMS. Always 200 unless
+ * the body is wrong, so the forwarder never retries one that is not a spend. Sent again (the
+ * forwarder retries), the same message changes nothing and asks nothing.
+ */
+export const smsRoute = new Hono<SignedIn>().post("/sms", json(forwarded), async (c) => {
+  const sms = c.req.valid("json");
+  const taken = await takeMessage(c.var.db.$client, c.var.userId, {
+    text: sms.text,
+    from: sms.from,
+    at: sms.receivedStamp ?? sms.sentStamp ?? Date.now(),
   });
-  const pushed = await pushToDevices(c.env, d1, userId, askMessage(ask));
+  if (!taken.saved) {
+    if (taken.why === "not_set_up") return c.json({ error: "not_set_up" as const }, 404);
+    return c.json({ saved: false as const, why: taken.why });
+  }
+  if (!taken.ask) return c.json({ saved: true as const, asked: false as const }, 201);
+  const pushed = await pushToDevices(c.env, c.var.db.$client, c.var.userId, askMessage(taken.ask));
   return c.json({ saved: true as const, asked: true as const, pushed }, 201);
 });
+
+/** Sender kept for a shared message: Android's Share gives only the text. */
+export const SHARED_SENDER = "Shared";
+
+/**
+ * `POST /api/bank-share` (SAB-118), behind the user check: a bank SMS he shared into the app from
+ * Android's Share menu (the service worker takes the share, the app posts its text here). Read like a
+ * forwarded one, at the time it was shared, with no push: the app opens the ask's spend sheet itself.
+ * Seen before: the ask is given back while it is still open, else null (already in).
+ */
+export const bankShare = new Hono<SignedIn>().post(
+  "/bank-share",
+  json(z.object({ text: z.string().trim().min(1).max(1600) })),
+  async (c) => {
+    const { userId } = c.var;
+    const d1 = c.var.db.$client;
+    const taken = await takeMessage(d1, userId, {
+      text: c.req.valid("json").text,
+      from: SHARED_SENDER,
+      at: Date.now(),
+    });
+    if (!taken.saved) {
+      if (!("eventId" in taken)) {
+        if (taken.why === "not_set_up") return c.json({ error: "not_set_up" as const }, 404);
+        return c.json({ saved: false as const, why: taken.why });
+      }
+      const open = (await openAsks(d1, userId)).find((a) => a.eventId === taken.eventId) ?? null;
+      return c.json({ saved: false as const, why: taken.why, ask: open });
+    }
+    return c.json({ saved: true as const, ask: taken.ask }, 201);
+  },
+);
+
+/**
+ * `POST /api/share` (SAB-118): the manifest's share target. The service worker answers it on the phone;
+ * this is reached only when it couldn't (not installed yet). The text is never read here: back to the
+ * app, which says to share it again.
+ */
+export const shareTarget = new Hono().post("/share", (c) => c.redirect("/?shared=lost", 303));
 
 interface LastAnswer {
   placeId: string | null;
@@ -323,11 +392,14 @@ const OPEN_ASKS = `select e.id, e.day, e.at, e.title, e.amount_minor as amountMi
  * `GET /api/bank-asks` (SAB-119), behind the user check: the messages to add on Today. One that
  * got into Setaside some other way (typed, Tell it, a chat) is left out, as the Day check sees it.
  */
-export const bankAsks = new Hono<SignedIn>().get("/bank-asks", async (c) => {
-  const { userId } = c.var;
-  const d1 = c.var.db.$client;
+export const bankAsks = new Hono<SignedIn>().get("/bank-asks", async (c) =>
+  c.json({ asks: await openAsks(c.var.db.$client, c.var.userId) }),
+);
+
+/** His open asks that the Day check still finds missing, newest first. */
+async function openAsks(d1: D1Database, userId: string): Promise<BankAsk[]> {
   const { results } = await d1.prepare(OPEN_ASKS).bind(userId).all<AskRow>();
-  if (results.length === 0) return c.json({ asks: [] as BankAsk[] });
+  if (results.length === 0) return [];
   const days = [...new Set(results.map((r) => r.day))];
   const read = await d1.batch(
     days.flatMap((day) => [
@@ -343,8 +415,8 @@ export const bankAsks = new Hono<SignedIn>().get("/bank-asks", async (c) => {
     );
     for (const r of check.rows) if (r.eventId && r.state === "missing") missing.add(r.eventId);
   });
-  return c.json({ asks: results.filter((r) => missing.has(r.id)).map(askOf) });
-});
+  return results.filter((r) => missing.has(r.id)).map(askOf);
+}
 
 /**
  * In front of the agent's spend save: the laptop sender (setaside-record) names its spend `spend:<ref>`.

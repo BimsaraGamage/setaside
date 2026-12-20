@@ -4,7 +4,7 @@ import { Hono, type MiddlewareHandler } from "hono";
 import { agentCheck } from "./agent-check";
 import { agentKeys, agentRoutes } from "./agent-keys";
 import { getAuth, googleConfigured } from "./auth";
-import { bankAsks } from "./bank-messages";
+import { bankAsks, bankShare, shareTarget } from "./bank-messages";
 import { cards } from "./cards";
 import { commitments } from "./commitments";
 import { conversions } from "./conversions";
@@ -33,7 +33,13 @@ import { type SignedIn, userCheck } from "./user-check";
 export type Bindings = Env;
 
 /** Routes anyone can call. Everything else is behind the user check (see the shared server test). */
-export const PUBLIC_ROUTES = ["/api/health", "/api/sign-in-options", "/api/auth/*"] as const;
+export const PUBLIC_ROUTES = [
+  "/api/health",
+  "/api/sign-in-options",
+  "/api/auth/*",
+  // The share target's fallback (SAB-118): only sends the phone back to the app, reads nothing.
+  "/api/share",
+] as const;
 
 /** Every answer names the build that made it, so an app left open sees a newer release (SAB-92, spec 11). */
 export const buildHeader: MiddlewareHandler = async (c, next) => {
@@ -68,7 +74,8 @@ const signedIn = new Hono<SignedIn>()
   .route("/", salaryDay)
   .route("/", agentKeys)
   .route("/", dayCheckRoutes)
-  .route("/", bankAsks);
+  .route("/", bankAsks)
+  .route("/", bankShare);
 
 /**
  * Agent API (ADR 0005): every route here runs behind the agent check, which takes an
@@ -88,6 +95,7 @@ const app = new Hono<{ Bindings: Bindings }>()
   .get("/sign-in-options", (c) => c.json({ google: googleConfigured(c.env), demo: import.meta.env.DEV }))
   .on(["GET", "POST"], "/auth/*", (c) => getAuth(c.env, c.req.raw).handler(c.req.raw))
   .route("/agent", agent)
+  .route("/", shareTarget)
   .route("/", signedIn);
 
 export type AppType = typeof app;

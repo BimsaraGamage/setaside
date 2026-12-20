@@ -110,3 +110,82 @@ export function BankAsksCard({ asks, actions }: { asks: BankAsk[]; actions: AskA
     </section>
   );
 }
+
+/** Where the service worker keeps a shared message for a moment (SAB-118; see src/service-worker.js). */
+const SHARE_CACHE = "setaside-share";
+const SHARED = "/shared-text";
+
+/** What happened to a message shared into the app: an ask to open, or a line to say. */
+export type SharedOutcome = { ask: BankAsk } | { say: string };
+
+/** The line for each way a share can end without a sheet to open. */
+export const SHARED_SAYS = {
+  lost: "Couldn't take that message. Open Setaside once, then share it again.",
+  empty: "Nothing to read in what was shared.",
+  recorded: "Already in Setaside: it's ticked in the Day check.",
+  already: "That message is already in Setaside.",
+  notASpend: "That message isn't a payment, so nothing was added.",
+  offline: "Couldn't read the shared message. Check the connection and share it again.",
+} as const;
+
+/**
+ * Share › Setaside (SAB-118): the app opened on "/?shared=…". Takes the shared text from where the
+ * service worker left it and deletes it there at once (the message is never kept on the phone). Nothing is
+ * sent yet: the text is shown first and read only when he taps Read it, because any web page can open
+ * the share target too (it can't be told apart from a real share inside the service worker).
+ */
+export async function readShared(how: string): Promise<{ text: string } | { say: string }> {
+  if (how === "lost") return { say: SHARED_SAYS.lost };
+  if (how !== "1" || !("caches" in window)) return { say: SHARED_SAYS.empty };
+  const cache = await caches.open(SHARE_CACHE).catch(() => null);
+  const kept = await cache?.match(SHARED).catch(() => undefined);
+  const text = kept ? await kept.text() : "";
+  await cache?.delete(SHARED).catch(() => false);
+  return text.trim() ? { text } : { say: SHARED_SAYS.empty };
+}
+
+/** Read it pressed: sends the shared text to `POST /api/bank-share`; an ask to open, or a line to say. */
+export async function sendShared(text: string): Promise<SharedOutcome> {
+  const res = await api.api["bank-share"].$post({ json: { text } }).catch(() => null);
+  if (!res?.ok) return { say: SHARED_SAYS.offline };
+  const body = (await res.json()) as { saved: boolean; why?: string; ask?: BankAsk | null };
+  if (body.ask) return { ask: body.ask };
+  if (body.saved) return { say: SHARED_SAYS.recorded };
+  return { say: body.why === "not_a_spend" ? SHARED_SAYS.notASpend : SHARED_SAYS.already };
+}
+
+/** The shared message, shown before anything is read or kept: Read it or Ignore. */
+export function SharedMessageCard({
+  text,
+  onRead,
+  onIgnore,
+}: {
+  text: string;
+  onRead: () => Promise<void>;
+  onIgnore: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const shown = text.length > 160 ? `${text.slice(0, 160)}…` : text;
+  return (
+    <section className="card" aria-labelledby="shared-h" data-testid="shared-message">
+      <h3 id="shared-h">You shared a message</h3>
+      <p className="small mute">{shown}</p>
+      <span className="row">
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            await onRead();
+          }}
+        >
+          Read it
+        </button>
+        <button type="button" className="btn ghost" disabled={busy} onClick={onIgnore}>
+          Ignore
+        </button>
+      </span>
+    </section>
+  );
+}

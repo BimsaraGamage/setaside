@@ -519,6 +519,11 @@ const probes: Record<string, Probe> = {
     path: "/api/agent/sms",
     init: { body: JSON.stringify({ from: "LOTUSBANK", text: "Purchase at TEA HUT for LKR 1.00" }) },
   }),
+  // Shared from the phone (SAB-118): reads only into his own events.
+  "POST /api/bank-share": () => ({
+    path: "/api/bank-share",
+    init: { body: JSON.stringify({ text: "Purchase at TEA HUT for LKR 1.00" }) },
+  }),
   // Must stay last: it really deletes the second user's own account (aimed at the
   // first user's id, which the route ignores), and the first user's rows must stay.
   "POST /api/account/delete": (o) => ({

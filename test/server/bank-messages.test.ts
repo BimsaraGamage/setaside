@@ -312,3 +312,113 @@ describe("bank messages to add (SAB-119)", () => {
     expect(res.status).toBe(400);
   });
 });
+
+/** What the app posts after Android's Share › Setaside hands it a message (SAB-118). */
+const share = (cookie: string | undefined, text: string) =>
+  call("/api/bank-share", { method: "POST", body: JSON.stringify({ text }) }, cookie);
+
+describe("a bank message shared from the phone (SAB-118)", () => {
+  it("is read like a forwarded one: kept as an event, the ask comes back to open the sheet, no push", async () => {
+    const u = await setUp();
+    const res = await share(u.cookie, PURCHASE);
+    expect(res.status).toBe(201);
+    const body = await res.json<{ saved: boolean; ask: BankAsk }>();
+    expect(body).toMatchObject({
+      saved: true,
+      ask: {
+        title: "Tea Hut",
+        amountMinor: 45000,
+        currency: "LKR",
+        canAdd: true,
+        spend: { note: "Tea Hut", cardId: null },
+      },
+    });
+    // The same ref and spend id as a forwarded or chat-sent copy: one message is one event, one spend.
+    const ref = await messageRef(PURCHASE);
+    expect(body.ask.spend.id).toBe(await spendIdOf(ref, u.id));
+    const row = await env.DB.prepare("select * from day_event where user_id = ?").bind(u.id).first();
+    expect(row).toMatchObject({ ref, kind: "Bank message", sender: "Shared", asks: 1 });
+    expect(JSON.stringify(row)).not.toMatch(/4321|Purchase|TEA HUT/);
+    // Left open, it waits on Today like any other.
+    expect((await asks(u.cookie)).map((a) => a.eventId)).toEqual([body.ask.eventId]);
+  });
+
+  it("the same message forwarded first, then shared: one event; the open ask is given back", async () => {
+    const u = await setUp();
+    await sms(u.key, "LOTUSBANK", PURCHASE);
+    const [forwarded] = await asks(u.cookie);
+    const res = await share(u.cookie, PURCHASE);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      saved: false,
+      why: "already",
+      ask: { eventId: forwarded?.eventId },
+    });
+    const n = await env.DB.prepare("select count(*) as n from day_event where user_id = ?")
+      .bind(u.id)
+      .first<{ n: number }>();
+    expect(n?.n).toBe(1);
+  });
+
+  it("shared again after it was added: already in, no ask", async () => {
+    const u = await setUp();
+    const first = await (await share(u.cookie, PURCHASE)).json<{ ask: BankAsk }>();
+    const { id, spentOn, amountMinor, note } = first.ask.spend;
+    const add = await call(
+      "/api/spends",
+      { method: "POST", body: JSON.stringify({ id, spentOn, amountMinor, note }) },
+      u.cookie,
+    );
+    expect(add.status).toBe(201);
+    const again = await share(u.cookie, PURCHASE);
+    expect(await again.json()).toEqual({ saved: false, why: "already", ask: null });
+  });
+
+  it("typed in already that day: kept for the Day check, nothing to add", async () => {
+    const u = await setUp();
+    const today = todayIn(TZ, Date.now());
+    const typed = { id: crypto.randomUUID(), spentOn: today, amountMinor: 45000, note: "tea" };
+    expect(
+      (await call("/api/spends", { method: "POST", body: JSON.stringify(typed) }, u.cookie)).status,
+    ).toBe(201);
+    const res = await share(u.cookie, PURCHASE);
+    expect(await res.json()).toEqual({ saved: true, ask: null });
+    expect(await asks(u.cookie)).toEqual([]);
+  });
+
+  it("not a spend (a code, money in): nothing kept", async () => {
+    const u = await setUp();
+    for (const text of ["Your OTP is 482913. Do not share it.", "LKR 5,000.00 credited to A/C xx12"]) {
+      const res = await share(u.cookie, text);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ saved: false, why: "not_a_spend" });
+    }
+    const n = await env.DB.prepare("select count(*) as n from day_event where user_id = ?")
+      .bind(u.id)
+      .first<{ n: number }>();
+    expect(n?.n).toBe(0);
+  });
+
+  it("signed out: refused; an agent key opens it neither; an empty text: 400", async () => {
+    const u = await setUp();
+    expect((await share(undefined, PURCHASE)).status).toBe(401);
+    const keyed = await call("/api/bank-share", {
+      method: "POST",
+      headers: { authorization: `Bearer ${u.key}` },
+      body: JSON.stringify({ text: PURCHASE }),
+    });
+    expect(keyed.status).toBe(401);
+    expect((await share(u.cookie, "   ")).status).toBe(400);
+  });
+
+  it("the share target opened without the app's helper: sent back to the app, nothing read", async () => {
+    const res = await call("/api/share", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ text: PURCHASE }).toString(),
+      redirect: "manual",
+    });
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("/?shared=lost");
+  });
+});
