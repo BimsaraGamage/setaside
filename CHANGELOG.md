@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.50](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.49...setaside-v0.1.50) (2026-12-20)
+
+
+### Features
+
+* **people:** fix a lent or borrowed entry in place ([#206](https://github.com/BimsaraGamage/setaside/issues/206)) ([bd14993](https://github.com/BimsaraGamage/setaside/commit/bd14993fe80b01d5dbfc0412ed8aaeefcaa7274c))
+
 ## [0.1.49](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.48...setaside-v0.1.49) (2026-12-20)
 
 
