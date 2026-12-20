@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.54](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.53...setaside-v0.1.54) (2026-12-20)
+
+
+### Features
+
+* **tell-it:** read a pasted bank SMS, an ATM one as Move money ([#214](https://github.com/BimsaraGamage/setaside/issues/214)) ([e09ca33](https://github.com/BimsaraGamage/setaside/commit/e09ca331cdfe76b03746bee1aac3d1dd6763c28c))
+
 ## [0.1.53](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.52...setaside-v0.1.53) (2026-12-20)
 
 
