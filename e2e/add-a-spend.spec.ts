@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { signInToToday } from "./helpers";
+import { signInFreshToToday, signInToToday } from "./helpers";
 
 // Journey: add a spend (spec 16, backlog item 4). Notes are unique per run,
 // because a local run shares one demo user between the two browsers.
@@ -84,3 +84,39 @@ test("add a spend, undo it, add it again, change it on Money › Spends, delete 
   await page.getByRole("link", { name: "← Back" }).click();
   await expect(page.getByRole("heading", { name: "Money" })).toBeVisible();
 });
+
+// SAB-124: on a phone the Add a spend sheet fits the screen; the header wraps so Close stays in view.
+for (const width of [320, 411]) {
+  test(`the Add a spend sheet fits a ${width} px phone with no sideways scroll`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await signInFreshToToday(page);
+    // A place with a long name, as in real use: its Paid from select is as wide as its longest name.
+    const place = {
+      id: crypto.randomUUID(),
+      name: "Commercial Bank salary account (main)",
+      balance: { id: crypto.randomUUID(), amountMinor: 2_000_000 },
+    };
+    expect((await page.request.post("/api/places", { data: place })).ok()).toBe(true);
+    await page.reload();
+    await page.getByRole("button", { name: "Add a spend" }).click();
+    const sheet = page.getByRole("dialog", { name: "Add a spend" });
+    await expect(sheet).toBeVisible();
+    const { scroll, client } = await sheet.evaluate((el) => ({
+      scroll: el.scrollWidth,
+      client: el.clientWidth,
+    }));
+    expect(scroll).toBeLessThanOrEqual(client);
+    const pageWidth = await page.locator("html").evaluate((el) => el.scrollWidth);
+    expect(pageWidth).toBeLessThanOrEqual(width);
+    for (const target of [
+      sheet.getByRole("button", { name: "Close" }),
+      sheet.getByLabel("Note"),
+      sheet.getByRole("button", { name: "Delete digit" }),
+      sheet.getByRole("button", { name: "Save" }),
+    ]) {
+      const box = await target.boundingBox();
+      expect(box ? box.x + box.width : Number.POSITIVE_INFINITY).toBeLessThanOrEqual(width);
+    }
+    await page.screenshot({ path: `test-results/add-a-spend-${width}.png` });
+  });
+}
