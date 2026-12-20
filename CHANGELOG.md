@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.53](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.52...setaside-v0.1.53) (2026-12-20)
+
+
+### Features
+
+* **spend:** share a bank SMS into Setaside from the phone ([#212](https://github.com/BimsaraGamage/setaside/issues/212)) ([2d8b09f](https://github.com/BimsaraGamage/setaside/commit/2d8b09f49557f6a9d7cc0b0840add5bd36c4a361))
+
 ## [0.1.52](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.51...setaside-v0.1.52) (2026-12-20)
 
 
