@@ -298,7 +298,12 @@ main.with-tabs > * {
   border-radius: 1rem 1rem 0 0;
   padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
   display: grid;
+  /* One column no wider than the sheet: nothing inside can push it into a sideways scroll (SAB-124). */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
+}
+.sheet .chip select {
+  max-width: 100%;
 }
 .sheet h2 {
   margin: 0;

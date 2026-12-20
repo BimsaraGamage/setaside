@@ -215,7 +215,8 @@ export function SpendSheet({
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
       >
-        <div className="row">
+        {/* Wraps on a narrow phone so Close stays on screen (SAB-124). */}
+        <div className="row wrap">
           <h2 id="sheet-h" className="grow">
             {editing ? "Change spend" : "Add a spend"}
           </h2>
@@ -236,7 +237,7 @@ export function SpendSheet({
           </button>
         </div>
 
-        <div className="row">
+        <div className="row wrap">
           <label className="chip">
             <span className="sr">Date</span>
             <select value={spentOn} onChange={(e) => setSpentOn(e.target.value)} aria-label="Date">
