@@ -16,6 +16,7 @@ import { dayLabel, entriesOf, potEntry, type Ready, type Spend, useTimeOfDay } f
 import { newId } from "./id";
 import { lastPlace, placesFor, rememberPlace } from "./last-place";
 import type { SpendActions } from "./spend-actions";
+import type { SpendPrefill } from "./TellIt";
 
 /** Days a spend can be dated: today back to the cycle's first day (spec 2). */
 export function cycleDays(today: string, startedOn: string): string[] {
@@ -55,12 +56,18 @@ export function SpendSheet({
   editing,
   actions,
   offline = false,
+  prefill,
+  onTell,
   onClose,
 }: {
   data: Ready;
   today: string;
   editing?: Spend;
   actions: SpendActions;
+  /** A new spend filled in from Tell it (SAB-121): Change on its card, or the form when it couldn't read. */
+  prefill?: SpendPrefill;
+  /** Opens Tell it in place of this sheet. */
+  onTell?: () => void;
   /** The server can't be reached: a saved spend waits for a connection (spec 11). */
   offline?: boolean;
   onClose: () => void;
@@ -68,12 +75,15 @@ export function SpendSheet({
   const spendCur = data.settings.spendingCurrency;
   // A spend to finish with no amount yet (SAB-83) opens with the amount empty.
   const [text, setText] = useState(
-    editing && !hasNoAmount(editing) ? toText(editing.amountMinor, editing.currency) : "",
+    editing && !hasNoAmount(editing)
+      ? toText(editing.amountMinor, editing.currency)
+      : (prefill?.amountText ?? ""),
   );
   // A spend that needs a look may have a day before this cycle: it starts on today then (item 24).
-  const [spentOn, setSpentOn] = useState(
-    editing && editing.spentOn >= data.cycle.startedOn && editing.spentOn <= today ? editing.spentOn : today,
-  );
+  const [spentOn, setSpentOn] = useState(() => {
+    const on = editing?.spentOn ?? prefill?.spentOn;
+    return on && on >= data.cycle.startedOn && on <= today ? on : today;
+  });
   // Time of day (SAB-109): a new spend follows the clock until changed and gets the save time; a changed
   // one keeps its own. Emptied, it has none (older spends have none too).
   const zone = data.settings.homeTimeZone;
@@ -83,11 +93,11 @@ export function SpendSheet({
   );
   // Only unsent spends can be changed offline (spec 11).
   const waits = offline && editing !== undefined && !editing.unsent;
-  const [note, setNote] = useState(editing?.note ?? "");
+  const [note, setNote] = useState(editing?.note ?? prefill?.note ?? "");
   // Spends default to free money; one tap switches to a pot (spec 4).
-  const [potId, setPotId] = useState<string | null>(editing?.potId ?? null);
+  const [potId, setPotId] = useState<string | null>(editing?.potId ?? prefill?.potId ?? null);
   // One-off: still uses free money, left out of the spending speed (spec 7).
-  const [oneOff, setOneOff] = useState(editing?.oneOff ?? false);
+  const [oneOff, setOneOff] = useState(editing?.oneOff ?? prefill?.oneOff ?? false);
   // Finish later (SAB-76): always starts off, so saving a spend to finish finishes it.
   const [toFinish, setToFinish] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -102,12 +112,12 @@ export function SpendSheet({
   const amountMinor = parseAmount(text, cur) ?? 0;
   // Card toggle (spec 9): cards in use in the spend's currency, and a stopped one it is already on.
   const cards = data.cards.filter((k) => k.currency === cur && (!k.archived || k.id === editing?.cardId));
-  const [cardChoice, setCardChoice] = useState<string | null>(editing?.cardId ?? null);
+  const [cardChoice, setCardChoice] = useState<string | null>(editing?.cardId ?? prefill?.cardId ?? null);
   const cardId = cards.some((k) => k.id === cardChoice) ? cardChoice : null;
   // The place it is paid from (spec 6): the one used last, no extra tap. A card spend moves no place.
   const placeChoices = placesFor(data.places, cur, editing?.placeId);
   const [placeChoice, setPlaceChoice] = useState<string | null | undefined>(
-    editing ? (editing.placeId ?? null) : undefined,
+    editing ? (editing.placeId ?? null) : (prefill?.placeId ?? undefined),
   );
   const placePicked =
     placeChoice === null || placeChoices.some((p) => p.id === placeChoice)
@@ -207,6 +217,12 @@ export function SpendSheet({
           <h2 id="sheet-h" className="grow">
             {editing ? "Change spend" : "Add a spend"}
           </h2>
+          {!editing && onTell && (
+            // Tell it (SAB-121): a sentence or two in plain words.
+            <button type="button" className="btn ghost link" onClick={onTell}>
+              Tell it
+            </button>
+          )}
           {!editing && !offline && (
             // A shared bill (SAB-91): its own page makes the spend and what each person owes.
             <a className="btn ghost link" href="#Split" onClick={onClose}>

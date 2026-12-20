@@ -55,3 +55,4 @@ Working terms from charting (2026-11-10), sharpened by tickets 04, 11, 08 and 10
 - **Agent key**: a key the user makes in Settings so an agent they trust (like Claude) can save spends and money lent to a person for them, and see their places, pots and cards to pick from. Nothing else. Shown once; Remove stops it. Avoid: API token, password.
 - **Day check**: Past › Day check: pick a day and see every money event of it (spends and money lent in Setaside, and payments an agent saw: bank messages, purse spends), each marked recorded or not recorded. Avoid: audit, log.
 - **Event** (Day check): a payment seen outside the app on a day (a bank message, a purse spend), with its amount. It is recorded when a spend or money lent of that amount and currency is in Setaside that day. Avoid: log entry.
+- **Tell it**: saying what happened in plain words ("lunch 900 cash") so the app fills in the entry; each line becomes a card to Save or Change. Avoid: chat, AI entry.
