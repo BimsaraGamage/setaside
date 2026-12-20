@@ -1,5 +1,6 @@
 import { Fragment, useState } from "react";
 import {
+  checkGotBackChange,
   checkPayback,
   checkPersonChange,
   checkPersonDebt,
@@ -92,6 +93,14 @@ export interface PersonChange {
   backBy: string | null;
 }
 const change = (id: string, json: PersonChange) => ok(api.api.people[":id"].$put({ param: { id }, json }));
+/** What a fix to one Got it back sends (SAB-122): its day and kept part stay. */
+export interface BackChange {
+  amountMinor: number;
+  toSavingsMinor: number;
+  placeId: string | null;
+}
+const changeBack = (id: string, incomeId: string, json: BackChange) =>
+  ok(api.api.people[":id"].back[":incomeId"].$patch({ param: { id, incomeId }, json }));
 /** An entry as it is now, as a fix sends it (its Undo). */
 const asChange = (p: Person): PersonChange => ({
   personName: p.personName,
@@ -122,6 +131,19 @@ export function peopleActions({ done }: Toaster) {
     change: (p: Person, next: PersonChange) =>
       change(p.id, next).then((ok) =>
         done(ok, { text: `${next.personName} changed`, undo: () => change(p.id, asChange(p)) }),
+      ),
+    /** Fixes one Got it back in place (SAB-122): its day stays; Undo puts the old values back. */
+    changeBack: (p: Person, old: BackChange & { id: string }, next: BackChange) =>
+      changeBack(p.id, old.id, next).then((ok) =>
+        done(ok, {
+          text: `Got back from ${p.personName} changed`,
+          undo: () =>
+            changeBack(p.id, old.id, {
+              amountMinor: old.amountMinor,
+              toSavingsMinor: old.toSavingsMinor,
+              placeId: old.placeId,
+            }),
+        }),
       ),
     /** Only in the cycle it was made, while nothing is back. */
     remove: (p: Person) => remove(p.id).then((ok) => done(ok, { text: `${p.personName} deleted` })),
@@ -429,6 +451,7 @@ export function PersonPage({
   const editable = p.cycleId === data.cycle.id && !p.splitId;
   const [editing, setEditing] = useState(false);
   const [openBack, setOpenBack] = useState<string | null>(null);
+  const [editBack, setEditBack] = useState<string | null>(null);
 
   async function run(f: () => Promise<boolean>, to?: string) {
     setBusy(true);
@@ -515,12 +538,32 @@ export function PersonPage({
                 >
                   {line}
                 </button>
-                {openBack === b.id && (
+                {openBack === b.id && editBack === b.id && (
+                  <EditBack
+                    data={data}
+                    person={p}
+                    back={{ ...b, placeId: income.placeId ?? null }}
+                    actions={actions}
+                    onClose={() => {
+                      setEditBack(null);
+                      setOpenBack(null);
+                    }}
+                  />
+                )}
+                {openBack === b.id && editBack !== b.id && (
                   <div className="row">
                     <span className="tiny mute grow">
-                      Wrong amount? Delete it and tap Got it back again. Delete takes it back off free money,
-                      savings and its place.
+                      Edit changes it in place, same day. Delete takes it back off free money, savings and its
+                      place.
                     </span>
+                    <button
+                      type="button"
+                      className="btn"
+                      aria-label="Edit got back"
+                      onClick={() => setEditBack(b.id)}
+                    >
+                      Edit
+                    </button>
                     <button
                       type="button"
                       className="btn"
@@ -687,6 +730,65 @@ function EditPerson({
         </label>
       )}
       <p className="tiny mute">Free money and the place change by the difference only.</p>
+      {failed && <p className="error">Not saved. Check the connection and try again.</p>}
+      <div className="row">
+        <button type="button" className="btn grow" disabled={busy} onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" className="btn pri grow" disabled={busy || problems.length > 0} onClick={save}>
+          Save change
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Fix one Got it back in place (SAB-122): amount, the part to savings and the place; its day stays. */
+function EditBack({
+  data,
+  person: p,
+  back,
+  actions,
+  onClose,
+}: {
+  data: Ready;
+  person: Person;
+  back: Person["gotBack"][number] & { placeId: string | null };
+  actions: PeopleActions;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState(toText(back.amountMinor, p.currency));
+  const [savingsText, setSavingsText] = useState(
+    back.toSavingsMinor ? toText(back.toSavingsMinor, p.currency) : "",
+  );
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const place = usePlaceChoice(data.places, p.currency, "in", false, back.placeId);
+  const next: BackChange = {
+    amountMinor: parseAmount(text, p.currency) ?? 0,
+    toSavingsMinor: savingsText.trim() ? (parseAmount(savingsText, p.currency) ?? -1) : 0,
+    placeId: place.placeId,
+  };
+  const problems = checkGotBackChange(next, p, {
+    amountMinor: back.amountMinor,
+    keptMinor: back.keptMinor ?? 0,
+  });
+
+  async function save() {
+    setBusy(true);
+    setFailed(false);
+    const done = await actions.changeBack(p, back, next);
+    setBusy(false);
+    if (done) onClose();
+    else setFailed(true);
+  }
+
+  return (
+    <section className="card stack" aria-labelledby="back-edit-h">
+      <h3 id="back-edit-h">Edit got back · {dayLabel(back.on)}</h3>
+      <AmountField label="Amount" text={text} currency={p.currency} onChange={setText} />
+      <AmountField label="To savings" text={savingsText} currency={p.currency} onChange={setSavingsText} />
+      <PlaceChoice label="Received in" choice={place} />
       {failed && <p className="error">Not saved. Check the connection and try again.</p>}
       <div className="row">
         <button type="button" className="btn grow" disabled={busy} onClick={onClose}>

@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import * as z from "zod";
 import {
   checkGotBack,
+  checkGotBackChange,
   checkIncomeDay,
   checkPayback,
   checkPersonChange,
@@ -177,6 +178,9 @@ const newBack = z.object({
   /** Some kept for a payback that is coming up (SAB-100); none keeps nothing. */
   keep: z.object({ commitmentId: z.uuid(), minor: z.number().int() }).nullish(),
 });
+
+/** A fix to one Got it back (SAB-122): its day and the part kept for a payback stay. */
+const changeBack = z.object({ amountMinor: z.number().int(), toSavingsMinor: z.number().int(), placeId });
 
 const newPayback = z.object({ id: z.uuid(), plannedMinor: z.number().int(), dueOn: z.string() });
 
@@ -440,6 +444,32 @@ export const people = new Hono<SignedIn>()
       return c.json({ error: "conflict" as const }, 409);
     }
     return c.json({ ok: true as const }, 201);
+  })
+  .patch("/people/:id/back/:incomeId", json(changeBack), async (c) => {
+    const { db, mine } = c.var;
+    const b = c.req.valid("json");
+    const id = c.req.param("id");
+    const now = await current(c);
+    const d = (await personDebtLines(c)).find((x) => x.id === id);
+    const old = await db.query.income.findFirst({
+      where: and(mine(income), eq(income.id, c.req.param("incomeId"))),
+    });
+    if (!now || !d || !old || old.kind !== "paid_back" || old.personDebtId !== id) {
+      return c.json({ error: "not_found" as const }, 404);
+    }
+    // Ended cycles are locked, like every record (spec 4).
+    if (old.cycleId !== now.cycle.id) return c.json({ error: "locked" as const }, 409);
+    const problems: string[] = checkGotBackChange(b, d, {
+      amountMinor: old.amountMinor,
+      keptMinor: old.keptMinor ?? 0,
+    });
+    if (!(await placesUsable(c, [{ placeId: b.placeId, currency: d.currency }]))) problems.push("place");
+    if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
+    await db
+      .update(income)
+      .set({ amountMinor: b.amountMinor, toSavingsMinor: b.toSavingsMinor, placeId: b.placeId ?? null })
+      .where(and(mine(income), eq(income.id, old.id)));
+    return c.json({ ok: true as const });
   })
   .post("/people/:id/payback", json(newPayback), async (c) => {
     const { db, mine, userId } = c.var;
