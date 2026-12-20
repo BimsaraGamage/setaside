@@ -103,9 +103,9 @@ describe("bank messages to add (SAB-119)", () => {
     // The same event ref as the laptop sender (SAB-117), so the same message from either is one event.
     const ref = await messageRef(PURCHASE);
     expect(ref).toBe("msg-678a44fc3754108f5079025e75517df16a4ca607");
-    // The laptop sender's spend id, so the same message pasted there too saves one spend.
+    // The laptop sender's id stays as it was; Add's is his own.
     expect(await spendIdOf(ref)).toBe("8c5c2625-8b2e-4cef-9995-88c4622617da");
-    expect(ask?.spend.id).toBe("8c5c2625-8b2e-4cef-9995-88c4622617da");
+    expect(ask?.spend.id).toBe(await spendIdOf(ref, u.id));
 
     // The message itself is never kept: no column holds its words or the card's digits.
     const row = await env.DB.prepare("select * from day_event where user_id = ?").bind(u.id).first();
@@ -133,34 +133,48 @@ describe("bank messages to add (SAB-119)", () => {
     expect(n?.n).toBe(1);
   });
 
-  it("someone else already holds the plain spend id (same message text): his Add gets his own id and saves", async () => {
-    const u = await setUp();
-    const plain = await spendIdOf(await messageRef(PURCHASE));
-    // The other user saved a spend from the same text first (made with the laptop sender's id).
+  it("two people get the same message text: each Add saves their own spend", async () => {
     const other = await setUp("demo");
     await sms(other.key, "LOTUSBANK", PURCHASE);
     const [theirs] = await asks(other.cookie);
-    expect(theirs?.spend.id).toBe(plain);
-    const saved = await call(
-      "/api/spends",
-      { method: "POST", body: JSON.stringify(theirs?.spend) },
-      other.cookie,
-    );
-    expect(saved.status).toBe(201);
+    const u = await setUp();
     await sms(u.key, "LOTUSBANK", PURCHASE);
     const [ask] = await asks(u.cookie);
-    expect(ask?.spend.id).toBe(await spendIdOf(await messageRef(PURCHASE), u.id));
-    const add = await call(
-      "/api/spends",
-      {
-        method: "POST",
-        body: JSON.stringify({ ...ask?.spend, currency: "LKR", potId: null, oneOff: false, toFinish: false }),
-      },
-      u.cookie,
-    );
-    expect(add.status).toBe(201);
-    expect(await asks(u.cookie)).toEqual([]);
-    await env.DB.prepare("delete from spend where id = ?").bind(plain).run();
+    expect(ask?.spend.id).not.toBe(theirs?.spend.id);
+    for (const [who, a] of [
+      [other, theirs],
+      [u, ask],
+    ] as const) {
+      const add = await call("/api/spends", { method: "POST", body: JSON.stringify(a?.spend) }, who.cookie);
+      expect(add.status).toBe(201);
+      expect(await asks(who.cookie)).toEqual([]);
+    }
+  });
+
+  it("added on the phone, then the same message pasted on the laptop: one spend", async () => {
+    const u = await setUp();
+    await sms(u.key, "LOTUSBANK", PURCHASE);
+    const [ask] = await asks(u.cookie);
+    expect(
+      (await call("/api/spends", { method: "POST", body: JSON.stringify(ask?.spend) }, u.cookie)).status,
+    ).toBe(201);
+    // What setaside-record sends after its event: the spend named spend:<ref>.
+    const laptop = await call("/api/agent/spends", {
+      method: "POST",
+      headers: { authorization: `Bearer ${u.key}` },
+      body: JSON.stringify({
+        id: await spendIdOf(await messageRef(PURCHASE)),
+        spentOn: ask?.spend.spentOn,
+        amountMinor: 45000,
+        note: "Tea Hut",
+      }),
+    });
+    expect(laptop.status).toBe(200);
+    expect(await laptop.json()).toMatchObject({ already: true });
+    const n = await env.DB.prepare("select count(*) as n from spend where user_id = ?")
+      .bind(u.id)
+      .first<{ n: number }>();
+    expect(n?.n).toBe(1);
   });
 
   it("Skip marks it not needed; it is no longer asked", async () => {

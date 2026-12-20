@@ -56,10 +56,11 @@ export async function messageRef(text: string): Promise<string> {
 }
 
 /**
- * A v4 UUID from `spend:<ref>`, as the laptop sender (setaside-record) makes it, or from
- * `spend:<user>:<ref>` when that one is someone else's. Fixed by the message, so Add pressed twice
- * (app and notification), or the same message pasted on the laptop too, saves one spend. Spend ids are
- * unique across users and two people can get the same text, so the user goes in when the plain one is taken.
+ * The id of the spend a message's Add makes: a v4 UUID from `spend:<user>:<ref>`, so Add pressed twice
+ * (app and notification) saves once. The user is always in it: spend ids are unique across users, so an
+ * id anyone could work out from a message's text would let someone else take it first (his Add refused)
+ * or test whether he got that message. Without a user it is the laptop sender's id (setaside-record),
+ * which `laptopSameMessage` answers.
  */
 export async function spendIdOf(ref: string, userId?: string): Promise<string> {
   const seed = userId ? `spend:${userId}:${ref}` : `spend:${ref}`;
@@ -163,11 +164,9 @@ export const smsRoute = new Hono<SignedIn>().post("/sms", json(forwarded), async
   const when = Number.isFinite(at) && at > 0 ? at : Date.now();
   const day = todayIn(settings.homeTimeZone, when);
   const time = timeIn(settings.homeTimeZone, when);
-  const plainId = await spendIdOf(ref);
-  const [eventsR, entriesR, takenR] = await d1.batch([
+  const [eventsR, entriesR] = await d1.batch([
     d1.prepare(EVENTS_OF).bind(userId, day),
     d1.prepare(ENTRIES_OF).bind(userId, day),
-    d1.prepare("select 1 from spend where id = ? and user_id <> ?").bind(plainId, userId),
   ]);
   const eventId = crypto.randomUUID();
   const event: DayEvent = {
@@ -186,7 +185,7 @@ export const smsRoute = new Hono<SignedIn>().post("/sms", json(forwarded), async
     (entriesR?.results ?? []) as unknown as DayEntry[],
   );
   const recorded = check.rows.some((r) => r.eventId === eventId && r.state !== "missing");
-  const spendId = takenR?.results.length ? await spendIdOf(ref, userId) : plainId;
+  const spendId = await spendIdOf(ref, userId);
   const now = Date.now();
   await d1
     .prepare(
@@ -345,4 +344,28 @@ export const bankAsks = new Hono<SignedIn>().get("/bank-asks", async (c) => {
     for (const r of check.rows) if (r.eventId && r.state === "missing") missing.add(r.eventId);
   });
   return c.json({ asks: results.filter((r) => missing.has(r.id)).map(askOf) });
+});
+
+/**
+ * In front of the agent's spend save: the laptop sender (setaside-record) names its spend `spend:<ref>`.
+ * When that is a message the phone already forwarded and he added, it is answered as saved, so the same
+ * SMS pasted on the laptop too is one spend. Reads only his own events of that day that were added.
+ */
+export const laptopSameMessage = new Hono<SignedIn>().post("/spends", async (c, next) => {
+  const body = await c.req.json<{ id?: unknown; spentOn?: unknown }>().catch(() => null);
+  if (typeof body?.id !== "string" || typeof body.spentOn !== "string") return next();
+  const d1 = c.var.db.$client;
+  const { results } = await d1
+    .prepare(
+      `select e.ref, s.cycle_id as cycleId from day_event e join spend s on s.id = e.spend_id and s.user_id = e.user_id
+        where e.user_id = ? and e.day = ? and e.spend_id is not null limit 20`,
+    )
+    .bind(c.var.userId, body.spentOn)
+    .all<{ ref: string; cycleId: string }>();
+  for (const r of results) {
+    if ((await spendIdOf(r.ref)) === body.id) {
+      return c.json({ ok: true as const, cycleId: r.cycleId, already: true as const }, 200);
+    }
+  }
+  return next();
 });

@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import * as z from "zod";
 import { hashKey, KEY_START, newKey } from "./agent-check";
-import { smsRoute } from "./bank-messages";
+import { laptopSameMessage, smsRoute } from "./bank-messages";
 import { addEvents } from "./day-check";
 import { agentKey } from "./db/schema";
 import { json } from "./json";
@@ -100,6 +100,7 @@ export const agentRoutes = new Hono<SignedIn>()
     if (!now) return c.json({ error: "not_set_up" as const }, 404);
     return c.json({ today: now.today, spendingCurrency: now.settings.spendingCurrency, places, pots, cards });
   })
+  .route("/", laptopSameMessage)
   .route("/", addSpend)
   .use("/people", lentOnly)
   .route("/", addPersonDebt)
