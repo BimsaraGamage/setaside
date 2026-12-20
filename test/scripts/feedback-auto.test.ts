@@ -16,6 +16,7 @@ import {
   looksSecret,
   NET_WAITS_MS,
   NO_TOKEN_LINE,
+  NO_TOKEN_NOTE,
   quotaGate,
   refusedChanges,
   runPass,
@@ -774,7 +775,14 @@ describe("no Cloudflare token", () => {
     const { deps, calls } = fakeDeps([], decision());
     let now = Date.UTC(2026, 10, 21, 12);
     const logged: unknown[] = [];
-    const off = { ...deps, d1: noTokenThrow, now: () => now, log: (e: unknown) => logged.push(e) };
+    const notes: string[] = [];
+    const off = {
+      ...deps,
+      d1: noTokenThrow,
+      now: () => now,
+      log: (e: unknown) => logged.push(e),
+      notify: (title: string) => notes.push(title),
+    };
     for (let i = 0; i < 12; i++) {
       expect((await runPass(off)).skipped).toBe("no-token");
       now += 5 * 60_000;
@@ -785,6 +793,8 @@ describe("no Cloudflare token", () => {
     await runPass(off);
     expect(calls.said).toEqual([NO_TOKEN_LINE, NO_TOKEN_LINE]);
     expect(logged).toHaveLength(2);
+    // Not only quiet: the owner is told each time it is said, or feedback waits unseen for days (SAB-125).
+    expect(notes).toEqual([NO_TOKEN_NOTE, NO_TOKEN_NOTE]);
   });
 
   it("once a token is set, the pass runs as before, and a later loss is said again at once", async () => {

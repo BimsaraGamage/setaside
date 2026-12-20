@@ -137,7 +137,12 @@ await runPass({
       sha256: (t) => createHash("sha256").update(t).digest("hex"),
     });
   },
-  notify: (title, body) => spawnSync("notify-send", ["-a", "setaside", title, body], { timeout: 10_000 }),
+  notify: (title, body) => {
+    spawnSync("notify-send", ["-a", "setaside", title, body], { timeout: 10_000 });
+    // SETASIDE_NOTIFY_CMD: the owner's own way to be told (e.g. a phone push), run with title and body as $1 $2.
+    const cmd = process.env.SETASIDE_NOTIFY_CMD;
+    if (cmd) spawnSync("sh", ["-c", cmd, "sh", title, body], { timeout: 30_000 });
+  },
   log: (entry) => appendFileSync(join(stateDir, "runs.jsonl"), `${JSON.stringify(entry)}\n`),
   say: (line) => console.log(line),
   now: () => Date.now(),
