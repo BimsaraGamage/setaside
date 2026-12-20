@@ -2,7 +2,7 @@ import { useEffect, useReducer, useState } from "react";
 import { todayIn } from "../money";
 import { api } from "./api";
 import { authClient } from "./auth";
-import { askPrefill, type BankAsk, BankAsksCard, useBankAsks } from "./BankAsks";
+import { askPrefill, type BankAsk, BankAsksCard, takeShared, useBankAsks } from "./BankAsks";
 import { CardPage, cardActions } from "./Cards";
 import { ChangeDollarsPage, conversionActions } from "./ChangeDollars";
 import { commitmentActions } from "./commitment-actions";
@@ -205,6 +205,20 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
     window.history.replaceState(null, "", window.location.pathname + window.location.hash);
     setSheet({ today: todayIn(data.settings.homeTimeZone, Date.now()), prefill: askPrefill(ask) });
   }, [bank.asks, data]);
+
+  // Share › Setaside (SAB-118): the service worker opens "/?shared=…"; once signed in and set up, the
+  // shared message is read and its spend sheet opens filled in (or a line says why not).
+  useEffect(() => {
+    const how = new URLSearchParams(window.location.search).get("shared");
+    if (!how || !data?.settings) return;
+    const zone = data.settings.homeTimeZone;
+    window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+    void takeShared(how).then(async (out) => {
+      if ("say" in out) return toaster.say(out.say);
+      setSheet({ today: todayIn(zone, Date.now()), prefill: askPrefill(out.ask) });
+      await bank.reload();
+    });
+  }, [data, toaster, bank.reload]);
 
   useEffect(() => {
     const on = () => setRoute(routeFromHash());

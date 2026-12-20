@@ -9,6 +9,8 @@ Decided 2026-12-20 (SAB-119). The user wants every bank SMS that comes in to be 
 - **Three answers.** **Add** saves the spend as read (Android notification button, or the Today card); **Change** opens the spend sheet filled in (a tap on the notification, or the card); **Skip** marks the event Not needed. Add makes a spend with an id fixed by the user and the message, so Add pressed twice (notification and card) saves once. A message in a currency the user doesn't hold, or with no amount, has no Add: only Change and Skip.
 - **It learns where the money came from.** The place or card is filled from a name in the message ("card ending … at", a place or card name), and otherwise from the last answered message of the same sender.
 
+- **Share › Setaside as the backup** (SAB-118, decided 2026-12-20): without the forwarder, a message shared from Android's Share menu into the installed app goes through the same reader and ask. The service worker answers the share target, so the text never travels in a URL and needs no sign-in cookie on a cross-app post; the app sends it with its own sign-in and deletes it from the phone at once.
+
 Rejected: an Android app of our own (a store listing, a release line and SMS permission review for one user), reading old messages (not needed now), an AI model as a reader (cost and data leaving; ADR 0007), keeping the text for later re-reading (privacy).
 
 ## Consequences

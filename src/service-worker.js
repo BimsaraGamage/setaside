@@ -26,7 +26,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       for (const key of await caches.keys()) {
-        if (key.startsWith("setaside-") && key !== CACHE) await caches.delete(key);
+        if (key.startsWith("setaside-") && key !== CACHE && key !== SHARE_CACHE) await caches.delete(key);
       }
       await self.clients.claim();
     })(),
@@ -35,11 +35,33 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
-  if (request.method !== "GET") return;
   const url = new URL(request.url);
+  if (request.method === "POST" && url.origin === self.location.origin && url.pathname === SHARE_PATH) {
+    event.respondWith(takeShare(request));
+    return;
+  }
+  if (request.method !== "GET") return;
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
   event.respondWith(request.mode === "navigate" ? page(request) : file(request, url));
 });
+
+// Share › Setaside (SAB-118): the manifest's share target posts the shared text to SHARE_PATH. It is
+// answered here, never sent to the server: the text is kept for a moment in its own cache, and the app
+// opens on "/?shared=1", reads it, deletes it and sends it to /api/bank-share with his sign-in. The only
+// /api/ request this worker answers; the server's own answer to it (no worker yet) reads nothing.
+const SHARE_PATH = "/api/share";
+const SHARE_CACHE = "setaside-share";
+const SHARED = "/shared-text";
+
+async function takeShare(request) {
+  const form = await request.formData().catch(() => null);
+  // Messages apps put the message in "text"; some put it in "title". Never a link alone.
+  const text = [form?.get("text"), form?.get("title")].find((v) => typeof v === "string" && v.trim());
+  if (!text) return Response.redirect("/?shared=empty", 303);
+  const cache = await caches.open(SHARE_CACHE);
+  await cache.put(SHARED, new Response(text.slice(0, 1600), { headers: { "content-type": "text/plain" } }));
+  return Response.redirect("/?shared=1", 303);
+}
 
 /** The page: the network first (so a new release shows at once), the kept page when there is none. */
 async function page(request) {

@@ -110,3 +110,41 @@ export function BankAsksCard({ asks, actions }: { asks: BankAsk[]; actions: AskA
     </section>
   );
 }
+
+/** Where the service worker keeps a shared message for a moment (SAB-118; see src/service-worker.js). */
+const SHARE_CACHE = "setaside-share";
+const SHARED = "/shared-text";
+
+/** What happened to a message shared into the app: an ask to open, or a line to say. */
+export type SharedOutcome = { ask: BankAsk } | { say: string };
+
+/** The line for each way a share can end without a sheet to open. */
+export const SHARED_SAYS = {
+  lost: "Couldn't take that message. Open Setaside once, then share it again.",
+  empty: "Nothing to read in what was shared.",
+  recorded: "Already in Setaside: it's ticked in the Day check.",
+  already: "That message is already in Setaside.",
+  notASpend: "That message isn't a payment, so nothing was added.",
+  offline: "Couldn't read the shared message. Check the connection and share it again.",
+} as const;
+
+/**
+ * Share › Setaside (SAB-118): the app opened on "/?shared=…". Takes the shared text from where the
+ * service worker left it (and deletes it at once: the message is never kept on the phone either), sends
+ * it to `POST /api/bank-share`, and says what to do: open the ask's spend sheet, or a line.
+ */
+export async function takeShared(how: string): Promise<SharedOutcome> {
+  if (how === "lost") return { say: SHARED_SAYS.lost };
+  if (how !== "1" || !("caches" in window)) return { say: SHARED_SAYS.empty };
+  const cache = await caches.open(SHARE_CACHE).catch(() => null);
+  const kept = await cache?.match(SHARED).catch(() => undefined);
+  const text = kept ? await kept.text() : "";
+  await cache?.delete(SHARED).catch(() => false);
+  if (!text.trim()) return { say: SHARED_SAYS.empty };
+  const res = await api.api["bank-share"].$post({ json: { text } }).catch(() => null);
+  if (!res?.ok) return { say: SHARED_SAYS.offline };
+  const body = (await res.json()) as { saved: boolean; why?: string; ask?: BankAsk | null };
+  if (body.ask) return { ask: body.ask };
+  if (body.saved) return { say: SHARED_SAYS.recorded };
+  return { say: body.why === "not_a_spend" ? SHARED_SAYS.notASpend : SHARED_SAYS.already };
+}
