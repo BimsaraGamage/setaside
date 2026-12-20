@@ -2,7 +2,15 @@ import { useEffect, useReducer, useState } from "react";
 import { todayIn } from "../money";
 import { api } from "./api";
 import { authClient } from "./auth";
-import { askPrefill, type BankAsk, BankAsksCard, takeShared, useBankAsks } from "./BankAsks";
+import {
+  askPrefill,
+  type BankAsk,
+  BankAsksCard,
+  readShared,
+  SharedMessageCard,
+  sendShared,
+  useBankAsks,
+} from "./BankAsks";
 import { CardPage, cardActions } from "./Cards";
 import { ChangeDollarsPage, conversionActions } from "./ChangeDollars";
 import { commitmentActions } from "./commitment-actions";
@@ -207,18 +215,23 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
   }, [bank.asks, data]);
 
   // Share › Setaside (SAB-118): the service worker opens "/?shared=…"; once signed in and set up, the
-  // shared message is read and its spend sheet opens filled in (or a line says why not).
+  // shared message is shown, and read (its spend sheet opens filled in) only when he taps Read it.
+  const [shared, setShared] = useState<string | null>(null);
   useEffect(() => {
     const how = new URLSearchParams(window.location.search).get("shared");
     if (!how || !data?.settings) return;
-    const zone = data.settings.homeTimeZone;
     window.history.replaceState(null, "", window.location.pathname + window.location.hash);
-    void takeShared(how).then(async (out) => {
-      if ("say" in out) return toaster.say(out.say);
-      setSheet({ today: todayIn(zone, Date.now()), prefill: askPrefill(out.ask) });
-      await bank.reload();
-    });
-  }, [data, toaster, bank.reload]);
+    void readShared(how).then((got) => ("say" in got ? toaster.say(got.say) : setShared(got.text)));
+  }, [data, toaster]);
+  const readSharedNow = async () => {
+    if (shared === null || !data?.settings) return;
+    const zone = data.settings.homeTimeZone;
+    const out = await sendShared(shared);
+    setShared(null);
+    if ("say" in out) return toaster.say(out.say);
+    setSheet({ today: todayIn(zone, Date.now()), prefill: askPrefill(out.ask) });
+    await bank.reload();
+  };
 
   useEffect(() => {
     const on = () => setRoute(routeFromHash());
@@ -296,6 +309,9 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             reminders={reminders}
             offlineSince={offlineSince}
           >
+            {shared !== null && (
+              <SharedMessageCard text={shared} onRead={readSharedNow} onIgnore={() => setShared(null)} />
+            )}
             <BankAsksCard asks={bank.asks} actions={askActions} />
             <UnsentCards
               data={ready}

@@ -35,6 +35,12 @@ test("share a bank SMS: the spend sheet opens filled in; shared again it says so
   await keepForOffline(page);
 
   await shareFromPhone(page, "Purchase at TEA HUT for LKR 450.00 on card ending #4321");
+  // Shown first, read only on his tap: a web page could open the share target too.
+  const card = page.getByTestId("shared-message");
+  await expect(card).toContainText("Purchase at TEA HUT for LKR 450.00");
+  expect((await (await page.request.get("/api/bank-asks")).json()).asks).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/share-card.png` });
+  await card.getByRole("button", { name: "Read it" }).click();
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByLabel("Note")).toHaveValue("Tea Hut");
   await expect(page).toHaveURL(/\/$/);
@@ -48,13 +54,27 @@ test("share a bank SMS: the spend sheet opens filled in; shared again it says so
 
   // The same message again: already in, nothing to add.
   await shareFromPhone(page, "Purchase at TEA HUT for LKR 450.00 on card ending #4321");
+  await page.getByTestId("shared-message").getByRole("button", { name: "Read it" }).click();
   await expect(page.getByText("That message is already in Setaside.")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // Not a payment.
   await shareFromPhone(page, "Your OTP is 482913. Do not share it.");
+  await page.getByTestId("shared-message").getByRole("button", { name: "Read it" }).click();
   await expect(page.getByText("That message isn't a payment, so nothing was added.")).toBeVisible();
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/share-not-a-payment.png` });
+});
+
+test("a shared message ignored is never read or kept", async ({ page }) => {
+  await signInFreshToToday(page);
+  await keepForOffline(page);
+  await shareFromPhone(page, "Purchase at CORNER BAKERY for LKR 820.00");
+  await page.getByTestId("shared-message").getByRole("button", { name: "Ignore" }).click();
+  await expect(page.getByTestId("shared-message")).toHaveCount(0);
+  expect((await (await page.request.get("/api/bank-asks")).json()).asks).toEqual([]);
+  expect(
+    await page.evaluate(`caches.open("setaside-share").then((c) => c.match("/shared-text")).then(Boolean)`),
+  ).toBe(false);
 });
 
 test("shared before the app's helper is installed: it says to share again", async ({ page }) => {
