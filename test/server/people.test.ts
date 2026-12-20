@@ -466,4 +466,47 @@ describe("fix an entry in place (SAB-122)", () => {
     const under = await send("PUT", `/api/people/${b.id}`, { ...fix, amountMinor: 499_999 }, cookie);
     expect(await under.json()).toMatchObject({ problems: ["to_savings"] });
   });
+
+  it("a Got it back is fixed in place: amount, savings part and place; its day stays", async () => {
+    const { cookie } = await setUp();
+    const purse = id();
+    const bank = id();
+    for (const [pid, name] of [
+      [purse, "Purse"],
+      [bank, "Bank"],
+    ]) {
+      expect((await send("POST", "/api/places", { id: pid, name }, cookie)).status).toBe(201);
+    }
+    const b = lend({ amountMinor: 300_000 });
+    await send("POST", "/api/people", b, cookie);
+    const back = {
+      id: id(),
+      amountMinor: 300_000,
+      toSavingsMinor: 0,
+      placeId: bank,
+      receivedOn: addDays(today(), -1),
+    };
+    await send("POST", `/api/people/${b.id}/back`, back, cookie);
+    const row = async () =>
+      env.DB.prepare(
+        "select amount_minor as a, to_savings_minor as s, place_id as p, received_on as d from income where id = ?",
+      )
+        .bind(back.id)
+        .first<{ a: number; s: number; p: string | null; d: string }>();
+    const fix = { amountMinor: 250_000, toSavingsMinor: 50_000, placeId: purse };
+    expect((await send("PATCH", `/api/people/${b.id}/back/${back.id}`, fix, cookie)).status).toBe(200);
+    expect(await row()).toEqual({ a: 250_000, s: 50_000, p: purse, d: addDays(today(), -1) });
+    expect((await currentOf(cookie)).people[0]).toMatchObject({ backMinor: 250_000 });
+    // Never more than owed without it; not on another entry's row.
+    const much = await send(
+      "PATCH",
+      `/api/people/${b.id}/back/${back.id}`,
+      { ...fix, amountMinor: 300_001 },
+      cookie,
+    );
+    expect(await much.json()).toMatchObject({ problems: ["too_much"] });
+    const other = lend();
+    await send("POST", "/api/people", other, cookie);
+    expect((await send("PATCH", `/api/people/${other.id}/back/${back.id}`, fix, cookie)).status).toBe(404);
+  });
 });

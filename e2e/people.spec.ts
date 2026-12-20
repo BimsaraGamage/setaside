@@ -89,7 +89,7 @@ test("fix a lent amount after it was paid back in full", async ({ page }) => {
   // Edit: Rs 300 → Rs 3,000; the rest is owed again, free money falls by the difference.
   await page.getByRole("link", { name: /Nimal/ }).click();
   await expect(page.getByTestId("person-owed")).toHaveText("Paid back in full");
-  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(page.getByLabel("Amount (LKR)")).toHaveValue("300");
   await page.getByLabel("Amount (LKR)").fill("299");
   await expect(page.getByRole("button", { name: "Save change" })).toBeDisabled();
@@ -111,6 +111,16 @@ test("fix a lent amount after it was paid back in full", async ({ page }) => {
   await expect(page.getByTestId("person-owed")).toHaveText("Owes you Rs 3,000");
   await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
   await expect(page.getByTestId("person-owed")).toHaveText("Owes you Rs 2,700");
+
+  // Or Edit it in place, same day: Rs 300 back becomes Rs 3,000, paid back in full again.
+  await page.getByTestId("got-back").click();
+  await page.getByRole("button", { name: "Edit got back" }).click();
+  await page.getByLabel("Amount (LKR)").fill("3001");
+  await expect(page.getByRole("button", { name: "Save change" })).toBeDisabled();
+  await page.getByLabel("Amount (LKR)").fill("3000");
+  await page.getByRole("button", { name: "Save change" }).click();
+  await expect(page.getByRole("status")).toContainText("Got back from Nimal changed");
+  await expect(page.getByTestId("person-owed")).toHaveText("Paid back in full");
 });
 
 // Feedback 01a1ff2f: on a narrow phone the Add income kinds stay inside the card.

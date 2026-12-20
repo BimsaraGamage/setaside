@@ -203,6 +203,20 @@ export function checkGotBack(
   return out;
 }
 
+/**
+ * Checks a fix to one Got it back in place (SAB-122): the same rules as adding it,
+ * as if this row were not there yet. Its day stays, and the part it kept for a
+ * payback stays (it must still fit in what is not sent to savings).
+ */
+export function checkGotBackChange(
+  input: Omit<GotBackInput, "keepMinor">,
+  d: Pick<PersonDebtEntry, "direction" | "amountMinor" | "backMinor" | "settledOn">,
+  old: { amountMinor: number; keptMinor: number },
+): GotBackProblem[] {
+  const without = { ...d, backMinor: d.backMinor - old.amountMinor };
+  return checkGotBack({ ...input, keepMinor: old.keptMinor }, without, old.keptMinor);
+}
+
 /** An open payback money back can be kept for (SAB-100). */
 export interface KeepTarget<C> {
   id: string;

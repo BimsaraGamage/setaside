@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   checkGotBack,
+  checkGotBackChange,
   checkPayback,
   checkPersonChange,
   checkPersonDebt,
@@ -231,5 +232,48 @@ describe("checkPersonChange: fix an entry in place (SAB-122)", () => {
   it("only money lent has a back-by date", () => {
     expect(checkPersonChange({ ...change, backBy: "2026-12-30" }, lent, at)).toEqual([]);
     expect(checkPersonChange({ ...change, backBy: "2026-12-30" }, borrowed, at)).toEqual(["back_by"]);
+  });
+});
+
+describe("checkGotBackChange: fix a Got it back in place (SAB-122)", () => {
+  const lent = { direction: "lent" as const, amountMinor: 300_000, backMinor: 300_000, settledOn: null };
+  const old = { amountMinor: 300_000, keptMinor: 0 };
+
+  it("keeps the amount and moves only the place", () => {
+    expect(checkGotBackChange({ amountMinor: 300_000, toSavingsMinor: 0 }, lent, old)).toEqual([]);
+  });
+
+  it("can be lower, never more than owed without it", () => {
+    expect(checkGotBackChange({ amountMinor: 100_000, toSavingsMinor: 0 }, lent, old)).toEqual([]);
+    expect(checkGotBackChange({ amountMinor: 300_001, toSavingsMinor: 0 }, lent, old)).toEqual(["too_much"]);
+    // Other money back still counts: 100,000 more owed after this row's 200,000.
+    const more = { ...lent, amountMinor: 400_000, backMinor: 300_000 };
+    expect(
+      checkGotBackChange({ amountMinor: 300_000, toSavingsMinor: 0 }, more, {
+        amountMinor: 200_000,
+        keptMinor: 0,
+      }),
+    ).toEqual([]);
+  });
+
+  it("savings part within the amount; the part kept for a payback stays and must still fit", () => {
+    expect(checkGotBackChange({ amountMinor: 100_000, toSavingsMinor: 100_001 }, lent, old)).toEqual([
+      "to_savings",
+    ]);
+    const kept = { amountMinor: 300_000, keptMinor: 200_000 };
+    expect(checkGotBackChange({ amountMinor: 300_000, toSavingsMinor: 100_000 }, lent, kept)).toEqual([]);
+    expect(checkGotBackChange({ amountMinor: 300_000, toSavingsMinor: 100_001 }, lent, kept)).toEqual([
+      "keep",
+    ]);
+  });
+
+  it("not on a settled entry", () => {
+    expect(
+      checkGotBackChange(
+        { amountMinor: 300_000, toSavingsMinor: 0 },
+        { ...lent, settledOn: "2030-01-02" },
+        old,
+      ),
+    ).toEqual(["entry"]);
   });
 });
