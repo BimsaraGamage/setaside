@@ -3,6 +3,7 @@ import {
   formatMoney,
   paymentCovers,
   readTold,
+  readToldBank,
   stillToPayMinor,
   type TellCant,
   type TellNames,
@@ -14,6 +15,7 @@ import type { Ready } from "./data";
 import { newId } from "./id";
 import { lastPlace } from "./last-place";
 import type { PeopleActions } from "./People";
+import type { PlaceActions } from "./Places";
 import type { SavingsActions } from "./Savings";
 import { dayName, toText } from "./SpendSheet";
 import type { SpendActions, SpendDraft } from "./spend-actions";
@@ -82,6 +84,7 @@ export function TellIt({
   commitments,
   savings,
   people,
+  places,
   onSpendForm,
   onClose,
 }: {
@@ -91,6 +94,7 @@ export function TellIt({
   commitments: CommitmentActions;
   savings: SavingsActions;
   people: PeopleActions;
+  places: PlaceActions;
   /** Opens the spend sheet with these fields (Change, or the form when nothing could be read). */
   onSpendForm: (p: SpendPrefill) => void;
   onClose: () => void;
@@ -105,6 +109,9 @@ export function TellIt({
 
   const readIt = () => {
     setSaved(new Set());
+    // A bank message pasted in (SAB-123): its own reader, an ATM one becomes Move money.
+    const bank = readToldBank(text, names);
+    if (bank) return setRead({ state: "cards", entries: bank });
     const r = readTold(text, names);
     if ("entries" in r) return setRead({ state: "cards", entries: r.entries });
     if ("cant" in r) return setRead({ state: "cant", cant: r.cant });
@@ -120,7 +127,7 @@ export function TellIt({
         const placeId = cardId ? null : (e.placeId ?? lastPlace(data.places, e.currency));
         return spends.add(newId(), e.currency, {
           spentOn: e.on,
-          spentAt: e.on === today ? timeIn(data.settings.homeTimeZone, Date.now()) : null,
+          spentAt: e.at ?? (e.on === today ? timeIn(data.settings.homeTimeZone, Date.now()) : null),
           amountMinor: minor,
           note: e.note,
           potId: e.potId,
@@ -166,6 +173,12 @@ export function TellIt({
           payback: null,
           placeId: e.placeId ?? lastPlace(data.places, e.currency, e.kind === "lent" ? "out" : "in"),
         });
+      case "move": {
+        const from = data.places.find((x) => x.id === e.placeId);
+        const to = data.places.find((x) => x.id === e.toPlaceId);
+        if (!from || !to || e.amountMinor === null) return false;
+        return places.move(from, to, minor);
+      }
       case "gotBack": {
         const p = data.people.find((x) => x.id === e.personId);
         if (!p) return false;
@@ -201,13 +214,15 @@ export function TellIt({
       });
     onClose();
     location.hash =
-      e.kind === "payment"
-        ? `#Pay/${e.commitmentId}`
-        : e.kind === "income"
-          ? "#AddIncome"
-          : e.kind === "gotBack"
-            ? `#Person/${e.personId}`
-            : "#Lend";
+      e.kind === "move"
+        ? "#Places"
+        : e.kind === "payment"
+          ? `#Pay/${e.commitmentId}`
+          : e.kind === "income"
+            ? "#AddIncome"
+            : e.kind === "gotBack"
+              ? `#Person/${e.personId}`
+              : "#Lend";
   };
 
   const unsure = (e: Told, field: string) => (e.unsure.includes(field) ? " ?" : "");
@@ -255,6 +270,15 @@ export function TellIt({
           title: `Borrowed from ${e.personName}`,
           detail: [amount, "Today", ...(place ? [`Into ${place}`] : [])],
         };
+      case "move":
+        return {
+          title: "Move money · cash out",
+          detail: [
+            amount,
+            `From ${place ?? "?"}`,
+            `Into ${nameOf(names.places, e.toPlaceId) ?? "? pick on Where my money is"}`,
+          ],
+        };
       case "gotBack":
         return {
           title: `Got back from ${nameOf(names.people, e.personId) ?? "?"}`,
@@ -265,7 +289,8 @@ export function TellIt({
 
   const open = read.state === "cards" ? read.entries.map((_, i) => i).filter((i) => !saved.has(i)) : [];
   // A payment with no amount can only be saved from its own page.
-  const canSave = (e: Told) => !(e.kind === "payment" && e.amountMinor === null);
+  const canSave = (e: Told) =>
+    !(e.kind === "payment" && e.amountMinor === null) && !(e.kind === "move" && (!e.placeId || !e.toPlaceId));
   const formFor = (amount: string | null) => onSpendForm({ amountText: amount ?? undefined });
 
   return (
@@ -301,7 +326,8 @@ export function TellIt({
           />
         </label>
         <p className="tiny mute">
-          One thing a line. Spends, bill payments, extra income, money lent, borrowed or got back.
+          One thing a line. Spends, bill payments, extra income, money lent, borrowed or got back. Or paste a
+          bank message.
         </p>
         {read.state !== "cards" && (
           <button type="button" className="btn pri grow" disabled={!text.trim()} onClick={readIt}>

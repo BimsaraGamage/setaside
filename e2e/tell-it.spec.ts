@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signInToToday } from "./helpers";
+import { signInFreshToToday, signInToToday } from "./helpers";
 
 // Journey: Tell it (SAB-120/121). A sentence in plain words becomes a card to confirm;
 // Save saves it like the spend sheet, Change opens the sheet filled in, and what it
@@ -59,4 +59,46 @@ test("tell it in plain words: one line, two lines, change, and what it can't do"
   await tell.getByRole("button", { name: "Read it" }).click();
   await expect(tell.getByRole("status")).toContainText("I can't do that from a sentence yet");
   await expect(tell.getByRole("link", { name: "Open Salary day" })).toBeVisible();
+});
+
+// SAB-123: a bank message pasted into Tell it. An ATM one is Move money from the bank into the purse,
+// the odd rupees a bank fee. Made-up bank and account; a fresh demo user so the places are its own.
+test("tell it a pasted ATM message: move money into the purse and the fee as a spend", async ({ page }) => {
+  await signInFreshToToday(page);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: /Where my money is/ }).click();
+  for (const [name, holds] of [
+    ["Lotus Bank", "50,000"],
+    ["Purse", "2,000"],
+  ] as const) {
+    await page.getByRole("link", { name: /\+ Add (a|another) place/ }).click();
+    await page.getByLabel("Name").fill(name);
+    await page.getByLabel("It holds now (LKR)").fill(holds);
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status")).toContainText(`${name} added`);
+  }
+  await page.getByRole("link", { name: "← Back" }).click();
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Today" }).click();
+
+  await page.getByRole("button", { name: "Add a spend" }).click();
+  await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Tell it" }).click();
+  const tell = page.getByRole("dialog", { name: "Tell it" });
+  await tell
+    .getByLabel("What happened")
+    .fill(
+      "Dear Sir/Madam, Your A/C 123-4567****01 has been debited by Rs. 5005.00 (ATM @10:15) from Lotus Bank account",
+    );
+  await tell.getByRole("button", { name: "Read it" }).click();
+  const move = tell.getByLabel("Move money · cash out");
+  await expect(move).toContainText("Rs 5,000");
+  await expect(move).toContainText("From Lotus Bank");
+  await expect(move).toContainText("Into Purse");
+  await expect(tell.getByLabel("Spend · Free money")).toContainText("Rs 5");
+  await tell.getByRole("button", { name: "Save both" }).click();
+  await expect(tell).toBeHidden();
+
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: /Where my money is/ }).click();
+  await expect(page.getByTestId("place-balance-Purse")).toHaveText("Rs 7,000");
+  await expect(page.getByTestId("place-balance-Lotus Bank")).toHaveText("Rs 44,995");
 });

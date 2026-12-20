@@ -16,5 +16,5 @@ Rejected: an Android app of our own (a store listing, a release line and SMS per
 ## Consequences
 
 - Anyone with an agent key can now cause a notification; Remove stops the key at once.
-- Income and ATM withdrawals in SMS are not read yet; they wait for a decision on how they show (extra income; a move between places).
+- Income in SMS is not read yet. ATM withdrawals are still "not a spend" here; pasted into Tell it they become a Move money card (SAB-123), since a move needs the user to confirm the cash place.
 - A bank that writes its messages in a shape the rules don't know gets no ask; the rules grow from those messages, using made-up examples in tests.
