@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   checkGotBack,
   checkPayback,
+  checkPersonChange,
   checkPersonDebt,
   debtProgress,
   freeMoney,
@@ -181,5 +182,54 @@ describe("paybacks on money borrowed (spec 9)", () => {
 
   it("is named after the person", () => {
     expect(paybackName(" Nimal ")).toBe("Pay back Nimal");
+  });
+});
+
+describe("checkPersonChange: fix an entry in place (SAB-122)", () => {
+  const at = { cycleStartedOn: "2026-11-25", today: "2026-12-20" };
+  const change = { personName: "Nimal", amountMinor: 300_000, madeOn: "2026-12-19", backBy: null };
+
+  it("a lent entry paid back in full can grow: the rest is owed again", () => {
+    const old = { ...lent, amountMinor: 30_000, backMinor: 30_000 };
+    expect(checkPersonChange(change, old, at)).toEqual([]);
+    expect(debtProgress({ ...old, amountMinor: 300_000 })).toEqual({ owedMinor: 270_000, closed: false });
+  });
+
+  it("the amount can't go below what has already come back", () => {
+    const old = { ...lent, amountMinor: 300_000, backMinor: 100_000 };
+    expect(checkPersonChange({ ...change, amountMinor: 99_999 }, old, at)).toEqual(["too_low"]);
+    expect(checkPersonChange({ ...change, amountMinor: 100_000 }, old, at)).toEqual([]);
+  });
+
+  it("borrowed: not below what is paid back plus what open paybacks set aside", () => {
+    const old = { ...borrowed, amountMinor: 300_000, backMinor: 50_000 };
+    const more = { ...at, setAsideMinor: 100_000 };
+    expect(checkPersonChange({ ...change, amountMinor: 149_999 }, old, more)).toEqual(["too_low"]);
+    expect(checkPersonChange({ ...change, amountMinor: 150_000 }, old, more)).toEqual([]);
+  });
+
+  it("borrowed: the part sent to savings stays at most the amount", () => {
+    const old = { ...borrowed, amountMinor: 300_000 };
+    expect(
+      checkPersonChange({ ...change, amountMinor: 100_000 }, old, { ...at, toSavingsMinor: 120_000 }),
+    ).toEqual(["to_savings"]);
+  });
+
+  it("a name and a whole amount", () => {
+    expect(checkPersonChange({ ...change, personName: " ", amountMinor: 0 }, lent, at)).toEqual([
+      "name",
+      "amount",
+    ]);
+  });
+
+  it("its day is in this cycle and not after today", () => {
+    expect(checkPersonChange({ ...change, madeOn: "2026-11-24" }, lent, at)).toEqual(["made_on"]);
+    expect(checkPersonChange({ ...change, madeOn: "2026-12-21" }, lent, at)).toEqual(["made_on"]);
+    expect(checkPersonChange({ ...change, madeOn: "2026-11-25" }, lent, at)).toEqual([]);
+  });
+
+  it("only money lent has a back-by date", () => {
+    expect(checkPersonChange({ ...change, backBy: "2026-12-30" }, lent, at)).toEqual([]);
+    expect(checkPersonChange({ ...change, backBy: "2026-12-30" }, borrowed, at)).toEqual(["back_by"]);
   });
 });

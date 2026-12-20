@@ -393,3 +393,77 @@ describe("salary day with people (spec 6, 9)", () => {
     expect((await currentOf(cookie)).undoSalaryDay).toBe(false);
   });
 });
+
+describe("fix an entry in place (SAB-122)", () => {
+  it("lent, paid back in full: the amount grows, the rest is owed again; Undo puts it back", async () => {
+    const { cookie } = await setUp();
+    const b = lend({ amountMinor: 30_000 });
+    await send("POST", "/api/people", b, cookie);
+    await send(
+      "POST",
+      `/api/people/${b.id}/back`,
+      { id: id(), amountMinor: 30_000, toSavingsMinor: 0 },
+      cookie,
+    );
+    const before = (await currentOf(cookie)).people[0];
+    const madeAt = async () =>
+      (
+        await env.DB.prepare("select created_at as c from person_debt where id = ?")
+          .bind(b.id)
+          .first<{ c: number }>()
+      )?.c;
+    const createdAt = await madeAt();
+    const fix = { personName: "Nimal", amountMinor: 300_000, madeOn: addDays(today(), -1), placeId: null };
+    expect((await send("PUT", `/api/people/${b.id}`, fix, cookie)).status).toBe(200);
+    const cur = await currentOf(cookie);
+    expect(cur.people[0]).toMatchObject({ id: b.id, amountMinor: 300_000, backMinor: 30_000 });
+    // Same row: its id and created time stay.
+    expect(await madeAt()).toBe(createdAt);
+    expect((await currentOf(cookie)).people[0]).toMatchObject({ madeOn: addDays(today(), -1) });
+    // Undo: the old values back.
+    const undo = { personName: "Nimal", amountMinor: 30_000, madeOn: today(), placeId: null };
+    expect((await send("PUT", `/api/people/${b.id}`, undo, cookie)).status).toBe(200);
+    expect((await currentOf(cookie)).people[0]).toMatchObject({ amountMinor: before?.amountMinor });
+  });
+
+  it("not below what is back; not in an ended cycle's or a split's entry", async () => {
+    const { cookie } = await setUp();
+    const b = lend();
+    await send("POST", "/api/people", b, cookie);
+    await send(
+      "POST",
+      `/api/people/${b.id}/back`,
+      { id: id(), amountMinor: 200_000, toSavingsMinor: 0 },
+      cookie,
+    );
+    const low = { personName: "Nimal", amountMinor: 199_999, madeOn: today() };
+    const res = await send("PUT", `/api/people/${b.id}`, low, cookie);
+    expect(await res.json()).toMatchObject({ problems: ["too_low"] });
+    await env.DB.prepare("update person_debt set split_id = ? where id = ?").bind(id(), b.id).run();
+    const ok = { ...low, amountMinor: 200_000 };
+    expect((await send("PUT", `/api/people/${b.id}`, ok, cookie)).status).toBe(409);
+    expect((await send("PUT", `/api/people/${id()}`, ok, cookie)).status).toBe(404);
+  });
+
+  it("borrowed: its income follows (amount, day, place), savings part kept; paybacks renamed", async () => {
+    const { cookie } = await setUp();
+    const paybackId = id();
+    const b = borrow({ payback: { id: paybackId, plannedMinor: 1_000_000, dueOn: today() } });
+    await send("POST", "/api/people", b, cookie);
+    const fix = { personName: "Kamala", amountMinor: 2_500_000, madeOn: addDays(today(), -2) };
+    expect((await send("PUT", `/api/people/${b.id}`, fix, cookie)).status).toBe(200);
+    const cur = await currentOf(cookie);
+    expect(cur.incomes).toContainEqual(
+      expect.objectContaining({ id: b.incomeId, amountMinor: 2_500_000, toSavingsMinor: 500_000 }),
+    );
+    expect(cur.commitments).toContainEqual(
+      expect.objectContaining({ id: paybackId, name: "Pay back Kamala" }),
+    );
+    // Not below its open payback's set-aside, nor below the part sent to savings.
+    const low = await send("PUT", `/api/people/${b.id}`, { ...fix, amountMinor: 999_999 }, cookie);
+    expect(await low.json()).toMatchObject({ problems: ["too_low"] });
+    await send("DELETE", `/api/commitments/${paybackId}`, undefined, cookie);
+    const under = await send("PUT", `/api/people/${b.id}`, { ...fix, amountMinor: 499_999 }, cookie);
+    expect(await under.json()).toMatchObject({ problems: ["to_savings"] });
+  });
+});

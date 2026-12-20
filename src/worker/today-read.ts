@@ -193,7 +193,7 @@ const SQL = {
     from person_debt where user_id = ?1 order by made_on, created_at, id`,
   debtIncomes: `select id, kind, cycle_id as cycleId, amount_minor as amountMinor,
       to_savings_minor as toSavingsMinor, received_on as receivedOn, person_debt_id as personDebtId,
-      kept_for_id as keptForId, kept_minor as keptMinor
+      kept_for_id as keptForId, kept_minor as keptMinor, place_id as placeId
     from income where user_id = ?1 and person_debt_id is not null order by received_on, created_at`,
   // Split bills (SAB-100), all cycles: what each was for and its total, for "part of" and People.
   splits: `select id, cycle_id as cycleId, what, made_on as madeOn, currency, total_minor as totalMinor

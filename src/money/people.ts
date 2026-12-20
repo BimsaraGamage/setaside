@@ -117,6 +117,47 @@ export function checkPersonDebt(
   return out;
 }
 
+export interface PersonChangeInput {
+  personName: string;
+  amountMinor: number;
+  /** The day it was lent or borrowed. */
+  madeOn: string;
+  /** Lent: when it should be back; null for no date. */
+  backBy: string | null;
+}
+
+export type PersonChangeProblem = "name" | "amount" | "too_low" | "to_savings" | "made_on" | "back_by";
+
+/**
+ * Checks a fix to a person entry in place (SAB-122): its name, amount, day and
+ * back-by date; the direction and currency stay. Free money and places move by
+ * the difference only, as they are worked out from the records. The amount can't
+ * go below what is back (lent: Got it back; borrowed: what payments cover) plus,
+ * borrowed, what its open paybacks still set aside, and a borrowed entry's part
+ * sent to savings stays at most the amount. Its day is in this cycle, not after today.
+ */
+export function checkPersonChange(
+  input: PersonChangeInput,
+  d: Pick<PersonDebtEntry, "direction" | "backMinor">,
+  ctx: { cycleStartedOn: Day; today: Day; setAsideMinor?: Minor; toSavingsMinor?: Minor },
+): PersonChangeProblem[] {
+  const out: PersonChangeProblem[] = [];
+  const name = input.personName.trim();
+  if (!name || name.length > PERSON_NAME_MAX) out.push("name");
+  if (!whole(input.amountMinor)) out.push("amount");
+  else {
+    const floor = d.backMinor + (d.direction === "borrowed" ? (ctx.setAsideMinor ?? 0) : 0);
+    if (input.amountMinor < floor) out.push("too_low");
+    if (d.direction === "borrowed" && (ctx.toSavingsMinor ?? 0) > input.amountMinor) out.push("to_savings");
+  }
+  if (!isDay(input.madeOn) || input.madeOn < ctx.cycleStartedOn || input.madeOn > ctx.today) {
+    out.push("made_on");
+  }
+  const by = input.backBy;
+  if (by != null && (d.direction !== "lent" || !isDay(by) || by < ctx.cycleStartedOn)) out.push("back_by");
+  return out;
+}
+
 export interface GotBackInput {
   amountMinor: number;
   toSavingsMinor: number;

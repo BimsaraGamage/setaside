@@ -5,6 +5,7 @@ import {
   checkGotBack,
   checkIncomeDay,
   checkPayback,
+  checkPersonChange,
   checkPersonDebt,
   inThisCycle,
   keepRoomMinor,
@@ -39,6 +40,10 @@ export interface PersonDebtLine extends PersonDebtEntry {
   incomeId: string | null;
   /** Made by Split a bill: the split's id (SAB-100 shows "part of <split>"). */
   splitId: string | null;
+  /** Lent: the place it came out of. Borrowed: the place its income landed in. Null: none (SAB-122). */
+  placeId: string | null;
+  /** Borrowed: the part of its income sent to savings; lent: 0 (SAB-122). */
+  toSavingsMinor: number;
 }
 
 /**
@@ -65,6 +70,7 @@ export async function personDebtLines(c: { var: SignedIn["Variables"] }): Promis
       personDebtId: true,
       keptForId: true,
       keptMinor: true,
+      placeId: true,
     },
     orderBy: [income.receivedOn, income.createdAt],
   });
@@ -94,6 +100,7 @@ export interface PersonDebtRows {
     personDebtId: string | null;
     keptForId: string | null;
     keptMinor: number;
+    placeId: string | null;
   }[];
   /** What payments on each borrowed entry's paybacks cover. */
   paid: { personDebtId: string | null; covered: number }[];
@@ -118,6 +125,7 @@ export function personDebtLinesOf({ debts, incomes, paid }: PersonDebtRows): Per
       d.direction === "lent"
         ? gotBack.reduce((t, g) => t + g.amountMinor, 0)
         : Number(paid.find((r) => r.personDebtId === d.id)?.covered ?? 0);
+    const borrowedIncome = own.find((i) => i.kind === "borrowed");
     return {
       id: d.id,
       cycleId: d.cycleId,
@@ -130,8 +138,10 @@ export function personDebtLinesOf({ debts, incomes, paid }: PersonDebtRows): Per
       backBy: d.backBy ?? null,
       backMinor,
       gotBack,
-      incomeId: own.find((i) => i.kind === "borrowed")?.id ?? null,
+      incomeId: borrowedIncome?.id ?? null,
       splitId: d.splitId ?? null,
+      placeId: (d.direction === "lent" ? d.placeId : borrowedIncome?.placeId) ?? null,
+      toSavingsMinor: borrowedIncome?.toSavingsMinor ?? 0,
     };
   });
 }
@@ -171,6 +181,17 @@ const newBack = z.object({
 const newPayback = z.object({ id: z.uuid(), plannedMinor: z.number().int(), dueOn: z.string() });
 
 const settle = z.object({ settled: z.boolean() });
+
+/** A fix to an entry in place (SAB-122): direction and currency stay. */
+const changeDebt = z.object({
+  personName: name,
+  amountMinor: z.number().int(),
+  madeOn: z.string(),
+  /** Lent: the place it came out of. Borrowed: the place it landed in. Null moves no place. */
+  placeId,
+  /** Lent: when it should be back; null for no date. */
+  backBy: z.string().nullish(),
+});
 
 /**
  * People (backlog item 20, spec 9): I lent money (out of free money now) and I
@@ -269,6 +290,83 @@ export const people = new Hono<SignedIn>()
       db.delete(commitment).where(and(mine(commitment), eq(commitment.personDebtId, id))),
       db.delete(income).where(and(mine(income), eq(income.personDebtId, id))),
       db.delete(personDebt).where(and(mine(personDebt), eq(personDebt.id, id))),
+    ]);
+    return c.json({ ok: true as const });
+  })
+  .put("/people/:id", json(changeDebt), async (c) => {
+    const { db, mine } = c.var;
+    const b = c.req.valid("json");
+    const id = c.req.param("id");
+    const now = await current(c);
+    const d = (await personDebtLines(c)).find((x) => x.id === id);
+    if (!now || !d) return c.json({ error: "not_found" as const }, 404);
+    // Ended cycles are locked, as for every other record.
+    if (d.cycleId !== now.cycle.id) return c.json({ error: "locked" as const }, 409);
+    // A split's entries go with the split's total and payers: Undo the split instead.
+    if (d.splitId) return c.json({ error: "split" as const }, 409);
+    const paybacks =
+      d.direction === "borrowed"
+        ? await db.query.commitment.findMany({
+            where: and(mine(commitment), eq(commitment.personDebtId, id)),
+          })
+        : [];
+    const open = paybacks.filter((k) => k.state === "open" && k.cycleId === now.cycle.id);
+    const payments = open.length
+      ? await db.query.commitmentPayment.findMany({
+          where: and(
+            mine(commitmentPayment),
+            inArray(
+              commitmentPayment.commitmentId,
+              open.map((k) => k.id),
+            ),
+          ),
+        })
+      : [];
+    const setAsideMinor = open.reduce(
+      (t, k) => t + stillToPayMinor({ ...k, payments: payments.filter((p) => p.commitmentId === k.id) }),
+      0,
+    );
+    const backBy = b.backBy ?? null;
+    const problems: string[] = checkPersonChange({ ...b, backBy }, d, {
+      cycleStartedOn: now.cycle.startedOn,
+      today: now.today,
+      setAsideMinor,
+      toSavingsMinor: d.toSavingsMinor,
+    });
+    if (!(await placesUsable(c, [{ placeId: b.placeId, currency: d.currency }]))) problems.push("place");
+    if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
+    const at = new Date();
+    const oldName = paybackName(d.personName);
+    await db.batch([
+      db
+        .update(personDebt)
+        .set({
+          personName: b.personName,
+          amountMinor: b.amountMinor,
+          madeOn: b.madeOn,
+          // Money lent leaves its place here; money borrowed lands with its income.
+          placeId: d.direction === "lent" ? (b.placeId ?? null) : null,
+          backBy: d.direction === "lent" ? backBy : null,
+          updatedAt: at,
+        })
+        .where(and(mine(personDebt), eq(personDebt.id, id))),
+      ...(d.direction === "borrowed" && d.incomeId
+        ? [
+            db
+              .update(income)
+              .set({ amountMinor: b.amountMinor, receivedOn: b.madeOn, placeId: b.placeId ?? null })
+              .where(and(mine(income), eq(income.id, d.incomeId))),
+          ]
+        : []),
+      // Paybacks still named after the old name follow the new one.
+      ...(paybacks.some((k) => k.name === oldName)
+        ? [
+            db
+              .update(commitment)
+              .set({ name: paybackName(b.personName) })
+              .where(and(mine(commitment), eq(commitment.personDebtId, id), eq(commitment.name, oldName))),
+          ]
+        : []),
     ]);
     return c.json({ ok: true as const });
   })
