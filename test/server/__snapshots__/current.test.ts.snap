@@ -482,8 +482,10 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "incomeId": null,
       "madeOn": "2026-10-30",
       "personName": "Nimal",
+      "placeId": null,
       "settledOn": null,
       "splitId": null,
+      "toSavingsMinor": 0,
     },
     {
       "amountMinor": 2000,
@@ -497,8 +499,10 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "incomeId": null,
       "madeOn": "2026-10-30",
       "personName": "Sunil",
+      "placeId": null,
       "settledOn": "2026-11-20",
       "splitId": null,
+      "toSavingsMinor": 0,
     },
     {
       "amountMinor": 400000,
@@ -512,8 +516,10 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "incomeId": "full-inc-c-borrowed",
       "madeOn": "2026-11-26",
       "personName": "Kamal",
+      "placeId": null,
       "settledOn": null,
       "splitId": null,
+      "toSavingsMinor": 0,
     },
   ],
   "places": [

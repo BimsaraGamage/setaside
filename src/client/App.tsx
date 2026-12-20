@@ -364,7 +364,13 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
           ))}
         {tab === "Person" &&
           (person ? (
-            <PersonPage key={person.id} data={ready} person={person} actions={people} />
+            <PersonPage
+              key={person.id}
+              data={ready}
+              person={person}
+              actions={people}
+              deleteIncome={savings.deleteIncome}
+            />
           ) : (
             <>
               <BackLink parent="People" />

@@ -321,6 +321,10 @@ const probes: Record<string, Probe> = {
     path: `/api/people/${firstRow(o, "person_debt")}`,
     init: { body: JSON.stringify({ settled: true }) },
   }),
+  "PUT /api/people/:id": (o) => ({
+    path: `/api/people/${firstRow(o, "person_debt")}`,
+    init: { body: JSON.stringify({ personName: "x", amountMinor: 1, madeOn: "2000-01-01", placeId: null }) },
+  }),
   "POST /api/people/:id/back": (o) => ({
     path: `/api/people/${firstRow(o, "person_debt")}/back`,
     // Kept for the first user's commitment (SAB-100): must not raise its kept money.

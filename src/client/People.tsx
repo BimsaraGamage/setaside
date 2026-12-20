@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
   checkPayback,
+  checkPersonChange,
   checkPersonDebt,
   debtProgress,
   formatMoney,
@@ -82,6 +83,23 @@ const removeIncome = (id: string) => ok(api.api.incomes[":id"].$delete({ param: 
 const addPayback = (personId: string, id: string, plannedMinor: number, dueOn: string) =>
   ok(api.api.people[":id"].payback.$post({ param: { id: personId }, json: { id, plannedMinor, dueOn } }));
 const removeCommitment = (id: string) => ok(api.api.commitments[":id"].$delete({ param: { id } }));
+/** What a fix to an entry sends (SAB-122): direction and currency stay. */
+export interface PersonChange {
+  personName: string;
+  amountMinor: number;
+  madeOn: string;
+  placeId: string | null;
+  backBy: string | null;
+}
+const change = (id: string, json: PersonChange) => ok(api.api.people[":id"].$put({ param: { id }, json }));
+/** An entry as it is now, as a fix sends it (its Undo). */
+const asChange = (p: Person): PersonChange => ({
+  personName: p.personName,
+  amountMinor: p.amountMinor,
+  madeOn: p.madeOn,
+  placeId: p.placeId ?? null,
+  backBy: p.backBy,
+});
 const settle = (id: string, settled: boolean) =>
   ok(api.api.people[":id"].$patch({ param: { id }, json: { settled } }));
 
@@ -100,6 +118,11 @@ export function peopleActions({ done }: Toaster) {
         }),
       );
     },
+    /** Fixes name, amount, day, place or back-by in place (SAB-122); Undo puts the old values back. */
+    change: (p: Person, next: PersonChange) =>
+      change(p.id, next).then((ok) =>
+        done(ok, { text: `${next.personName} changed`, undo: () => change(p.id, asChange(p)) }),
+      ),
     /** Only in the cycle it was made, while nothing is back. */
     remove: (p: Person) => remove(p.id).then((ok) => done(ok, { text: `${p.personName} deleted` })),
     gotBack: (
@@ -388,10 +411,13 @@ export function PersonPage({
   data,
   person: p,
   actions,
+  deleteIncome,
 }: {
   data: Ready;
   person: Person;
   actions: PeopleActions;
+  /** Deletes a Got it back with Undo (the Income list's delete, SAB-90). */
+  deleteIncome: (i: Ready["incomes"][number]) => Promise<boolean>;
 }) {
   const g = debtProgress(p);
   const money = (m: number) => formatMoney(m, p.currency);
@@ -399,6 +425,10 @@ export function PersonPage({
   const [failed, setFailed] = useState(false);
   const paybacks = data.commitments.filter((c) => c.personDebtId === p.id);
   const removable = p.cycleId === data.cycle.id && p.backMinor === 0 && p.gotBack.length === 0;
+  /** Fixed in place in the cycle it was made; a split's entries go with the split (SAB-122). */
+  const editable = p.cycleId === data.cycle.id && !p.splitId;
+  const [editing, setEditing] = useState(false);
+  const [openBack, setOpenBack] = useState<string | null>(null);
 
   async function run(f: () => Promise<boolean>, to?: string) {
     setBusy(true);
@@ -435,28 +465,81 @@ export function PersonPage({
             Got it back
           </a>
         )}
+        {editable && !editing && (
+          <button type="button" className="btn" onClick={() => setEditing(true)}>
+            Edit
+          </button>
+        )}
       </section>
+
+      {editing && <EditPerson data={data} person={p} actions={actions} onClose={() => setEditing(false)} />}
 
       {p.gotBack.length > 0 && (
         <section className="card" aria-labelledby="person-back-h">
           <h3 id="person-back-h">Got back</h3>
-          {p.gotBack.map((b) => (
-            <div key={b.id} className="li">
-              <span className="grow">
-                {dayLabel(b.on)}
-                {b.toSavingsMinor > 0 && (
-                  <span className="tiny mute block">{money(b.toSavingsMinor)} to savings</span>
+          {p.gotBack.map((b) => {
+            const line = (
+              <>
+                <span className="grow">
+                  {dayLabel(b.on)}
+                  {b.toSavingsMinor > 0 && (
+                    <span className="tiny mute block">{money(b.toSavingsMinor)} to savings</span>
+                  )}
+                  {(b.keptMinor ?? 0) > 0 && (
+                    <span className="tiny mute block">
+                      {money(b.keptMinor ?? 0)} kept for{" "}
+                      {data.commitments.find((c) => c.id === b.keptForId)?.name ?? "a payback"}
+                    </span>
+                  )}
+                </span>
+                <b className="small">{money(b.amountMinor)}</b>
+              </>
+            );
+            // This cycle's only (ended cycles are locked): tap for Delete, with Undo (SAB-122).
+            const income = data.incomes.find((i) => i.id === b.id);
+            if (!income) {
+              return (
+                <div key={b.id} className="li">
+                  {line}
+                </div>
+              );
+            }
+            return (
+              <Fragment key={b.id}>
+                <button
+                  type="button"
+                  className="li tap"
+                  aria-expanded={openBack === b.id}
+                  onClick={() => setOpenBack(openBack === b.id ? null : b.id)}
+                  data-testid="got-back"
+                >
+                  {line}
+                </button>
+                {openBack === b.id && (
+                  <div className="row">
+                    <span className="tiny mute grow">
+                      Wrong amount? Delete it and tap Got it back again. Delete takes it back off free money,
+                      savings and its place.
+                    </span>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={busy}
+                      onClick={() =>
+                        run(async () => {
+                          const done = await deleteIncome(income);
+                          setOpenBack(null);
+                          return done;
+                        })
+                      }
+                    >
+                      Delete
+                    </button>
+                  </div>
                 )}
-                {(b.keptMinor ?? 0) > 0 && (
-                  <span className="tiny mute block">
-                    {money(b.keptMinor ?? 0)} kept for{" "}
-                    {data.commitments.find((c) => c.id === b.keptForId)?.name ?? "a payback"}
-                  </span>
-                )}
-              </span>
-              <b className="small">{money(b.amountMinor)}</b>
-            </div>
-          ))}
+              </Fragment>
+            );
+          })}
         </section>
       )}
 
@@ -509,6 +592,111 @@ export function PersonPage({
         </p>
       )}
     </>
+  );
+}
+
+/**
+ * Fix an entry in place (SAB-122): name, amount, day, place and, lent, back-by.
+ * Free money and the place move by the difference only; the amount can't go
+ * below what is back (borrowed: plus what open paybacks set aside).
+ */
+function EditPerson({
+  data,
+  person: p,
+  actions,
+  onClose,
+}: {
+  data: Ready;
+  person: Person;
+  actions: PeopleActions;
+  onClose: () => void;
+}) {
+  const today = useToday(data.settings.homeTimeZone);
+  const [name, setName] = useState(p.personName);
+  const [text, setText] = useState(toText(p.amountMinor, p.currency));
+  const [madeOn, setMadeOn] = useState(p.madeOn);
+  const [backBy, setBackBy] = useState(p.backBy ?? "");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const lent = p.direction === "lent";
+  const place = usePlaceChoice(data.places, p.currency, lent ? "out" : "in", false, p.placeId ?? null);
+  const amountMinor = parseAmount(text, p.currency) ?? 0;
+  const setAsideMinor = openPaybacks(data, p).reduce((t, c) => t + stillToPayMinor(c), 0);
+  const next: PersonChange = {
+    personName: name.trim(),
+    amountMinor,
+    madeOn,
+    placeId: place.placeId,
+    backBy: lent ? backBy || null : null,
+  };
+  const problems = checkPersonChange(next, p, {
+    cycleStartedOn: data.cycle.startedOn,
+    today,
+    setAsideMinor,
+    toSavingsMinor: p.toSavingsMinor ?? 0,
+  });
+  const floor = p.backMinor + (lent ? 0 : setAsideMinor);
+
+  async function save() {
+    setBusy(true);
+    setFailed(false);
+    const done = await actions.change(p, next);
+    setBusy(false);
+    if (done) onClose();
+    else setFailed(true);
+  }
+
+  return (
+    <section className="card stack" aria-labelledby="person-edit-h">
+      <h3 id="person-edit-h">Edit</h3>
+      <label className="field">
+        {lent ? "To whom" : "From whom"}
+        <input value={name} maxLength={PERSON_NAME_MAX} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <AmountField
+        label="Amount"
+        text={text}
+        currency={p.currency}
+        hint={
+          floor > 0
+            ? `At least ${formatMoney(floor, p.currency)}: already ${lent ? "back" : "paid back or set aside"}.`
+            : undefined
+        }
+        onChange={setText}
+      />
+      <label className="field">
+        {lent ? "Lent on" : "Borrowed on"}
+        <input
+          type="date"
+          value={madeOn}
+          min={data.cycle.startedOn}
+          max={today}
+          onChange={(e) => setMadeOn(e.target.value)}
+        />
+      </label>
+      <PlaceChoice label={lent ? "Paid from" : "Received in"} choice={place} />
+      {lent && (
+        <label className="field">
+          Back by (optional)
+          <input
+            type="date"
+            value={backBy}
+            min={data.cycle.startedOn}
+            onChange={(e) => setBackBy(e.target.value)}
+          />
+        </label>
+      )}
+      <p className="tiny mute">Free money and the place change by the difference only.</p>
+      {failed && <p className="error">Not saved. Check the connection and try again.</p>}
+      <div className="row">
+        <button type="button" className="btn grow" disabled={busy} onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" className="btn pri grow" disabled={busy || problems.length > 0} onClick={save}>
+          Save change
+        </button>
+      </div>
+    </section>
   );
 }
 

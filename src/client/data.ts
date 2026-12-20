@@ -202,6 +202,10 @@ export interface Person {
   incomeId: string | null;
   /** The split bill it is part of (SAB-91); null when entered on its own. */
   splitId?: string | null;
+  /** Lent: the place it came out of. Borrowed: where its income landed (SAB-122). */
+  placeId?: string | null;
+  /** Borrowed: the part of its income sent to savings (SAB-122). */
+  toSavingsMinor?: number;
 }
 
 /** One split bill (SAB-100). */

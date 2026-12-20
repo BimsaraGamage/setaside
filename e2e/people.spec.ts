@@ -71,6 +71,48 @@ test("lend, get some back, borrow with a payback, then settle", async ({ page })
   await expect(page.getByTestId("free-money")).toHaveText("Rs 103,000");
 });
 
+// SAB-122: a lent entry saved as Rs 300 and paid back in full was really Rs 3,000.
+test("fix a lent amount after it was paid back in full", async ({ page }) => {
+  const main = page.getByRole("navigation", { name: "Main" });
+  await signInFreshToToday(page);
+  await main.getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: /People/ }).click();
+  await page.getByRole("link", { name: "I lent money" }).click();
+  await page.getByLabel("To whom").fill("Nimal");
+  await page.getByLabel("Amount (LKR)").fill("300");
+  await page.getByRole("button", { name: "Lend" }).click();
+  await page.getByRole("link", { name: /Nimal/ }).click();
+  await page.getByRole("link", { name: "Got it back" }).click();
+  await page.getByRole("button", { name: "Add income" }).click();
+  await expect(page.getByTestId("person-owed-Nimal")).toContainText("Paid back");
+
+  // Edit: Rs 300 → Rs 3,000; the rest is owed again, free money falls by the difference.
+  await page.getByRole("link", { name: /Nimal/ }).click();
+  await expect(page.getByTestId("person-owed")).toHaveText("Paid back in full");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await expect(page.getByLabel("Amount (LKR)")).toHaveValue("300");
+  await page.getByLabel("Amount (LKR)").fill("299");
+  await expect(page.getByRole("button", { name: "Save change" })).toBeDisabled();
+  await page.getByLabel("Amount (LKR)").fill("3000");
+  await page.getByRole("button", { name: "Save change" }).click();
+  await expect(page.getByRole("status")).toContainText("Nimal changed");
+  await expect(page.getByTestId("person-owed")).toHaveText("Owes you Rs 2,700");
+  await page.getByRole("link", { name: "← Back" }).click();
+  await page.getByRole("link", { name: "← Back" }).click();
+  await main.getByRole("link", { name: "Today" }).click();
+  await expect(page.getByTestId("free-money")).toHaveText("Rs 87,300");
+
+  // A Got it back row is deleted from the entry's page; its Undo puts it back.
+  await main.getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: /People/ }).click();
+  await page.getByRole("link", { name: /Nimal/ }).click();
+  await page.getByTestId("got-back").click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByTestId("person-owed")).toHaveText("Owes you Rs 3,000");
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByTestId("person-owed")).toHaveText("Owes you Rs 2,700");
+});
+
 // Feedback 01a1ff2f: on a narrow phone the Add income kinds stay inside the card.
 test("add income kinds wrap inside the card on a narrow phone", async ({ page }) => {
   await page.setViewportSize({ width: 473, height: 900 });
