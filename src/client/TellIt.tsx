@@ -33,7 +33,8 @@ export function reportTellMiss(text: string, what: string): void {
       json: {
         id: newId(),
         kind: "problem",
-        text: `Tell it: ${what}\n"${text.trim().slice(0, 300)}"`,
+        // Amounts, account and card digits never leave the phone: each digit is sent as 9 (the shape is enough).
+        text: `Tell it: ${what}\n"${text.trim().slice(0, 300).replace(/\d/g, "9")}"`,
         context: {
           from: "tell-it",
           version: __APP_VERSION__,
