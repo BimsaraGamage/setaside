@@ -122,6 +122,8 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
   // Step 2: the place each Paid it was paid from, once picked; else the one paid from last.
   const [paidPlaces, setPaidPlaces] = useState<Record<string, string | null>>({});
   const [rows, setRows] = useState<Row[] | null>(null);
+  // Step 4: templates of filled ones removed with Every cycle off: they stop repeating (SAB-126).
+  const [stopRepeating, setStopRepeating] = useState<string[]>([]);
   const [pots, setPots] = useState<PotRow[]>(() =>
     data.pots
       .filter((p) => !p.archived)
@@ -413,6 +415,7 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
         everyCycle: r.everyCycle,
         carriedFromId: r.carriedFromId,
       })),
+      stopRepeating,
       pots: pots.map((p) => ({
         id: p.id,
         allocationId: p.allocationId,
@@ -718,6 +721,10 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
             startedOn={receivedOn}
             expected={expected}
             has={has}
+            onRemove={(r) => {
+              if (r.recurringId && !r.everyCycle)
+                setStopRepeating((ids) => [...ids, r.recurringId as string]);
+            }}
           />
         </>
       )}

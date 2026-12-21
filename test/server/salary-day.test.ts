@@ -729,6 +729,43 @@ describe("undo salary day (item 13, spec 2)", () => {
     expect((await undo(b.cycleId, cookie)).status).toBe(200);
     expect((await undo(b.cycleId, cookie)).status).toBe(404);
   });
+
+  it("a filled one removed with Every cycle off stops repeating; one removed with it on keeps repeating; Undo brings it back (SAB-126)", async () => {
+    const u = await setUp();
+    // A doubled template (same name, amount and day) and one skipped only this cycle.
+    const first = await template(u.id, "Room", 23);
+    const doubled = await template(u.id, "Room", 23);
+    const skipped = await template(u.id, "Club", 12);
+    const before = await outside(u.id);
+    const b = salaryDay({
+      commitments: [
+        {
+          id: id(),
+          name: "Room",
+          plannedMinor: 100_000,
+          dueOn: addDays(today(), 3),
+          recurringId: first,
+          everyCycle: true,
+        },
+      ],
+      // Removed from this cycle: the doubled one with Every cycle unticked first.
+      stopRepeating: [doubled, id()],
+    });
+    expect((await send("POST", "/api/salary-day", b, u.cookie)).status).toBe(201);
+    const ids = (await outside(u.id)).templates.map((t) => t.id);
+    expect(ids).toEqual([first, skipped].sort());
+    expect((await undo(b.cycleId, u.cookie)).status).toBe(200);
+    expect((await outside(u.id)).templates).toEqual(before.templates);
+  });
+
+  it("stop repeating never reaches another user's template", async () => {
+    const a = await setUp("demo");
+    const other = await setUp("second");
+    const theirs = await template(other.id, "Room", 23);
+    const b = salaryDay({ stopRepeating: [theirs] });
+    expect((await send("POST", "/api/salary-day", b, a.cookie)).status).toBe(201);
+    expect((await outside(other.id)).templates.map((t) => t.id)).toEqual([theirs]);
+  });
 });
 
 describe("the salary amount stays editable in the current cycle (item 13, spec 2)", () => {

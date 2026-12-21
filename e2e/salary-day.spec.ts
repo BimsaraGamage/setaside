@@ -159,3 +159,56 @@ test("salary amount changed on Plan, then Undo salary day reopens last cycle", a
   await tabs.getByRole("link", { name: "Today" }).click();
   await expect(page.getByTestId("free-money")).toHaveText("Rs 90,000");
 });
+
+// Journey: a doubled Every cycle one removed on salary day stops repeating (SAB-126).
+test("a doubled Every cycle one: warned on step 4, unticked and removed, it is gone from Every cycle", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  const tabs = page.getByRole("navigation", { name: "Main" });
+
+  // The same bill saved twice with Every cycle on: a double.
+  await tabs.getByRole("link", { name: "Plan" }).click();
+  for (let n = 0; n < 2; n++) {
+    await page.getByRole("link", { name: "+ Add" }).click();
+    await page.getByLabel("Name").fill("Room");
+    await page.getByLabel("Amount (LKR)").fill("20000");
+    await page.getByRole("checkbox", { name: /Every cycle/ }).check();
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status")).toContainText("Commitment saved");
+  }
+
+  await tabs.getByRole("link", { name: "Today" }).click();
+  await page.getByRole("link", { name: "Salary arrived" }).click();
+  await page.getByLabel("Salary (LKR)").fill("250000");
+  await page.getByRole("button", { name: "Next" }).click();
+  // Step 2: both paid.
+  for (const r of await page.getByRole("region", { name: "Room" }).all()) {
+    await r.getByRole("radio", { name: "Paid it" }).click();
+  }
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+
+  // Step 4: the second one is flagged; untick Every cycle, then remove it.
+  await expect(page.getByRole("heading", { name: "This cycle's commitments" })).toBeVisible();
+  const first = page.getByRole("group", { name: "Commitment 1" });
+  const second = page.getByRole("group", { name: "Commitment 2" });
+  await expect(first.getByTestId("doubled")).toHaveCount(0);
+  await expect(second.getByTestId("doubled")).toBeVisible();
+  await expect(second.getByText("Removing it skips this cycle only")).toBeVisible();
+  await second.getByRole("checkbox", { name: /Every cycle/ }).uncheck();
+  await expect(second.getByText("Removing it also stops it repeating.")).toBeVisible();
+  await second.getByRole("button", { name: "Remove from this cycle" }).click();
+  await expect(second).toHaveCount(0);
+  while (!(await page.getByRole("button", { name: "Start new cycle" }).isVisible())) {
+    await page.getByRole("button", { name: "Next" }).click();
+  }
+  await page.getByRole("button", { name: "Start new cycle" }).click();
+  await expect(page.getByRole("status")).toContainText("New cycle started");
+
+  // Every cycle lists Room once.
+  await tabs.getByRole("link", { name: "Plan" }).click();
+  await page.getByRole("link", { name: "Every cycle" }).click();
+  await expect(page.getByRole("heading", { name: "Every cycle" })).toBeVisible();
+  await expect(page.getByText("Rs 20,000 on the")).toHaveCount(1);
+});

@@ -76,6 +76,7 @@ export function CommitmentsStep({
   expected,
   has,
   noun = "commitment",
+  onRemove,
 }: {
   rows: Row[];
   setRows: (f: (rows: Row[]) => Row[]) => void;
@@ -87,15 +88,35 @@ export function CommitmentsStep({
   has: (prefix: string) => boolean;
   /** What a row is called ("bill" in first use). */
   noun?: string;
+  /** Told of each row removed, as it was (salary day: one filled with Every cycle off stops repeating). */
+  onRemove?: (r: Row) => void;
 }) {
   const change = (i: number, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const label = noun.charAt(0).toUpperCase() + noun.slice(1);
+  // A filled one like an earlier filled one (same name, amount, day): its template is likely doubled (SAB-126).
+  const doubled = (r: Row, i: number) =>
+    r.recurringId !== null &&
+    rows.some(
+      (o, j) =>
+        j < i &&
+        o.recurringId !== null &&
+        o.name.trim().toLowerCase() === r.name.trim().toLowerCase() &&
+        o.text === r.text &&
+        o.currency === r.currency &&
+        o.dueOn === r.dueOn,
+    );
   return (
     <>
       {rows.map((r, i) => (
         <fieldset key={r.id} className="card stack" aria-label={`${label} ${i + 1}`}>
           {r.carriedFromId && <p className="tiny mute">From last cycle: due after its salary day.</p>}
+          {doubled(r, i) && (
+            <p className="tiny bad" data-testid="doubled">
+              Same as another one on your Every cycle list. If it is a double, untick Every cycle and remove
+              it.
+            </p>
+          )}
           {r.kind === "savings_payback" && (
             <p className="tiny mute">Pays your savings back for a prepayment. It goes back into savings.</p>
           )}
@@ -173,7 +194,21 @@ export function CommitmentsStep({
               </label>
             )}
           {has(`commitment.${i}.`) && <p className="tiny bad">Check the name, amount and due date.</p>}
-          <button type="button" className="btn" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>
+          {r.recurringId && (
+            <p className="tiny mute">
+              {r.everyCycle
+                ? "Removing it skips this cycle only; it comes back next cycle."
+                : "Removing it also stops it repeating."}
+            </p>
+          )}
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              onRemove?.(r);
+              setRows((rs) => rs.filter((_, j) => j !== i));
+            }}
+          >
             Remove from this cycle
           </button>
         </fieldset>
