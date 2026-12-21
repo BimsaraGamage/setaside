@@ -33,7 +33,16 @@ export interface TellNames {
 }
 
 /** The kinds a sentence may make (SAB-120 v1). */
-export const TOLD_KINDS = ["spend", "payment", "income", "lent", "borrowed", "gotBack"] as const;
+export const TOLD_KINDS = [
+  "spend",
+  "payment",
+  "income",
+  "lent",
+  "borrowed",
+  "gotBack",
+  "pot",
+  "savings",
+] as const;
 
 interface Base {
   /** Minor units; null when not said (a spend to finish, or a payment to fill in). */
@@ -61,7 +70,14 @@ export type Told =
   | (Base & { kind: "lent" | "borrowed"; personName: string })
   | (Base & { kind: "gotBack"; personId: string })
   /** Move money (SAB-123, from a pasted ATM message): out of `placeId` into `toPlaceId`, same currency. */
-  | (Base & { kind: "move"; toPlaceId: string | null });
+  | (Base & { kind: "move"; toPlaceId: string | null })
+  /**
+   * A pot this cycle (SAB-127): "set aside 8000 for fuel" sets its amount, "add 2000 to fuel" adds to it.
+   * `potId` null: a new pot named `potName`.
+   */
+  | (Base & { kind: "pot"; potId: string | null; potName: string; mode: "set" | "add" })
+  /** Put in or take out of savings (SAB-127); `placeId` is where the money went into or came from. */
+  | (Base & { kind: "savings"; direction: "put_in" | "take_out" });
 
 /** Things a sentence can't do yet (SAB-120): each has its own guided page. */
 export type TellCant = "salary" | "savings" | "dollars" | "edit";
@@ -215,6 +231,14 @@ const RE = {
   spendVerb: / (spent|bought|buy) /,
   card: / (card|credit) /,
   oneOff: / one ?off /,
+  /** A pot named with one of these sets or adds to its amount (SAB-127). */
+  potWord:
+    / (set ?aside|setaside|put aside|keep aside|keep|reserve|reserved|allocate|allocated|budget|budgeted|pot|this month|this cycle|for the month|should be|top ?up|topped up|add|added|more|extra|increase|increased|raise|change|changed|set|make|update|updated) /,
+  /** A pot not made yet only with these. */
+  newPot: / (set ?aside|setaside|put aside|keep aside|reserve|allocate|budget|new pot|pot) /,
+  potAdd: / (add|added|top ?up|topped up|more|extra|increase|increased|raise|another) /,
+  move: / (moved?|transfer|transferred|withdrew|withdraw) /,
+  savingsOut: / (out of|from) savings | (took|take|taken|withdrew|withdraw) /,
 };
 
 // ── Reading ──────────────────────────────────────────────────────────────
@@ -263,8 +287,6 @@ function readLine(line: string, names: TellNames): { entry: Told } | { cant: Tel
   if (has(t, RE.salary)) return { cant: "salary" };
   if (has(t, RE.dollars) && (amount?.said === "dollar" || / dollars? | usd /.test(t)))
     return { cant: "dollars" };
-  if (has(t, RE.savings)) return { cant: "savings" };
-  if (has(t, RE.edit)) return { cant: "edit" };
 
   const unsure: string[] = [];
   let on = saidDay(t, names.today) ?? names.today;
@@ -275,6 +297,58 @@ function readLine(line: string, names: TellNames): { entry: Told } | { cant: Tel
   const place = named(t, names.places);
   const minorIn = (cur: string) => (amount ? toldMinor(amount, cur) : null);
   const base = (cur: string) => ({ currency: cur, on, placeId: place?.item.id ?? null, unsure });
+  const spendOrPay = has(t, RE.spendVerb) || has(t, RE.pay);
+
+  // Savings: put in or take out (SAB-127).
+  if (has(t, RE.savings)) {
+    const cur = said ?? place?.item.currency ?? names.spendingCurrency;
+    const amountMinor = minorIn(cur);
+    if (amountMinor === null || (place && place.item.currency !== cur)) return { unread: true };
+    const direction = has(t, RE.savingsOut) ? "take_out" : "put_in";
+    return { entry: { kind: "savings", direction, amountMinor, ...base(cur) } };
+  }
+
+  // A pot this cycle: set its amount or add to it; a new one when it has no pot yet (SAB-127).
+  const potNamed = named(t, names.pots);
+  if (amount && !spendOrPay && has(t, potNamed ? RE.potWord : RE.newPot)) {
+    const potName = potNamed?.item.name ?? potNameIn(t);
+    if (potName) {
+      const cur = potNamed?.item.currency ?? said ?? names.spendingCurrency;
+      const amountMinor = minorIn(cur);
+      if ((said && said !== cur) || amountMinor === null) return { unread: true };
+      const mode = potNamed && has(t, RE.potAdd) ? "add" : "set";
+      return {
+        entry: {
+          kind: "pot",
+          potId: potNamed?.item.id ?? null,
+          potName,
+          mode,
+          amountMinor,
+          ...base(cur),
+          placeId: null,
+        },
+      };
+    }
+    // "Set aside" with no pot to name: not a spend either.
+    if (has(t, RE.newPot)) return { unread: true };
+  }
+
+  // Move money between two of the user's places (SAB-127).
+  if (amount && has(t, RE.move)) {
+    const two = placesIn(t, names.places);
+    if (two.length >= 2) {
+      const from = two.find((p) => t.includes(` from ${p.form} `)) ?? two[0]!;
+      const to = two.find((p) => p.item.id !== from.item.id)!;
+      const cur = from.item.currency;
+      const amountMinor = minorIn(cur);
+      if ((said && said !== cur) || to.item.currency !== cur || amountMinor === null) return { unread: true };
+      return {
+        entry: { kind: "move", amountMinor, ...base(cur), placeId: from.item.id, toPlaceId: to.item.id },
+      };
+    }
+  }
+
+  if (has(t, RE.edit)) return { cant: "edit" };
 
   // People: borrowed, lent, got back.
   const person = named(t, names.people);
@@ -348,6 +422,33 @@ function readLine(line: string, names: TellNames): { entry: Told } | { cant: Tel
   };
 }
 
+/** A new pot's name: the words after "for" or "pot", up to a little word ("for gym this month" → "Gym"). */
+function potNameIn(t: string): string | null {
+  const m = / (?:for|pot) ((?:[\p{L}][\p{L}'-]* ?){1,3})/u.exec(t);
+  const words: string[] = [];
+  for (const w of (m?.[1] ?? "").trim().split(" ")) {
+    if (!w || FILLER.has(w) || RE.potWord.test(` ${w} `) || /^(me|him|her|them|next)$/.test(w)) break;
+    words.push(w);
+  }
+  if (!words.length) return null;
+  const nm = words.join(" ").slice(0, 40);
+  return nm.charAt(0).toUpperCase() + nm.slice(1);
+}
+
+/** Every place the text names, in the order said, each with the form found. */
+function placesIn(text: string, list: TellName[]) {
+  const out: { item: TellName; form: string; at: number }[] = [];
+  for (const item of list) {
+    let best: { form: string; at: number } | null = null;
+    for (const form of forms(item.name)) {
+      const at = text.indexOf(` ${form} `);
+      if (at >= 0 && (!best || form.length > best.form.length)) best = { form, at };
+    }
+    if (best) out.push({ item, ...best });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
 function billOf(cardId: string, names: TellNames) {
   const item = names.bills.find((b) => b.cardId === cardId);
   return item ? { item, form: "" } : null;
@@ -405,6 +506,16 @@ export function checkTold(e: Told, names: TellNames): string[] {
   if (e.kind === "payment" && !names.bills.some((b) => b.id === e.commitmentId)) out.push("commitmentId");
   if (e.kind === "gotBack" && !names.people.some((p) => p.id === e.personId)) out.push("personId");
   if ((e.kind === "lent" || e.kind === "borrowed") && !e.personName.trim()) out.push("personName");
+  if (e.kind === "pot") {
+    if (
+      e.potId === null
+        ? !e.potName.trim()
+        : !names.pots.some((p) => p.id === e.potId && p.currency === e.currency)
+    )
+      out.push(e.potId === null ? "potName" : "potId");
+    if (e.mode !== "set" && e.mode !== "add") out.push("mode");
+  }
+  if (e.kind === "savings" && e.direction !== "put_in" && e.direction !== "take_out") out.push("direction");
   return out;
 }
 

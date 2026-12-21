@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   formatMoney,
   paymentCovers,
@@ -10,15 +10,41 @@ import {
   type Told,
   timeIn,
 } from "../money";
+import { api } from "./api";
 import type { CommitmentActions } from "./commitment-actions";
 import type { Ready } from "./data";
 import { newId } from "./id";
 import { lastPlace } from "./last-place";
 import type { PeopleActions } from "./People";
 import type { PlaceActions } from "./Places";
+import type { PotActions } from "./pot-actions";
 import type { SavingsActions } from "./Savings";
 import { dayName, toText } from "./SpendSheet";
 import type { SpendActions, SpendDraft } from "./spend-actions";
+import { trail } from "./trail";
+
+/**
+ * What Tell it could not read, or read wrong (Change tapped), goes in as feedback by itself (SAB-127), so the
+ * feedback job files it and builds the missing reading. Best effort: nothing waits on it, a failure is dropped.
+ */
+export function reportTellMiss(text: string, what: string): void {
+  void api.api.feedback
+    .$post({
+      json: {
+        id: newId(),
+        kind: "problem",
+        // Amounts, account and card digits never leave the phone: each digit is sent as 9 (the shape is enough).
+        text: `Tell it: ${what}\n"${text.trim().slice(0, 300).replace(/\d/g, "9")}"`,
+        context: {
+          from: "tell-it",
+          version: __APP_VERSION__,
+          sentAt: new Date().toISOString(),
+        },
+        trail: trail(),
+      },
+    })
+    .catch(() => null);
+}
 
 /** What a spend card's Change opens: the spend sheet with the entry filled in. */
 export type SpendPrefill = Partial<
@@ -85,6 +111,7 @@ export function TellIt({
   savings,
   people,
   places,
+  pots,
   onSpendForm,
   onClose,
 }: {
@@ -95,6 +122,7 @@ export function TellIt({
   savings: SavingsActions;
   people: PeopleActions;
   places: PlaceActions;
+  pots: PotActions;
   /** Opens the spend sheet with these fields (Change, or the form when nothing could be read). */
   onSpendForm: (p: SpendPrefill) => void;
   onClose: () => void;
@@ -103,6 +131,14 @@ export function TellIt({
   const [read, setRead] = useState<Read>({ state: "idle" });
   const [saved, setSaved] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
+  // Each text is reported once, however often it is read again.
+  const reported = useRef(new Set<string>());
+  const report = (what: string) => {
+    const key = `${what}|${text.trim()}`;
+    if (reported.current.has(key)) return;
+    reported.current.add(key);
+    reportTellMiss(text, what);
+  };
   const names = namesOf(data, today);
   const nameOf = (list: { id: string; name: string }[], id: string | null) =>
     list.find((x) => x.id === id)?.name;
@@ -114,7 +150,11 @@ export function TellIt({
     if (bank) return setRead({ state: "cards", entries: bank });
     const r = readTold(text, names);
     if ("entries" in r) return setRead({ state: "cards", entries: r.entries });
-    if ("cant" in r) return setRead({ state: "cant", cant: r.cant });
+    if ("cant" in r) {
+      report(`couldn't do this from a sentence (${r.cant})`);
+      return setRead({ state: "cant", cant: r.cant });
+    }
+    report("couldn't read this");
     setRead({ state: "unread", amount: r.amount });
   };
 
@@ -184,6 +224,24 @@ export function TellIt({
         if (!p) return false;
         return people.gotBack(p, minor, 0, e.placeId ?? lastPlace(data.places, e.currency, "in"));
       }
+      case "pot": {
+        if (e.potId === null)
+          return pots.add(newId(), {
+            name: e.potName,
+            usualAmountMinor: minor,
+            amountMinor: minor,
+            currency: e.currency,
+          });
+        const p = data.pots.find((x) => x.id === e.potId);
+        if (!p) return false;
+        return pots.change(p, {
+          name: p.name,
+          usualAmountMinor: p.usualAmountMinor,
+          amountMinor: potAfter(e),
+        });
+      }
+      case "savings":
+        return savings.move(e.direction, minor, e.currency, e.placeId);
     }
   };
 
@@ -200,8 +258,15 @@ export function TellIt({
     if (done.size === read.entries.length) onClose();
   };
 
+  /** This cycle's amount of the pot once the entry is saved. */
+  const potAfter = (e: Extract<Told, { kind: "pot" }>) => {
+    const now = data.pots.find((x) => x.id === e.potId)?.amountMinor ?? 0;
+    return e.mode === "add" ? now + (e.amountMinor ?? 0) : (e.amountMinor ?? 0);
+  };
+
   /** Change: the entry's own form, filled in where the form can take it. */
   const change = (e: Told) => {
+    report(`read it wrong, Change tapped (read as: ${lines(e).title})`);
     if (e.kind === "spend")
       return onSpendForm({
         spentOn: e.on,
@@ -214,15 +279,21 @@ export function TellIt({
       });
     onClose();
     location.hash =
-      e.kind === "move"
-        ? "#Places"
-        : e.kind === "payment"
-          ? `#Pay/${e.commitmentId}`
-          : e.kind === "income"
-            ? "#AddIncome"
-            : e.kind === "gotBack"
-              ? `#Person/${e.personId}`
-              : "#Lend";
+      e.kind === "pot"
+        ? e.potId
+          ? `#Pot/${e.potId}`
+          : `#Pot/new/${encodeURIComponent(e.potName)}`
+        : e.kind === "savings"
+          ? "#SavingsMove"
+          : e.kind === "move"
+            ? "#Places"
+            : e.kind === "payment"
+              ? `#Pay/${e.commitmentId}`
+              : e.kind === "income"
+                ? "#AddIncome"
+                : e.kind === "gotBack"
+                  ? `#Person/${e.personId}`
+                  : "#Lend";
   };
 
   const unsure = (e: Told, field: string) => (e.unsure.includes(field) ? " ?" : "");
@@ -270,9 +341,29 @@ export function TellIt({
           title: `Borrowed from ${e.personName}`,
           detail: [amount, "Today", ...(place ? [`Into ${place}`] : [])],
         };
+      case "pot": {
+        const was = data.pots.find((x) => x.id === e.potId)?.amountMinor ?? null;
+        return {
+          title: e.potId ? `Pot · ${e.potName}` : `New pot · ${e.potName}`,
+          detail: [
+            e.mode === "add" ? `Add ${amount}` : `${amount} this cycle`,
+            ...(e.potId
+              ? [
+                  `Was ${formatMoney(was ?? 0, e.currency)}, now ${formatMoney(potAfter(e), e.currency)}`,
+                  "Usual amount stays",
+                ]
+              : ["Also its usual amount"]),
+          ],
+        };
+      }
+      case "savings":
+        return {
+          title: e.direction === "put_in" ? "Put in savings" : "Take out of savings",
+          detail: [amount, ...(place ? [`${e.direction === "put_in" ? "Into" : "From"} ${place}`] : [])],
+        };
       case "move":
         return {
-          title: "Move money · cash out",
+          title: "Move money",
           detail: [
             amount,
             `From ${place ?? "?"}`,
@@ -326,8 +417,8 @@ export function TellIt({
           />
         </label>
         <p className="tiny mute">
-          One thing a line. Spends, bill payments, extra income, money lent, borrowed or got back. Or paste a
-          bank message.
+          One thing a line. Spends, bill payments, extra income, money lent, borrowed or got back, pots ("8000
+          for fuel this month"), moves between your places, savings. Or paste a bank message.
         </p>
         {read.state !== "cards" && (
           <button type="button" className="btn pri grow" disabled={!text.trim()} onClick={readIt}>
@@ -338,6 +429,7 @@ export function TellIt({
         {read.state === "cant" && (
           <div className="card" role="status">
             <p>I can't do that from a sentence yet. {CANT[read.cant].text}</p>
+            <p className="tiny mute">Sent to be fixed: see Your feedback.</p>
             <a className="btn" href={CANT[read.cant].href} onClick={onClose}>
               {CANT[read.cant].link}
             </a>
@@ -346,6 +438,7 @@ export function TellIt({
         {read.state === "unread" && (
           <div className="card" role="status">
             <p>I couldn't read that. Try one thing a line, or fill in the form.</p>
+            <p className="tiny mute">Sent to be fixed: see Your feedback.</p>
             <button type="button" className="btn" onClick={() => formFor(read.amount)}>
               Open the spend form
             </button>

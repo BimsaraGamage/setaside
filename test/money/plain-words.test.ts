@@ -216,9 +216,93 @@ describe("plain words → entries", () => {
 
   it("says what it can't do from a sentence", () => {
     expect(readTold("salary 250,000 came in", names)).toEqual({ cant: "salary" });
-    expect(readTold("put 5000 in savings", names)).toEqual({ cant: "savings" });
     expect(readTold("changed $100 to rupees", names)).toEqual({ cant: "dollars" });
     expect(readTold("delete yesterday's lunch", names)).toEqual({ cant: "edit" });
+  });
+});
+
+describe("pots, moves and savings in plain words (SAB-127)", () => {
+  it.each([
+    ["there should be 8000 setaside to this month fuel"],
+    ["set aside 8000 for fuel"],
+    ["fuel 8000 this month"],
+    ["fuel pot 8000"],
+    ["keep 8k for fuel this cycle"],
+    ["change fuel pot to 8000"],
+  ])("%s sets the Fuel pot this cycle", (text) => {
+    expect(one(text)).toMatchObject({
+      kind: "pot",
+      potId: "pot-fuel",
+      mode: "set",
+      amountMinor: 800000,
+      currency: "LKR",
+    });
+  });
+
+  it.each([["add 2000 to fuel"], ["top up fuel pot by 2000"], ["2000 more for groceries"]])(
+    "%s adds to a pot",
+    (text) => {
+      expect(one(text)).toMatchObject({ kind: "pot", mode: "add", amountMinor: 200000 });
+    },
+  );
+
+  it("a pot not made yet is a new pot", () => {
+    expect(one("set aside 5000 for gym")).toMatchObject({
+      kind: "pot",
+      potId: null,
+      potName: "Gym",
+      mode: "set",
+      amountMinor: 500000,
+    });
+    expect(one("new pot gifts 3000")).toMatchObject({ kind: "pot", potId: null, potName: "Gifts" });
+    expect(one("set aside 4,000 for gym this month")).toMatchObject({ potName: "Gym" });
+    expect(one("budget 6000 for kids school this cycle")).toMatchObject({ potName: "Kids school" });
+    expect("unread" in readTold("set aside 5000 for this month", names)).toBe(true);
+  });
+
+  it("a dollar pot keeps its currency; another currency said is not read", () => {
+    expect(one("set aside $15 for subscriptions")).toMatchObject({ potId: "pot-subs", currency: "USD" });
+    expect("unread" in readTold("set aside Rs 900 for subscriptions", names)).toBe(true);
+  });
+
+  it("spends from a pot stay spends", () => {
+    expect(one("spent 3000 on fuel")).toMatchObject({ kind: "spend", potId: "pot-fuel" });
+    expect(one("fuel 3000")).toMatchObject({ kind: "spend", potId: "pot-fuel" });
+    expect(one("fuel 3000 yesterday")).toMatchObject({ kind: "spend" });
+  });
+
+  it("moves between two places", () => {
+    expect(one("moved 5000 from main bank to wallet")).toMatchObject({
+      kind: "move",
+      placeId: "pl-bank",
+      toPlaceId: "pl-wallet",
+      amountMinor: 500000,
+    });
+    expect(one("transferred 2k to wallet from main bank")).toMatchObject({
+      placeId: "pl-bank",
+      toPlaceId: "pl-wallet",
+    });
+  });
+
+  it("puts in and takes out of savings", () => {
+    expect(one("put 5000 in savings")).toMatchObject({
+      kind: "savings",
+      direction: "put_in",
+      amountMinor: 500000,
+    });
+    expect(one("took 3000 out of savings")).toMatchObject({ kind: "savings", direction: "take_out" });
+    expect(one("saved 1000 into savings from main bank")).toMatchObject({
+      direction: "put_in",
+      placeId: "pl-bank",
+    });
+  });
+
+  it("checkTold takes pots, moves and savings with the user's own ids only", () => {
+    const pot = one("set aside 8000 for fuel");
+    expect(checkTold(pot, names)).toEqual([]);
+    expect(checkTold({ ...pot, potId: "pot-other" } as typeof pot, names)).toContain("potId");
+    expect(checkTold({ ...pot, potId: null, potName: " " } as typeof pot, names)).toContain("potName");
+    expect(checkTold(one("put 5000 in savings"), names)).toEqual([]);
   });
 });
 
