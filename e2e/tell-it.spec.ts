@@ -59,6 +59,8 @@ test("tell it in plain words: one line, two lines, change, and what it can't do"
   await tell.getByRole("button", { name: "Read it" }).click();
   await expect(tell.getByRole("status")).toContainText("I can't do that from a sentence yet");
   await expect(tell.getByRole("link", { name: "Open Salary day" })).toBeVisible();
+  // SAB-127: what it can't do is sent to be fixed by itself.
+  await expect(tell).toContainText("Sent to be fixed");
 });
 
 // SAB-123: a bank message pasted into Tell it. An ATM one is Move money from the bank into the purse,
@@ -89,7 +91,7 @@ test("tell it a pasted ATM message: move money into the purse and the fee as a s
       "Dear Sir/Madam, Your A/C 123-4567****01 has been debited by Rs. 5005.00 (ATM @10:15) from Lotus Bank account",
     );
   await tell.getByRole("button", { name: "Read it" }).click();
-  const move = tell.getByLabel("Move money · cash out");
+  const move = tell.getByLabel("Move money");
   await expect(move).toContainText("Rs 5,000");
   await expect(move).toContainText("From Lotus Bank");
   await expect(move).toContainText("Into Purse");
@@ -101,4 +103,32 @@ test("tell it a pasted ATM message: move money into the purse and the fee as a s
   await page.getByRole("link", { name: /Where my money is/ }).click();
   await expect(page.getByTestId("place-balance-Purse")).toHaveText("Rs 7,000");
   await expect(page.getByTestId("place-balance-Lotus Bank")).toHaveText("Rs 44,995");
+});
+
+// SAB-127: a pot in plain words. A new pot, then more for it this cycle; the usual amount stays.
+test("tell it a pot: a new one, then add to it this cycle", async ({ page }) => {
+  await signInFreshToToday(page);
+  const tell = page.getByRole("dialog", { name: "Tell it" });
+  const say = async (text: string) => {
+    await page.getByRole("button", { name: "Add a spend" }).click();
+    await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Tell it" }).click();
+    await tell.getByLabel("What happened").fill(text);
+    await tell.getByRole("button", { name: "Read it" }).click();
+  };
+
+  await say("set aside 4,000 for fuel this month");
+  const made = tell.getByLabel("New pot · Fuel");
+  await expect(made).toContainText("Rs 4,000 this cycle");
+  await made.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Fuel pot saved");
+  await expect(tell).toBeHidden();
+
+  await say("add 1000 to fuel");
+  const more = tell.getByLabel("Pot · Fuel");
+  await expect(more).toContainText("Was Rs 4,000, now Rs 5,000");
+  await more.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Pot changed");
+
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Plan" }).click();
+  await expect(page.getByText("Rs 5,000 left of Rs 5,000")).toBeVisible();
 });
