@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.57](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.56...setaside-v0.1.57) (2026-12-21)
+
+
+### Features
+
+* **tell-it:** read pots, moves and savings; send what it can't read to be fixed ([#223](https://github.com/BimsaraGamage/setaside/issues/223)) ([9ea2409](https://github.com/BimsaraGamage/setaside/commit/9ea2409e93b73999b9dfd63d81eadb82f83f7044))
+
 ## [0.1.56](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.55...setaside-v0.1.56) (2026-12-21)
 
 
