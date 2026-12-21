@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.56](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.55...setaside-v0.1.56) (2026-12-21)
+
+
+### Bug Fixes
+
+* **feedback:** tell the owner when the Cloudflare key stops working ([#216](https://github.com/BimsaraGamage/setaside/issues/216)) ([c4eac5d](https://github.com/BimsaraGamage/setaside/commit/c4eac5d7273ee7ae199a633a00b1003ba3d557d6))
+* **salary-day:** a row removed with Every cycle off stops repeating ([#220](https://github.com/BimsaraGamage/setaside/issues/220)) ([ff5f377](https://github.com/BimsaraGamage/setaside/commit/ff5f377969be6afbd1237518c317bc37a09bc221)), closes [#219](https://github.com/BimsaraGamage/setaside/issues/219)
+
 ## [0.1.55](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.54...setaside-v0.1.55) (2026-12-20)
 
 
