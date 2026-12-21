@@ -133,6 +133,11 @@ const salaryDayBody = z.object({
       }),
     )
     .max(100),
+  /**
+   * Step 4 (SAB-126): templates of filled ones removed from this cycle with "Every cycle"
+   * unticked: they stop repeating too (deleted, as for a kept one switched off).
+   */
+  stopRepeating: z.array(z.uuid()).max(100).default([]),
   /** Step 5: each pot's amount this cycle; a pot id not yet known with a name is a new pot. */
   pots: z
     .array(
@@ -280,7 +285,7 @@ export const salaryDay = new Hono<SignedIn>()
         plans: named((k) => k.planId),
         goals: named((k) => k.goalId),
         places: [b.placeId, ...b.close.unpaid.map((u) => u.placeId)].flatMap((v) => (v ? [v] : [])),
-        templates: named((k) => k.recurringId),
+        templates: [...named((k) => k.recurringId), ...b.stopRepeating],
       }),
     );
     if (!now) return c.json({ error: "not_set_up" as const }, 404);
@@ -526,6 +531,14 @@ export const salaryDay = new Hono<SignedIn>()
         undo.reopened.push({ id: k.carriedFromId, state: "open" });
         writes.push([SET_STATE, k.carriedFromId, "carried", ms]);
       }
+    }
+    // Removed with "Every cycle" off (SAB-126): it stops repeating. Only the user's own, and only once.
+    const kept = new Set(b.commitments.flatMap((k) => (k.recurringId ? [k.recurringId] : [])));
+    for (const t of new Set(b.stopRepeating)) {
+      const before = haveTemplate.get(t);
+      if (!before || kept.has(t)) continue;
+      keep(t, before);
+      writes.push([DELETE_TEMPLATE, t]);
     }
     // Step 2: last cycle's unpaid commitments. The ended cycle's only writes are these (spec 2).
     for (const u of b.close.unpaid) {
