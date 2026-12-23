@@ -17,7 +17,9 @@ import {
   NET_WAITS_MS,
   NO_TOKEN_LINE,
   NO_TOKEN_NOTE,
+  normalModel,
   quotaGate,
+  ROUTINE_MODEL,
   refusedChanges,
   runPass,
   SAFE_GIT,
@@ -133,7 +135,7 @@ describe("the Claude command lines", () => {
   it("run Opus 5.5 at medium, no prompts, user settings only, no MCP", () => {
     for (const args of [triage, build]) {
       expect(args[0]).toBe("claude");
-      expect(after(args, "--model")).toBe("claude-opus-5-5");
+      expect(after(args, "--model")).toBe(ROUTINE_MODEL[1]);
       expect(after(args, "--effort")).toBe("medium");
       expect(after(args, "--permission-mode")).toBe("dontAsk");
       expect(after(args, "--setting-sources")).toBe("user");
@@ -1023,5 +1025,25 @@ describe("the quota gate", () => {
     expect(quotaGate({ claudeJson, cacheDir: cache(40, now / 1000), now, sha256 })[0]).toBe(true);
     expect(quotaGate({ claudeJson, cacheDir: cache(99, now / 1000 - 3600), now, sha256 })[0]).toBe(true);
     expect(quotaGate({ claudeJson, cacheDir: "/nowhere", now, sha256 })[0]).toBe(true);
+  });
+});
+
+describe("W80: routine model", () => {
+  it("is the newest Opus at medium, the opus alias when the resolver can't answer", () => {
+    const fake = (out: string) => () => ({ stdout: out }) as never;
+    expect(normalModel(fake("claude-opus-5-6\n"))).toEqual([
+      "--model",
+      "claude-opus-5-6",
+      "--effort",
+      "medium",
+    ]);
+    for (const out of ["", "claude-fable-5-2", "x; rm -rf ~"]) {
+      expect(normalModel(fake(out))).toEqual(["--model", "opus", "--effort", "medium"]);
+    }
+    expect(
+      normalModel((() => {
+        throw new Error("missing");
+      }) as never),
+    ).toEqual(["--model", "opus", "--effort", "medium"]);
   });
 });
