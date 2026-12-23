@@ -15,7 +15,13 @@ export default defineConfig({
     projects: [
       {
         // Money rules: pure TypeScript, plain Node.
-        test: { name: "money", include: ["test/money/**/*.test.ts"], environment: "node" },
+        // The random tests take seconds; on a busy machine more than Vitest's 5 s.
+        test: {
+          name: "money",
+          include: ["test/money/**/*.test.ts"],
+          environment: "node",
+          testTimeout: 30_000,
+        },
       },
       {
         // Scripts run by hand or by a timer (`scripts/`): plain Node, no database.

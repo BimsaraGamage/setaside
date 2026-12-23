@@ -53,7 +53,7 @@ Commitment `kind`: bill, savings, card_bill, plan_payment, person_payback, savin
 
 ## Only ever worked out (never stored)
 
-Free money, daily allowance, days left, spending speed, run-out verdict, pot amount left and verdict, savings totals (per currency and combined), card balances, plan progress and interest, prepayment saving, leftover before correction, overspend, rate gain and loss, commitment "still to pay", a place's Can spend, savings in no goal, place totals and the difference against what the app counts, saved toward a goal, its shares left, fair share and status.
+Free money, free before goals, daily allowance, days left, spending speed, run-out verdict, pot amount left and verdict, savings totals (per currency and combined), card balances, plan progress and interest, prepayment saving, leftover before correction, overspend, rate gain and loss, commitment "still to pay", a place's Can spend, savings in no goal, place totals and the difference against what the app counts, saved toward a goal, its shares left, fair share and status.
 
 ## How things link
 
