@@ -22,6 +22,7 @@
 // Everything that reaches outside goes through `deps`, so the tests run a whole pass without Claude,
 // wrangler or the network.
 
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -33,6 +34,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { checkSet, REPLY_MAX, WAIT_WORDS, waitSql } from "./feedback-set.mjs";
 
@@ -43,9 +45,23 @@ export const BUILD_TIMEOUT_MS = 60 * 60 * 1000;
 export const CHECK_TIMEOUT_MS = 20 * 60 * 1000;
 export const NOTICE_EVERY_MS = 24 * 3600 * 1000;
 
-// Routine job: Opus 5.5 at medium at most, set here so a change of the default model never moves it
-// (global rule, KIT-32). A stronger model only after a person's yes.
-export const ROUTINE_MODEL = ["--model", "claude-opus-5-5", "--effort", "medium"];
+// Routine job: the newest Opus at medium (W80: his normal model, wayfinder-tui's wtv-normalmodel), never a fixed
+// id, so a new Opus is followed by itself; Claude Code's own `opus` alias if it can't answer. A stronger model
+// only after a person's yes.
+export function normalModel(run = spawnSync) {
+  let id = "";
+  try {
+    id = String(
+      run(join(homedir(), ".local/bin/wtv-normalmodel"), [], { encoding: "utf8", timeout: 20000 }).stdout ||
+        "",
+    ).trim();
+  } catch {
+    id = "";
+  }
+  return ["--model", /^(claude-opus-\d{1,2}-\d{1,2}|opus)$/.test(id) ? id : "opus", "--effort", "medium"];
+}
+
+export const ROUTINE_MODEL = normalModel();
 
 // Both runs: no prompts (anything not allowed is refused), only the user's settings (so the guard hooks run, and
 // no project settings can widen the tools), no MCP servers, no saved session.
