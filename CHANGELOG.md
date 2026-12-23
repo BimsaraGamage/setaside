@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.63](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.62...setaside-v0.1.63) (2026-12-23)
+
+
+### Features
+
+* **savings:** say when the places hold less than savings, and lower it ([#237](https://github.com/BimsaraGamage/setaside/issues/237)) ([14ce3b1](https://github.com/BimsaraGamage/setaside/commit/14ce3b15b3f5ae1c7413f332486925cbf0645d93))
+
 ## [0.1.62](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.61...setaside-v0.1.62) (2026-12-23)
 
 
