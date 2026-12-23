@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.67](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.66...setaside-v0.1.67) (2026-12-23)
+
+
+### Bug Fixes
+
+* **goals:** no offer of a few cents while money is short ([#245](https://github.com/BimsaraGamage/setaside/issues/245)) ([0e3e5b2](https://github.com/BimsaraGamage/setaside/commit/0e3e5b2869cbfbdcb75df2ef905108b9fa4cd2a1))
+
 ## [0.1.66](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.65...setaside-v0.1.66) (2026-12-23)
 
 
