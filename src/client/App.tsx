@@ -15,7 +15,7 @@ import { CardPage, cardActions } from "./Cards";
 import { ChangeDollarsPage, conversionActions } from "./ChangeDollars";
 import { commitmentActions } from "./commitment-actions";
 import { DayCheckPage } from "./DayCheck";
-import { type Spend, useCurrent } from "./data";
+import { type Spend, type Stale, useCurrent } from "./data";
 import { EveryCyclePage, everyCycleActions } from "./EveryCycle";
 import { FeedbackHost, openFeedback } from "./Feedback";
 import { FirstUse } from "./FirstUse";
@@ -116,26 +116,57 @@ export function App() {
 }
 
 /**
- * "Offline · 2 not sent · last updated 5 min ago" while the saved copy is shown (spec 11); online with items
- * still waiting, "2 not sent · sending" (or waiting for sign-in).
+ * "Offline · 2 not sent · last updated 5 min ago" while the saved copy is shown (spec 11). When the server
+ * answered with an error it says "Couldn't get new numbers" instead, with Try again: the phone is not offline.
+ * Online with items still waiting, "2 not sent · sending" (or waiting for sign-in).
  */
-function OfflineBar({ since, unsent, signIn }: { since: number | null; unsent: number; signIn: boolean }) {
+function OfflineBar({
+  stale,
+  unsent,
+  signIn,
+  onRetry,
+}: {
+  stale: Stale | null;
+  unsent: number;
+  signIn: boolean;
+  onRetry: () => Promise<void>;
+}) {
   const [, tick] = useReducer((n: number) => n + 1, 0);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     const t = setInterval(tick, 30_000);
     return () => clearInterval(t);
   }, []);
+  const words = [
+    stale && (stale.offline ? "Offline" : "Couldn't get new numbers"),
+    unsent > 0 && `${unsent} not sent`,
+    !stale && (signIn ? "sign in to send" : "sending"),
+    stale && `last updated ${agoLabel(stale.since)}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  if (!stale || stale.offline)
+    return (
+      <p className="offline-bar small" data-testid="offline">
+        {words}
+      </p>
+    );
   return (
-    <p className="offline-bar small" data-testid="offline">
-      {[
-        since !== null && "Offline",
-        unsent > 0 && `${unsent} not sent`,
-        since === null && (signIn ? "sign in to send" : "sending"),
-        since !== null && `last updated ${agoLabel(since)}`,
-      ]
-        .filter(Boolean)
-        .join(" · ")}
-    </p>
+    <div className="offline-bar update-bar small" data-testid="stale">
+      <span role="status">{words}</span>
+      <button
+        type="button"
+        className="btn ghost"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          await onRetry();
+          setBusy(false);
+        }}
+      >
+        {busy ? "Trying…" : "Try again"}
+      </button>
+    </div>
   );
 }
 
@@ -153,7 +184,8 @@ function UpdateBar() {
 }
 
 function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => void }) {
-  const { data: served, error, offlineSince, reload } = useCurrent(userId);
+  const { data: served, error, stale, reload } = useCurrent(userId, onSignedOut);
+  const offline = stale?.offline === true;
   const unsent = useUnsent(userId, reload);
   const data = served && withUnsent(served, unsent.state.items);
   const [route, setRoute] = useState(routeFromHash);
@@ -299,11 +331,12 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
     <>
       <main className={isPage ? "with-tabs page" : "with-tabs"}>
         <UpdateBar />
-        {(offlineSince !== null || waiting(unsent.state).length > 0) && (
+        {(stale || waiting(unsent.state).length > 0) && (
           <OfflineBar
-            since={offlineSince}
+            stale={stale}
             unsent={waiting(unsent.state).length}
             signIn={unsent.state.signIn}
+            onRetry={reload}
           />
         )}
         {tab === "Today" && (
@@ -315,7 +348,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             cycle={thisCycle}
             zone={zone}
             reminders={reminders}
-            offlineSince={offlineSince}
+            staleSince={stale?.since ?? null}
           >
             {shared !== null && (
               <SharedMessageCard text={shared} onRead={readSharedNow} onIgnore={() => setShared(null)} />
@@ -350,7 +383,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
               editing={payment}
               actions={commitments}
               savings={savings}
-              offline={offlineSince !== null}
+              offline={offline}
             />
           ) : (
             <>
@@ -516,7 +549,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
           editing={sheet.editing}
           prefill={sheet.prefill}
           actions={spends}
-          offline={offlineSince !== null}
+          offline={offline}
           onTell={() => {
             setTell({ today: sheet.today });
             setSheet(null);
