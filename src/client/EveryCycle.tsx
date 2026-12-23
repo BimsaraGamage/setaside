@@ -56,7 +56,7 @@ function DayStamp({ day }: { day: number }) {
   );
 }
 
-/** "Rs 4,500 on the 5th of each month · paused". */
+/** "Rs 4,500 on the 5th · paused". Short: the full words for the day are under its field on the edit page. */
 function UsualWords({ r }: { r: Recurring }) {
   return (
     <span className="tiny block">
@@ -65,7 +65,7 @@ function UsualWords({ r }: { r: Recurring }) {
       ) : (
         <Money>{formatMoney(r.usualAmountMinor, r.currency)}</Money>
       )}{" "}
-      {usualDayWords(r.usualDay)}
+      {`on the ${r.usualDay}${dayEnding(r.usualDay)}${r.usualDay > 28 ? ", or the month's last day" : ""}`}
       {r.kind === "savings" ? " · savings" : ""}
       {r.active ? "" : " · paused"}
     </span>
