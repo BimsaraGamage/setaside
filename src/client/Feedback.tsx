@@ -12,8 +12,8 @@ const PICTURE_MAX_SIDE = 1600;
 const TEXT_MAX = 4000;
 
 type Kind = "problem" | "idea";
-/** Where the sheet was opened from: Settings, the error toast, or Needs a look. */
-export type FeedbackFrom = "settings" | "toast" | "needs-a-look";
+/** Where the sheet was opened from: Settings, the error toast, Needs a look, or a screen that broke (SAB-143). */
+export type FeedbackFrom = "settings" | "toast" | "needs-a-look" | "broken";
 
 const OPEN = "setaside:feedback";
 

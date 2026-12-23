@@ -5,6 +5,7 @@
  * connection going and coming back. Nothing typed into a field is kept.
  */
 
+import { framesOf, maskError } from "./error-text";
 import { noteServed } from "./update";
 
 export type Step = { at: number } & (
@@ -76,6 +77,15 @@ export const trailFetch: typeof fetch = async (input, init) => {
   }
 };
 
+/** Adds an app error to the trail: what it says (`maskError`) and where it happened. */
+export function noteError(error: unknown, message = error instanceof Error ? error.message : String(error)) {
+  note({
+    kind: "error",
+    message: short(maskError(message), 300),
+    stack: error instanceof Error ? framesOf(error.stack)?.slice(0, STACK_MAX) : undefined,
+  });
+}
+
 let started = false;
 
 /** Starts keeping the trail: once, when the app starts (`main.tsx`). */
@@ -92,21 +102,8 @@ export function startTrail() {
     },
     { capture: true },
   );
-  window.addEventListener("error", (e) =>
-    note({
-      kind: "error",
-      message: short(String(e.message), 300),
-      stack: e.error instanceof Error ? e.error.stack?.slice(0, STACK_MAX) : undefined,
-    }),
-  );
-  window.addEventListener("unhandledrejection", (e) => {
-    const r: unknown = e.reason;
-    note({
-      kind: "error",
-      message: short(r instanceof Error ? r.message : String(r), 300),
-      stack: r instanceof Error ? r.stack?.slice(0, STACK_MAX) : undefined,
-    });
-  });
+  window.addEventListener("error", (e) => noteError(e.error, String(e.message)));
+  window.addEventListener("unhandledrejection", (e) => noteError(e.reason));
   window.addEventListener("online", () => note({ kind: "online", online: true }));
   window.addEventListener("offline", () => note({ kind: "online", online: false }));
 }
