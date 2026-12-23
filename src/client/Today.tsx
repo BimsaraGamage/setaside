@@ -16,6 +16,7 @@ import {
 } from "../money";
 import { dayLabel, entriesOf, inDaysLabel, potEntry, type Ready, type Spend, useToday } from "./data";
 import { canSend } from "./FreeMoney";
+import { TodayGoalsOver } from "./Goals";
 import { agoLabel } from "./offline-copy";
 import { TodayCoverCard, TodayPlacesLine } from "./Places";
 import { commitmentNote, notInBillNote } from "./Plan";
@@ -240,6 +241,7 @@ export function Today({
             <span className="small mute">›</span>
           </a>
         )}
+        <TodayGoalsOver data={data} />
         <TodayPutToward data={data} />
         <TodayPlacesLine data={data} />
         <div className="li">

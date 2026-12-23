@@ -293,6 +293,12 @@ const probes: Record<string, Probe> = {
     init: { body: JSON.stringify({ name: "x", stopped: true }) },
   }),
   "DELETE /api/savings-goals/:id": (o) => ({ path: `/api/savings-goals/${firstRow(o, "savings_goal")}` }),
+  // Aimed at the first user's goal and the time it was lowered (SAB-133).
+  "POST /api/savings-goals/:id/lowered": (o) => ({
+    path: `/api/savings-goals/${firstRow(o, "savings_goal")}/lowered`,
+    init: { body: JSON.stringify({ id: crypto.randomUUID(), amountMinor: 1 }) },
+  }),
+  "DELETE /api/goal-lowered/:id": (o) => ({ path: `/api/goal-lowered/${firstRow(o, "goal_lowered")}` }),
   // Aimed at the first user's plan, commitment and extra payment: must not take any over, pay or delete them.
   "POST /api/plans": (o) => ({
     path: "/api/plans",

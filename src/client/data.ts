@@ -273,6 +273,8 @@ export interface Goal {
   shareCount: number;
   /** Every share, newest cycle first. */
   shares: GoalShare[];
+  /** Each time it was lowered to what savings hold (SAB-133), newest first; none in a copy saved before it. */
+  lowered?: { id: string; amountMinor: number; on: string }[];
 }
 
 export interface GoalShare {

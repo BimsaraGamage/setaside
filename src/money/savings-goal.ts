@@ -26,6 +26,8 @@ export interface SavingsGoalEntry {
   takenOutMinor?: Minor;
   /** What goal spends from it spent (SAB-75), all cycles; none: 0. Still counts as saved toward it. */
   spentMinor?: Minor;
+  /** What it was lowered by, because savings held less than it showed (SAB-133), all cycles; none: 0. */
+  loweredMinor?: Minor;
   /** How many shares it has had, all cycles (none yet: it starts on the next salary day). */
   shareCount: number;
 }
@@ -65,17 +67,18 @@ export function checkSavingsGoal(
   return out;
 }
 
-type Saved = Pick<SavingsGoalEntry, "startMinor" | "movedMinor" | "takenOutMinor">;
+type Saved = Pick<SavingsGoalEntry, "startMinor" | "movedMinor" | "takenOutMinor" | "loweredMinor">;
 type Spent = Saved & Pick<SavingsGoalEntry, "spentMinor">;
 
 /**
  * Saved toward a goal (spec 5): already saved + what its shares' moves cover −
- * what take-outs from it took (SAB-69). Goal spends (SAB-75) leave it as it is:
+ * what take-outs from it took (SAB-69) − what it was lowered by, money no longer
+ * in savings (SAB-133). Goal spends (SAB-75) leave it as it is:
  * spending on the goal is the goal doing its job, so progress, Reached and the
  * fair share never ask to save it again.
  */
 export function goalSavedMinor(g: Saved): Minor {
-  return g.startMinor + g.movedMinor - (g.takenOutMinor ?? 0);
+  return g.startMinor + g.movedMinor - (g.takenOutMinor ?? 0) - (g.loweredMinor ?? 0);
 }
 
 /** What is still to save for a goal; never below zero. */
@@ -90,6 +93,27 @@ export function goalLeftMinor(g: Saved & Pick<SavingsGoalEntry, "targetMinor">):
 export function goalUnspentMinor(g: Spent): Minor {
   return Math.max(0, goalSavedMinor(g) - (g.spentMinor ?? 0));
 }
+
+type Held = Spent & Pick<SavingsGoalEntry, "currency">;
+
+/**
+ * Savings in no goal in one currency (spec 5, SAB-133): the savings total less
+ * what is left in every goal, stopped ones too. Below zero the goals show more
+ * than savings hold.
+ */
+export function savingsInNoGoalMinor(goals: Held[], currency: string, totalMinor: Minor): Minor {
+  let minor = totalMinor;
+  for (const g of goals) if (g.currency === currency) minor -= goalUnspentMinor(g);
+  return minor;
+}
+
+/** How much more a currency's goals show than its savings hold (SAB-133); 0: they are right. */
+export function goalsOverMinor(goals: Held[], currency: string, totalMinor: Minor): Minor {
+  return Math.max(0, -savingsInNoGoalMinor(goals, currency, Math.max(0, totalMinor)));
+}
+
+/** What the fix takes off one goal when its currency's goals show `overMinor` too much: at most what is left in it. */
+export const goalLowerMinor = (g: Spent, overMinor: Minor): Minor => Math.min(goalUnspentMinor(g), overMinor);
 
 export type GoalTakeOutProblem = "goal" | "goal_too_much";
 
@@ -174,6 +198,19 @@ export function fairShareMinor(
   return Math.min(left, Math.ceil(left / n / unit) * unit);
 }
 
+/**
+ * The share the next salary day will ask for (SAB-133 shows it before a goal is
+ * lowered): `stillMinor`, still to pay on its shares now, counts as moved by then.
+ * 0 when stopped or nothing is left to save.
+ */
+export function nextGoalShareMinor(
+  g: SavingsGoalEntry,
+  a: { startedOn: Day; usualPayDay: number; stillMinor?: Minor },
+): Minor {
+  if (g.stopped) return 0;
+  return fairShareMinor({ ...g, movedMinor: g.movedMinor + (a.stillMinor ?? 0) }, a);
+}
+
 /** A live goal makes shares: not stopped and not reached. */
 export const goalLive = (g: SavingsGoalEntry) => !g.stopped && goalLeftMinor(g) > 0;
 
@@ -238,12 +275,18 @@ export type GoalStatus =
  * on-track maths: the fair share is the plan. A take-out this cycle
  * (`takenOutNowMinor`) is not in that start, so it never makes this cycle Behind:
  * the next salary day's share grows instead (SAB-69). Free money sent to it this
- * cycle (`sentNowMinor`, SAB-128) counts with this cycle's share.
+ * cycle (`sentNowMinor`, SAB-128) counts with this cycle's share. Lowered this
+ * cycle (`loweredNowMinor`, SAB-133): as a take-out, only the next share grows.
  */
 export function goalStatus(
   g: SavingsGoalEntry,
   sharesNow: GoalShareNow[],
-  cycle: GoalCycleAt & { today: Day; takenOutNowMinor?: Minor; sentNowMinor?: Minor },
+  cycle: GoalCycleAt & {
+    today: Day;
+    takenOutNowMinor?: Minor;
+    sentNowMinor?: Minor;
+    loweredNowMinor?: Minor;
+  },
 ): GoalStatus {
   const left = goalLeftMinor(g);
   if (left <= 0) return { kind: "reached" };
@@ -268,6 +311,7 @@ export function goalStatus(
       ...g,
       movedMinor: g.movedMinor - movedNow,
       takenOutMinor: (g.takenOutMinor ?? 0) - (cycle.takenOutNowMinor ?? 0),
+      loweredMinor: (g.loweredMinor ?? 0) - (cycle.loweredNowMinor ?? 0),
     },
     at,
   );

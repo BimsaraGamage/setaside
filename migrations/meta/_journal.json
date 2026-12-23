@@ -288,6 +288,13 @@
       "when": 1797733699025,
       "tag": "0040_bank_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1798026704960,
+      "tag": "0041_goal_lowered",
+      "breakpoints": true
     }
   ]
 }

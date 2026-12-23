@@ -6,11 +6,18 @@ import {
   checkSavingsGoal,
   fairShareMinor,
   goalDrafts,
+  goalLeftMinor,
+  goalLive,
+  goalLowerMinor,
+  goalRoomMinor,
   goalSavedMinor,
   goalSharesLeft,
   goalStatus,
+  goalsOverMinor,
   goalUnspentMinor,
+  nextGoalShareMinor,
   type SavingsGoalEntry,
+  savingsInNoGoalMinor,
 } from "../../src/money";
 
 // SAB-68 · Savings goals (spec 5, decided in SAB-67). Each case names the rule it checks.
@@ -413,3 +420,130 @@ function nextPayDay(day: string, payDay: number): string {
   }
   throw new Error("unreachable");
 }
+
+// SAB-133 · Goals never show more than savings hold (spec 5).
+describe("savings in no goal, and goals that show too much (SAB-133)", () => {
+  const laptop = { ...japan, id: "laptop", targetMinor: 20_000_000, startMinor: 7_000_000 };
+  const trip = { ...japan, id: "trip", startMinor: 3_000_000 };
+
+  it("in no goal = the savings total less what every goal holds", () => {
+    expect(savingsInNoGoalMinor([laptop], "LKR", 10_000_000)).toBe(3_000_000);
+    expect(savingsInNoGoalMinor([laptop, trip], "LKR", 10_000_000)).toBe(0);
+    expect(goalsOverMinor([laptop, trip], "LKR", 10_000_000)).toBe(0);
+  });
+
+  it("a stopped goal still holds its money; money spent from a goal is not held", () => {
+    const stopped: SavingsGoalEntry = { ...laptop, stopped: true };
+    expect(savingsInNoGoalMinor([stopped], "LKR", 10_000_000)).toBe(3_000_000);
+    expect(savingsInNoGoalMinor([{ ...laptop, spentMinor: 2_000_000 }], "LKR", 8_000_000)).toBe(3_000_000);
+  });
+
+  it("each currency on its own", () => {
+    expect(savingsInNoGoalMinor([laptop], "USD", 50_000)).toBe(50_000);
+    expect(goalsOverMinor([laptop], "USD", 0)).toBe(0);
+  });
+
+  it("savings Rs 50,000 with a goal at Rs 70,000: Rs 20,000 is not there", () => {
+    expect(savingsInNoGoalMinor([laptop], "LKR", 5_000_000)).toBe(-2_000_000);
+    const over = goalsOverMinor([laptop], "LKR", 5_000_000);
+    expect(over).toBe(2_000_000);
+    expect(goalLowerMinor(laptop, over)).toBe(2_000_000);
+    const fixed = { ...laptop, loweredMinor: 2_000_000 };
+    expect(goalSavedMinor(fixed)).toBe(5_000_000);
+    expect(goalsOverMinor([fixed], "LKR", 5_000_000)).toBe(0);
+  });
+
+  it("a goal is lowered by at most what is left in it; savings below zero count as none", () => {
+    expect(goalLowerMinor(trip, 8_000_000)).toBe(3_000_000);
+    expect(goalLowerMinor({ ...trip, spentMinor: 2_500_000 }, 8_000_000)).toBe(500_000);
+    expect(goalsOverMinor([trip], "LKR", -1_000_000)).toBe(3_000_000);
+  });
+
+  it("the next share grows by it, this cycle does not turn Behind, and it has room again", () => {
+    const at = { startedOn: "2026-11-25", usualPayDay: 25, today: "2026-11-26" };
+    const now = [{ plannedMinor: 7_571_500, coveredMinor: 7_571_500, open: false }];
+    const g = { ...japan, startMinor: 7_000_000, movedMinor: 7_571_500, shareCount: 1 };
+    const low = { ...g, loweredMinor: 2_000_000 };
+    const before = goalStatus(g, now, at);
+    expect(before.kind).toBe("on_plan");
+    expect(goalStatus(low, now, { ...at, loweredNowMinor: 2_000_000 })).toEqual(before);
+    const next = { startedOn: "2026-12-25", usualPayDay: 25 };
+    // Rs 454,285 over 6 shares → 75,715; Rs 474,285 over 6 → 79,048.
+    expect(nextGoalShareMinor(g, next)).toBe(7_571_500);
+    expect(nextGoalShareMinor(low, next)).toBe(7_904_800);
+    // An open share this cycle counts as moved by then; a stopped goal has no next share.
+    expect(nextGoalShareMinor(g, { ...next, stillMinor: 45_428_500 })).toBe(0);
+    expect(nextGoalShareMinor({ ...g, stopped: true }, next)).toBe(0);
+    expect(goalRoomMinor(low, 0)).toBe(goalRoomMinor(g, 0) + 2_000_000);
+  });
+
+  const goal = fc
+    .record({
+      start: fc.nat(1_000_000),
+      moved: fc.nat(1_000_000),
+      out: fc.nat(100),
+      spent: fc.nat(100),
+      target: fc.integer({ min: 1, max: 3_000_000 }),
+      currency: fc.constantFrom("LKR", "USD"),
+      stopped: fc.boolean(),
+    })
+    .map((x): SavingsGoalEntry => {
+      const all = x.start + x.moved;
+      const takenOutMinor = Math.floor((all * x.out) / 100);
+      return {
+        ...japan,
+        currency: x.currency,
+        targetMinor: x.target,
+        startMinor: x.start,
+        movedMinor: x.moved,
+        takenOutMinor,
+        spentMinor: Math.floor(((all - takenOutMinor) * x.spent) / 100),
+        stopped: x.stopped,
+        shareCount: 1,
+      };
+    });
+
+  it("goals within savings are never called wrong, and keep the numbers they had before", () => {
+    // The rules as they were before SAB-133.
+    const savedBefore = (g: SavingsGoalEntry) => g.startMinor + g.movedMinor - (g.takenOutMinor ?? 0);
+    const leftBefore = (g: SavingsGoalEntry) => Math.max(0, savedBefore(g) - (g.spentMinor ?? 0));
+    const at = { startedOn: "2026-11-25", usualPayDay: 25 };
+    fc.assert(
+      fc.property(fc.array(goal, { maxLength: 6 }), fc.nat(1_000_000), (goals, spare) => {
+        for (const currency of ["LKR", "USD"]) {
+          const held = goals.reduce((n, g) => (g.currency === currency ? n + leftBefore(g) : n), 0);
+          expect(goalsOverMinor(goals, currency, held + spare)).toBe(0);
+          expect(savingsInNoGoalMinor(goals, currency, held + spare)).toBe(spare);
+        }
+        for (const g of goals) {
+          expect(goalLowerMinor(g, 0)).toBe(0);
+          expect(goalSavedMinor(g)).toBe(savedBefore(g));
+          expect(goalUnspentMinor(g)).toBe(leftBefore(g));
+          expect(goalLeftMinor(g)).toBe(Math.max(0, g.targetMinor - savedBefore(g)));
+          expect(goalLive(g)).toBe(!g.stopped && g.targetMinor > savedBefore(g));
+          const none = { ...g, loweredMinor: 0 };
+          expect(fairShareMinor(none, at)).toBe(fairShareMinor(g, at));
+          expect(goalStatus(none, [], { ...at, today: "2026-11-26", loweredNowMinor: 0 })).toEqual(
+            goalStatus(g, [], { ...at, today: "2026-11-26" }),
+          );
+        }
+      }),
+    );
+  });
+
+  it("tapping the fix on goals one by one, in any order, always ends with goals = savings", () => {
+    fc.assert(
+      fc.property(fc.array(goal, { minLength: 1, maxLength: 6 }), fc.nat(3_000_000), (goals, total) => {
+        const list = goals.map((g) => ({ ...g, currency: "LKR" }));
+        const over = goalsOverMinor(list, "LKR", total);
+        for (const [i, g] of list.entries()) {
+          const by = goalLowerMinor(g, goalsOverMinor(list, "LKR", total));
+          expect(by).toBeLessThanOrEqual(goalUnspentMinor(g));
+          list[i] = { ...g, loweredMinor: by } as (typeof list)[number];
+        }
+        expect(goalsOverMinor(list, "LKR", total)).toBe(0);
+        if (over > 0) expect(savingsInNoGoalMinor(list, "LKR", total)).toBe(0);
+      }),
+    );
+  });
+});

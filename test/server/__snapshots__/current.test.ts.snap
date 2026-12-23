@@ -315,6 +315,14 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "byOn": "2027-06-01",
       "currency": "LKR",
       "id": "full-goal-japan",
+      "lowered": [
+        {
+          "amountMinor": 40000,
+          "goalId": "full-goal-japan",
+          "id": "full-lowered-japan",
+          "on": "2026-11-05",
+        },
+      ],
       "movedMinor": 7900000,
       "name": "Trip to Japan",
       "shareCount": 2,
@@ -346,6 +354,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "byOn": "2028-01-01",
       "currency": "USD",
       "id": "full-goal-car",
+      "lowered": [],
       "movedMinor": 0,
       "name": "Car",
       "shareCount": 0,
