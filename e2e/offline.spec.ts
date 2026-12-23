@@ -38,6 +38,8 @@ test("opens offline with the saved copy, and the bar goes when the connection is
   await page.reload();
   await expect(page.getByTestId("allowance")).toHaveText(allowance as string);
   await expect(page.getByTestId("offline")).toHaveText("Offline · last updated just now");
+  // In the app's own typeface, kept on the phone with its other files (SAB-157).
+  await expect.poll(() => page.evaluate("[...document.fonts].map((f) => f.status)")).toEqual(["loaded"]);
   // The other tabs open from the copy too.
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Plan" }).click();
   await expect(page.getByRole("heading", { name: "Plan" })).toBeVisible();
