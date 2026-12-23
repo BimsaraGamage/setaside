@@ -217,14 +217,14 @@ export function paybackNote(
 export function MoneyPeople({ data }: { data: Ready }) {
   const open = data.people.filter((p) => !debtProgress(p).closed);
   return (
-    <section className="card">
-      <a className="li tap link" href="#People">
+    <div className="pile">
+      <a className="env-row paper clay link" href="#People">
         <span className="grow">People</span>
-        <span className="small mute" data-testid="money-people">
-          {open.length ? `${open.length} open ` : ""}›
-        </span>
+        <b className="small" data-testid="money-people">
+          {open.length ? `${open.length} open` : ""}
+        </b>
       </a>
-    </section>
+    </div>
   );
 }
 

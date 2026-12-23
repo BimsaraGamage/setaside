@@ -110,7 +110,8 @@ test("removing a dollar change whose rate gain a goal counts on asks first", asy
   await expect(page.getByTestId("free-money")).toHaveText("Rs 40,000");
 
   // A bill needs all $100 at Rs 300; changed at Rs 400, Rs 10,000 is a gain and goes to savings.
-  const dueOn = new Date().toISOString().slice(0, 10);
+  // Today where the test runs: the UTC day is still yesterday after midnight here, before the cycle began.
+  const dueOn = new Date().toLocaleDateString("sv");
   const bill = { id: crypto.randomUUID(), name: "Rent", plannedMinor: 4_000_000, dueOn };
   expect((await page.request.post("/api/commitments", { data: bill })).ok()).toBe(true);
   const change = { id: crypto.randomUUID(), givenMinor: 10_000, receivedMinor: 4_000_000, doneOn: dueOn };

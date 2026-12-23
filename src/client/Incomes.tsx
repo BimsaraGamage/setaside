@@ -3,6 +3,7 @@ import { formatMoney, type IncomeKind } from "../money";
 import { dayLabel, type Ready } from "./data";
 import { unlessKept } from "./GoalsKept";
 import { BackLink } from "./nav";
+import { Money } from "./Paper";
 import type { SavingsActions } from "./Savings";
 
 /** An income as the lists need it (SAB-90). */
@@ -72,7 +73,9 @@ function IncomeLine({ data, income }: { data: Pick<Ready, "people" | "places">; 
         {titleOf(data, income)}
         <span className="tiny mute block">{detailsOf(data, income)}</span>
       </span>
-      <b>{formatMoney(income.amountMinor, income.currency)}</b>
+      <b>
+        <Money>{formatMoney(income.amountMinor, income.currency)}</Money>
+      </b>
     </>
   );
 }
@@ -81,11 +84,11 @@ function IncomeLine({ data, income }: { data: Pick<Ready, "people" | "places">; 
 export function MoneyIncomeRow({ data }: { data: Ready }) {
   const n = listedIncomes(data.incomes).length;
   return (
-    <a className="li tap link" href="#Incomes">
+    <a className="env-row paper sun link" href="#Incomes">
       <span className="grow">Income</span>
-      <span className="small mute" data-testid="money-incomes">
-        {n} this cycle ›
-      </span>
+      <b className="small" data-testid="money-incomes">
+        {n} this cycle
+      </b>
     </a>
   );
 }
@@ -143,8 +146,8 @@ export function IncomesPage({ data, actions }: { data: Ready; actions: SavingsAc
                   <IncomeLine data={data} income={i} />
                 </button>
                 {open === i.id && (
-                  <div className="row">
-                    <span className="tiny mute grow">
+                  <div className="row wrap row-do">
+                    <span className="tiny mute">
                       {i.kind === "paid_back"
                         ? "Delete takes it back off free money, savings and its place."
                         : "Edit changes it in place, same day. Delete takes it back off free money, savings and its place."}

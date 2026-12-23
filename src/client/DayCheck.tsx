@@ -3,6 +3,7 @@ import { addDays, type DayRow, type DaySummary, dayLabel, formatMoney } from "..
 import { api } from "./api";
 import { type Ready, useToday } from "./data";
 import { BackLink } from "./nav";
+import { Envelope, Money } from "./Paper";
 
 /** `GET /api/day-check?day=`: one day's events, its counts, and the last 7 days' counts. */
 interface Check {
@@ -119,18 +120,29 @@ export function DayCheckPage({ data, day }: { data: Ready; day?: string }) {
       )}
       {check && (
         <>
-          <section className="card day-summary" aria-label="Day summary" data-testid="day-summary">
-            <h2 className={check.missing ? "bad" : check.rows.length ? "good" : undefined}>
-              {check.rows.length === 0
-                ? "Nothing on this day"
-                : check.missing
-                  ? `${check.missing} not recorded`
-                  : "All recorded"}
-            </h2>
-            <p className="tiny mute">
-              {dayName(check.day, today)} · {check.rows.length} {check.rows.length === 1 ? "event" : "events"}{" "}
-              · {check.recorded} recorded
-            </p>
+          <Envelope
+            paper="plum"
+            size="hero"
+            className="day-summary"
+            role="region"
+            aria-label="Day summary"
+            data-testid="day-summary"
+            note={
+              <>
+                <h2 className={check.missing ? "bad" : check.rows.length ? "good" : undefined}>
+                  {check.rows.length === 0
+                    ? "Nothing on this day"
+                    : check.missing
+                      ? `${check.missing} not recorded`
+                      : "All recorded"}
+                </h2>
+                <p className="small mute">
+                  {dayName(check.day, today)} · {check.rows.length}{" "}
+                  {check.rows.length === 1 ? "event" : "events"} · {check.recorded} recorded
+                </p>
+              </>
+            }
+          >
             <div className="day-strip" role="list" aria-label="Last 7 days">
               {[...check.days].reverse().map((d) => (
                 <a
@@ -148,7 +160,7 @@ export function DayCheckPage({ data, day }: { data: Ready; day?: string }) {
                 </a>
               ))}
             </div>
-          </section>
+          </Envelope>
 
           {check.rows.length > 0 && (
             <div className="chips" role="group" aria-label="Show">
@@ -218,7 +230,9 @@ export function DayCheckPage({ data, day }: { data: Ready; day?: string }) {
                       </span>
                     )}
                   </span>
-                  {<span className="small">{formatMoney(r.amount.minor, r.amount.currency)}</span>}
+                  <b>
+                    <Money>{formatMoney(r.amount.minor, r.amount.currency)}</Money>
+                  </b>
                 </div>
               ))}
             </section>
