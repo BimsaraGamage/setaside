@@ -28,25 +28,20 @@ export function dayLabel(day: string, weekday = true): string {
   return (weekday ? longDay : shortDay).format(d).replace(",", "");
 }
 
+/** What follows a day of the month: "st" for the 1st, "th" for the 12th. */
+export function dayEnding(day: number): string {
+  if (day >= 11 && day <= 13) return "th";
+  return { 1: "st", 2: "nd", 3: "rd" }[day % 10] ?? "th";
+}
+
 /**
  * The day an Every cycle commitment comes back on (spec 3): "on the 15th"; past
  * the 28th, a shorter month's last day (SAB-107).
  */
 export function usualDayWords(day: number): string {
   if (!Number.isInteger(day) || day < 1 || day > 31) return "on its day of the month";
-  const tens = day % 100;
-  const suffix =
-    tens >= 11 && tens <= 13
-      ? "th"
-      : day % 10 === 1
-        ? "st"
-        : day % 10 === 2
-          ? "nd"
-          : day % 10 === 3
-            ? "rd"
-            : "th";
   const short = day > 28 ? ", or the month's last day when it is shorter" : "";
-  return `on the ${day}${suffix} of each month${short}`;
+  return `on the ${day}${dayEnding(day)} of each month${short}`;
 }
 
 /** "today", "in 3 days", "2 days late". */
