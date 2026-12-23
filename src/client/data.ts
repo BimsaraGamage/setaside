@@ -291,6 +291,7 @@ export interface SavingsLine {
   kind:
     | "put_in"
     | "take_out"
+    | "from_free"
     | "income"
     | "leftover"
     | "set_aside"

@@ -99,21 +99,26 @@ const changeGoal = z
   })
   .partial();
 
+/** What is saved toward a goal `g` (`GOAL_SAVED`), as columns: salary day reads several goals at once. */
+export const GOAL_SAVED_COLUMNS = `g.currency, g.start_minor as startMinor,
+    (select coalesce(sum(case when p.currency = k.currency then p.amount_minor
+        else coalesce(p.covers_minor, 0) end), 0)
+      from commitment_payment p join commitment k on k.id = p.commitment_id
+      where p.user_id = ?1 and k.user_id = ?1 and k.goal_id = g.id)
+      + (select coalesce(sum(m.amount_minor), 0) from savings_movement m
+      where m.user_id = ?1 and m.goal_id = g.id and m.kind = 'from_free') as movedMinor,
+    (select coalesce(sum(-m.amount_minor), 0) from savings_movement m
+      where m.user_id = ?1 and m.goal_id = g.id and m.kind = 'take_out') as takenOutMinor,
+    (select coalesce(sum(-m.amount_minor), 0) from savings_movement m
+      where m.user_id = ?1 and m.goal_id = g.id and m.kind = 'goal_spend') as spentMinor`;
+
 /**
  * One of the user's goals with what is saved toward it (SAB-69), as one statement for
  * `readForWrite` (SAB-73: Drizzle reads one after another took goal delete to 16 ms
  * live): already saved, what its shares' payments cover (spec 5: saved toward it, less
- * already saved) and what take-outs from it took, all cycles. `?2` is the goal id.
+ * already saved) and free money sent to it (SAB-128), and what take-outs from it took, all cycles. `?2` is the goal id.
  */
-export const GOAL_SAVED = `select g.currency, g.start_minor as startMinor,
-    (select coalesce(sum(case when p.currency = k.currency then p.amount_minor
-        else coalesce(p.covers_minor, 0) end), 0)
-      from commitment_payment p join commitment k on k.id = p.commitment_id
-      where p.user_id = ?1 and k.user_id = ?1 and k.goal_id = g.id) as movedMinor,
-    (select coalesce(sum(-m.amount_minor), 0) from savings_movement m
-      where m.user_id = ?1 and m.goal_id = g.id and m.kind = 'take_out') as takenOutMinor,
-    (select coalesce(sum(-m.amount_minor), 0) from savings_movement m
-      where m.user_id = ?1 and m.goal_id = g.id and m.kind = 'goal_spend') as spentMinor
+export const GOAL_SAVED = `select ${GOAL_SAVED_COLUMNS}
   from savings_goal g where g.user_id = ?1 and g.id = ?2`;
 
 /** A `GOAL_SAVED` row; `spentMinor` is what goal spends from it spent (SAB-75). */

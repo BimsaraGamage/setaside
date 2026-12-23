@@ -14,6 +14,7 @@ import { deleteAccount } from "./delete-account";
 import { dataExport } from "./export";
 import { feedbackRoutes } from "./feedback";
 import { firstUse } from "./first-use";
+import { freeMoneyRoutes } from "./free-money";
 import { past } from "./past";
 import { payments } from "./payments";
 import { people } from "./people";
@@ -58,6 +59,7 @@ const signedIn = new Hono<SignedIn>()
   .route("/", pots)
   .route("/", dayChoices)
   .route("/", savings)
+  .route("/", freeMoneyRoutes)
   .route("/", prepayments)
   .route("/", savingsGoals)
   .route("/", conversions)

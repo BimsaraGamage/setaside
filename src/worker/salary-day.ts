@@ -10,6 +10,8 @@ import {
   checkExpectedSalaryDay,
   checkSalaryAmount,
   checkSalaryDay,
+  commitmentRoomMinor,
+  goalRoomMinor,
   isComingUp,
   keptCarriedMinor,
   leftoverOf,
@@ -57,6 +59,7 @@ import {
   salaryDayReads,
   templateBefore,
 } from "./salary-day-read";
+import { goalSavedOf } from "./savings-goals";
 import { bool } from "./today-read";
 import type { SignedIn } from "./user-check";
 import { readForWrite } from "./write-read";
@@ -90,8 +93,14 @@ const INSERT_CLOSE = `insert into cycle_close (id, user_id, cycle_id, next_cycle
   created_at, updated_at) values (?2, ?1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)`;
 const INSERT_POT = `insert into pot (id, user_id, name, currency, usual_amount_minor, created_at, updated_at)
   values (?2, ?1, ?3, ?4, ?5, ?6, ?6)`;
+const INSERT_FROM_FREE = `insert into savings_movement (id, user_id, cycle_id, currency, amount_minor,
+  kind, moved_on, goal_id, created_at, updated_at)
+  values (?2, ?1, ?3, ?4, ?5, 'from_free', ?6, ?7, ?8, ?8)`;
 const INSERT_ALLOCATION = `insert into pot_allocation (id, user_id, pot_id, cycle_id, amount_minor,
   created_at, updated_at) values (?2, ?1, ?3, ?4, ?5, ?6, ?6)`;
+
+/** Step 3 (SAB-128): part of the leftover sent to this pot or commitment, on top of its typed amount. */
+const extraMinor = z.number().int().min(0).default(0);
 
 const salaryDayBody = z.object({
   cycleId: z.uuid(),
@@ -123,6 +132,7 @@ const salaryDayBody = z.object({
         /** Either of the user's currencies (spec 8); none: the spending currency. */
         currency: z.string().optional(),
         plannedMinor: z.number().int(),
+        extraMinor,
         dueOn: z.string(),
         /** The template it was filled from, or the one "Every cycle" makes. */
         recurringId: z.uuid().nullish(),
@@ -145,6 +155,7 @@ const salaryDayBody = z.object({
         id: z.uuid(),
         allocationId: z.uuid(),
         amountMinor: z.number().int(),
+        extraMinor,
         name: name.optional(),
         /** A new pot's currency (spec 8); a known pot keeps its own. */
         currency: z.string().optional(),
@@ -152,6 +163,11 @@ const salaryDayBody = z.object({
       }),
     )
     .max(50),
+  /** Step 3 (SAB-128): parts of the leftover sent to savings goals, each a `from_free` movement. */
+  goalSends: z
+    .array(z.object({ id: z.uuid(), goalId: z.uuid(), amountMinor: z.number().int().positive() }))
+    .max(50)
+    .default([]),
   /** Steps 2 and 3: last cycle's leftover and unpaid commitments (item 12). */
   close: z.object({
     /** Two currencies: the income row for the salary currency's leftover (item 15). */
@@ -283,7 +299,7 @@ export const salaryDay = new Hono<SignedIn>()
         prepayments: named((k) => k.prepaymentId),
         cards: named((k) => k.cardId),
         plans: named((k) => k.planId),
-        goals: named((k) => k.goalId),
+        goals: [...named((k) => k.goalId), ...b.goalSends.map((s) => s.goalId)],
         places: [b.placeId, ...b.close.unpaid.map((u) => u.placeId)].flatMap((v) => (v ? [v] : [])),
         templates: [...named((k) => k.recurringId), ...b.stopRepeating],
       }),
@@ -417,7 +433,46 @@ export const salaryDay = new Hono<SignedIn>()
       (salaryIncome && !b.close.salaryLeftoverIncomeId) ||
       (salaryLeftover !== null && !b.close.salaryCloseId);
     if (salaryIdsMissing) problems.push("close.new_id");
-    const closeCtx = { unpaidIds: unpaid.map((k) => k.id), leftover, salaryLeftoverMinor: salaryLeftover };
+    // Parts of the leftover sent to things (SAB-128): a commitment's or pot's amount grows by it this
+    // cycle only; a goal takes at most what is still to save after step 2's shares.
+    b.commitments.forEach((k, i) => {
+      const takes = { ...k, currency: k.currency ?? cur, state: "open" as const, goalId: goalOf(k) };
+      if (k.extraMinor > 0 && commitmentRoomMinor(takes, b.expectedSalaryOn) !== null) {
+        problems.push(`commitment.${i}.extra`);
+      }
+    });
+    if (new Set(b.goalSends.map((s) => s.goalId)).size !== b.goalSends.length)
+      problems.push("goal_send.twice");
+    const dropped = new Set(b.close.unpaid.flatMap((u) => (u.choice === "drop" ? [u.id] : [])));
+    const goalSends = b.goalSends.map((s, i) => {
+      const row = r.goals.find((g) => g.id === s.goalId);
+      const saved = goalSavedOf(row ? [row] : []);
+      const shares = entries.commitments.filter(
+        (k) => k.goalId === s.goalId && k.state === "open" && !dropped.has(k.id),
+      );
+      const room =
+        row && saved
+          ? goalRoomMinor(
+              { ...saved, targetMinor: row.targetMinor, stopped: bool(row.stopped) },
+              shares.reduce((n, k) => n + stillToPayMinor(k), 0),
+            )
+          : 0;
+      if (s.amountMinor > room) problems.push(`goal_send.${i}`);
+      return { ...s, currency: row?.currency ?? cur };
+    });
+    const sentIn = (currency: string) =>
+      [
+        ...b.commitments.map((k) => ({ currency: k.currency ?? cur, sent: k.extraMinor })),
+        ...potRows.map((p) => ({ currency: p.currency, sent: p.extraMinor })),
+        ...goalSends.map((s) => ({ currency: s.currency, sent: s.amountMinor })),
+      ].reduce((n, s) => (s.currency === currency ? n + s.sent : n), 0);
+    const closeCtx = {
+      unpaidIds: unpaid.map((k) => k.id),
+      leftover,
+      salaryLeftoverMinor: salaryLeftover,
+      sentMinor: sentIn(cur),
+      salarySentMinor: now.currencies.salaryCurrency ? sentIn(now.currencies.salaryCurrency) : 0,
+    };
     for (const p of checkCycleClose(b.close, closeCtx)) {
       problems.push(`close.${p}`);
     }
@@ -516,7 +571,7 @@ export const salaryDay = new Hono<SignedIn>()
         k.name,
         k.kind,
         k.currency ?? cur,
-        k.plannedMinor,
+        k.plannedMinor + k.extraMinor,
         k.dueOn,
         k.carriedFromId ?? null,
         prepaymentOf(k),
@@ -653,7 +708,10 @@ export const salaryDay = new Hono<SignedIn>()
     }
     for (const p of potRows) {
       if (!p.old) writes.push([INSERT_POT, p.id, p.name, p.currency, p.usualAmountMinor, ms]);
-      writes.push([INSERT_ALLOCATION, p.allocationId, p.id, b.cycleId, p.amountMinor, ms]);
+      writes.push([INSERT_ALLOCATION, p.allocationId, p.id, b.cycleId, p.amountMinor + p.extraMinor, ms]);
+    }
+    for (const s of goalSends) {
+      writes.push([INSERT_FROM_FREE, s.id, b.cycleId, s.currency, s.amountMinor, b.receivedOn, s.goalId, ms]);
     }
     try {
       await writeBatch(c, writes);

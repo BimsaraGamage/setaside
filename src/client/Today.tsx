@@ -15,6 +15,7 @@ import {
   toFinishLabel,
 } from "../money";
 import { dayLabel, entriesOf, inDaysLabel, potEntry, type Ready, type Spend, useToday } from "./data";
+import { canSend } from "./FreeMoney";
 import { agoLabel } from "./offline-copy";
 import { TodayCoverCard, TodayPlacesLine } from "./Places";
 import { commitmentNote, notInBillNote } from "./Plan";
@@ -232,6 +233,12 @@ export function Today({
           <span className="grow mute">Free money</span>
           <b data-testid="free-money">{money(view.freeMinor)}</b>
         </div>
+        {canSend(data) && (
+          <a className="li tap link" href="#UseFreeMoney">
+            <span className="grow">Use free money: a goal, bill, pot or savings</span>
+            <span className="small mute">›</span>
+          </a>
+        )}
         <TodayPlacesLine data={data} />
         <div className="li">
           <span className="grow mute">Days to salary</span>

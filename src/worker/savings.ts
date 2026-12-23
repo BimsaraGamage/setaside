@@ -35,6 +35,7 @@ export interface SavingsLine {
   kind:
     | "put_in"
     | "take_out"
+    | "from_free"
     | "income"
     | "leftover"
     | "set_aside"
@@ -197,6 +198,7 @@ export function savingsLinesOf(
     ...moves.flatMap((m) =>
       m.kind === "put_in" ||
       m.kind === "take_out" ||
+      m.kind === "from_free" ||
       m.kind === "prepayment" ||
       m.kind === "plan_extra" ||
       m.kind === "goal_spend"
@@ -305,6 +307,9 @@ interface PlaceRow {
   archived: number;
 }
 
+/** The savings movements an Undo deletes; the other kinds go with their own rows. */
+const UNDONE_HERE = ["put_in", "take_out", "goal_spend", "from_free"];
+
 /** A savings movement or an income an Undo deletes (SAB-78), for `readForWrite`; `?2` is its id. */
 const MOVEMENT = `select cycle_id as cycleId, kind from savings_movement where user_id = ?1 and id = ?2`;
 const INCOME = `select cycle_id as cycleId, kind, kept_for_id as keptForId, kept_minor as keptMinor
@@ -402,7 +407,7 @@ export const savings = new Hono<SignedIn>()
     // One D1 batch for the checks (SAB-78): `current()` and a Drizzle read were 3 D1 calls.
     const { now, olds } = await readForWrite<{ olds: OldRow[] }>(c, { olds: [MOVEMENT, id] });
     const old = olds[0];
-    if (!now || !old || (old.kind !== "put_in" && old.kind !== "take_out" && old.kind !== "goal_spend")) {
+    if (!now || !old || !UNDONE_HERE.includes(old.kind)) {
       return c.json({ error: "not_found" as const }, 404);
     }
     if (old.cycleId !== now.cycle.id) return c.json({ error: "locked" as const }, 409);

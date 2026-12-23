@@ -9,10 +9,12 @@ import {
   cardBillFillMinor,
   checkCycleClose,
   checkSalaryDay,
+  commitmentRoomMinor,
   countedMinor,
   cycleSpeeds,
   formatMoney,
   goalDrafts,
+  goalRoomMinor,
   heldForCardsMinor,
   inHandFromPlaces,
   isComingUp,
@@ -99,10 +101,99 @@ const OVERSPEND: { choice: OverspendChoice; label: string }[] = [
   { choice: "ignore", label: "Ignore it" },
 ];
 
+/** Something the leftover can go to in step 3 (SAB-128); null room: as much as there is. */
+interface Thing {
+  key: string;
+  name: string;
+  what: string;
+  currency: string;
+  roomMinor: number | null;
+}
+
+/** A step 4 row's key while it is not filled yet: what it is filled from. */
+const billKey = (r: Pick<Row, "carriedFromId" | "recurringId">) => `bill:${r.carriedFromId ?? r.recurringId}`;
+
+/** Whether a filled row can take part of the leftover: a bill or plain savings set-aside due this cycle. */
+const takesPart = (r: Row, expected: string) =>
+  (r.carriedFromId ?? r.recurringId) !== null &&
+  commitmentRoomMinor({ ...r, plannedMinor: 0, state: "open" }, expected) === null;
+
+/** Step 3: parts of one currency's leftover sent to goals, bills and pots (SAB-128). */
+function LeftoverParts({
+  currency,
+  things,
+  parts,
+  setParts,
+  leftMinor,
+}: {
+  currency: string;
+  things: Thing[];
+  parts: Record<string, string>;
+  setParts: (f: (parts: Record<string, string>) => Record<string, string>) => void;
+  /** What is left after savings: with none, there is nothing to send. */
+  leftMinor: number;
+}) {
+  const picked = things.filter((t) => t.key in parts);
+  const rest = things.filter((t) => !(t.key in parts));
+  const set = (key: string, text: string) => setParts((ps) => ({ ...ps, [key]: text }));
+  if (picked.length === 0 && (leftMinor <= 0 || rest.length === 0)) return null;
+  return (
+    <>
+      {picked.map((t) => (
+        <div key={t.key} className="stack" data-testid="leftover-part">
+          <label className="field">
+            To {t.name} ({currency})
+            <input
+              value={parts[t.key]}
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0"
+              onChange={(e) => typedOk(e.target.value, currency) && set(t.key, e.target.value)}
+            />
+            {t.roomMinor === null ? (
+              <span className="tiny mute">Set aside on top of its amount, this cycle only.</span>
+            ) : (
+              <span
+                className={
+                  (parseAmount(parts[t.key] ?? "", currency) ?? 0) > t.roomMinor ? "tiny bad" : "tiny mute"
+                }
+              >
+                At most {formatMoney(t.roomMinor, currency)}: what is still to save.
+              </span>
+            )}
+          </label>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() =>
+              setParts((ps) => Object.fromEntries(Object.entries(ps).filter(([k]) => k !== t.key)))
+            }
+          >
+            Don't send to {t.name}
+          </button>
+        </div>
+      ))}
+      {rest.length > 0 && (
+        <label className="field">
+          Send some to a goal, bill or pot
+          <select value="" onChange={(e) => e.target.value && set(e.target.value, "")}>
+            <option value="">Pick one</option>
+            {rest.map((t) => (
+              <option key={t.key} value={t.key}>
+                {t.name} ({t.what})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </>
+  );
+}
+
 /**
  * Salary day (spec 6): Salary → last cycle's unpaid commitments (Paid it ·
  * Carry · Drop) → its leftover, dropped ones' money included (correct and
- * split, or the overspend choice) → this cycle's commitments (filled from the recurring ones and last cycle's
+ * split between savings, things picked and the new cycle, or the overspend choice) → this cycle's commitments (filled from the recurring ones and last cycle's
  * coming-up ones) → pots → expected next salary day and counting rate → summary with the gap
  * warning → Start new cycle. One step per screen.
  * With places (spec 6): the salary names the place it landed in, a Paid it the
@@ -164,36 +255,14 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
   const [toSavingsText, setToSavingsText] = useState("");
   const [salaryInHandTyped, setSalaryInHandText] = useState<string | null>(null);
   const [salaryToSavingsText, setSalaryToSavingsText] = useState("");
+  /** Step 3: what is sent to each thing, as typed (SAB-128). */
+  const [parts, setParts] = useState<Record<string, string>>({});
+  /** The goal sends step 4's shares were worked out with. */
+  const [filledWith, setFilledWith] = useState("");
   const [overspend, setOverspend] = useState<OverspendChoice | null>(null);
 
   const money = (m: number) => formatMoney(m, cur);
   const amount = (t: string, c: string) => parseAmount(t, c) ?? -1;
-  const input: SalaryDayInput = {
-    salaryMinor: parseAmount(salaryText, salaryCur) ?? 0,
-    receivedOn,
-    expectedSalaryOn: expected,
-    commitments: (rows ?? []).map((r) => ({
-      name: r.name,
-      kind: r.kind,
-      currency: r.currency,
-      plannedMinor: amount(r.text, r.currency),
-      dueOn: r.dueOn,
-    })),
-    countingRate: newRate,
-    pots: pots.map((p) => ({
-      name: p.name,
-      currency: p.currency,
-      usualAmountMinor: amount(p.text, p.currency),
-      amountMinor: amount(p.text, p.currency),
-    })),
-  };
-  const problems = checkSalaryDay(input, {
-    today,
-    cycleStartedOn: data.cycle.startedOn,
-    ...currencyContext(data),
-  });
-  if (rateBad) problems.push("counting_rate");
-
   // Steps 2 and 3: the cycle that ends is still the current one.
   const unpaid = unpaidAtEnd(data.commitments, data.cycle.expectedSalaryOn);
   /** The places a Paid it of this commitment can come out of: none for a set-aside moved to savings. */
@@ -230,40 +299,11 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
   const inHandText = inHandTyped ?? (inHandStart === null ? "" : toText(inHandStart, cur));
   const salaryInHandText =
     salaryInHandTyped ?? (salaryInHandStart === null ? "" : toText(salaryInHandStart, salaryCur));
-  const closeInput: CloseInput = {
-    unpaid: chosen.map(({ id, choice }) => ({ id, choice })),
-    inHandMinor: overspent || inHandText === "" ? null : (parseAmount(inHandText, cur) ?? -1),
-    toSavingsMinor: overspent || toSavingsText === "" ? 0 : (parseAmount(toSavingsText, cur) ?? -1),
-    overspend: overspent ? overspend : null,
-    salaryInHandMinor:
-      !dollarsToSplit || salaryInHandText === "" ? null : (parseAmount(salaryInHandText, salaryCur) ?? -1),
-    salaryToSavingsMinor:
-      !dollarsToSplit || salaryToSavingsText === "" ? 0 : (parseAmount(salaryToSavingsText, salaryCur) ?? -1),
-  };
-  const closeCtx = { unpaidIds: unpaid.map((k) => k.id), leftover, salaryLeftoverMinor: salaryLeftover };
-  for (const p of checkCycleClose(closeInput, closeCtx)) {
-    problems.push(`close.${p}`);
-  }
-  const brought = broughtIn(closeInput, leftover);
-  const salaryBrought =
-    salaryLeftover === null
-      ? null
-      : broughtInSalary(closeInput, salaryLeftover, salaryCarriedOf(entriesOf(data), chosen));
-  const salaryKept = closeInput.salaryInHandMinor ?? salaryLeftover ?? 0;
-  const kept = closeInput.inHandMinor ?? leftover.leftoverMinor;
   const carried = unpaid
     .filter((k) => choices[k.id]?.choice === "carry")
     .map((k) => ({ ...k, plannedMinor: stillToPayMinor(k), payments: [] }));
-  const has = (prefix: string) => problems.some((p) => p.startsWith(prefix));
-
   /** Card bills Paid it in step 2: paid from the money held for the card (item 18). */
   const paidCardBills = unpaid.filter((k) => k.kind === "card_bill" && choices[k.id]?.choice === "paid");
-  const heldMinor =
-    heldForCardsMinor(data.cards, data.spends, data.commitments, cur) -
-    paidCardBills.filter((k) => k.currency === cur).reduce((n, k) => n + stillToPayMinor(k), 0);
-  // Spends to finish with no amount count as zero in the leftover (SAB-83): in hand may be less.
-  const noAmount = noAmountCount(data.spends);
-
   /**
    * A card bill's amount in step 4 (item 18): the card balance after step 2's
    * Paid it, less what its bills going to the new cycle (carried, coming up) still owe.
@@ -277,6 +317,127 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
     const going = [...carried.filter(ofCard), ...comingUp.filter(ofCard)];
     return cardBillFillMinor(cardBalanceMinor(card, data.spends, data.commitments) - paidNow, going);
   };
+
+  // Step 3 (SAB-128): parts of the leftover sent to goals, pots and this cycle's commitments.
+  const goalThings: Thing[] = data.goals.flatMap((g) => {
+    const shares = data.commitments.filter(
+      (k) => k.goalId === g.id && k.state === "open" && choices[k.id]?.choice !== "drop",
+    );
+    const roomMinor = goalRoomMinor(
+      goalEntry(data, g),
+      shares.reduce((n, k) => n + stillToPayMinor(k), 0),
+    );
+    return roomMinor > 0
+      ? [{ key: `goal:${g.id}`, name: g.name, what: "goal", currency: g.currency, roomMinor }]
+      : [];
+  });
+  /** What was sent to a thing: nothing while its leftover can't be split. */
+  const sentTo = (key: string, currency: string) =>
+    (currency === cur ? overspent : !dollarsToSplit)
+      ? 0
+      : Math.max(0, parseAmount(parts[key] ?? "", currency) ?? 0);
+  const goalSends = goalThings.flatMap((t) => {
+    const amountMinor = sentTo(t.key, t.currency);
+    return amountMinor > 0 ? [{ ...t, goalId: t.key.slice("goal:".length), amountMinor }] : [];
+  });
+  // Not filled yet at step 3: what step 4 would start with.
+  const billRows = rows ?? (step === 3 ? fill() : []);
+  const extraFor = (r: Row) => (takesPart(r, expected) ? sentTo(billKey(r), r.currency) : 0);
+  const potExtra = (p: PotRow) => sentTo(`pot:${p.id}`, p.currency);
+  const things: Thing[] = [
+    ...goalThings,
+    ...billRows
+      .filter((r) => takesPart(r, expected))
+      .map((r) => ({
+        key: billKey(r),
+        name: r.name,
+        what: r.kind === "savings" ? "set-aside" : "bill",
+        currency: r.currency,
+        roomMinor: null,
+      })),
+    ...pots.map((p) => ({
+      key: `pot:${p.id}`,
+      name: p.name,
+      what: "pot",
+      currency: p.currency,
+      roomMinor: null,
+    })),
+  ];
+  const sentIn = (currency: string) =>
+    things.reduce((n, t) => (t.currency === currency ? n + sentTo(t.key, currency) : n), 0);
+  const partProps = (currency: string, leftMinor: number) => ({
+    currency,
+    things: things.filter((t) => t.currency === currency),
+    parts,
+    setParts,
+    leftMinor,
+  });
+  const extraWords = (extra: number, currency: string) =>
+    extra > 0 ? `+ ${formatMoney(extra, currency)} from the leftover, this cycle only.` : null;
+
+  // This cycle's amounts: what is typed, and what the leftover adds.
+  const plus = (typedMinor: number, extra: number) => (typedMinor < 0 ? typedMinor : typedMinor + extra);
+  const input: SalaryDayInput = {
+    salaryMinor: parseAmount(salaryText, salaryCur) ?? 0,
+    receivedOn,
+    expectedSalaryOn: expected,
+    commitments: (rows ?? []).map((r) => ({
+      name: r.name,
+      kind: r.kind,
+      currency: r.currency,
+      plannedMinor: plus(amount(r.text, r.currency), extraFor(r)),
+      dueOn: r.dueOn,
+    })),
+    countingRate: newRate,
+    pots: pots.map((p) => ({
+      name: p.name,
+      currency: p.currency,
+      usualAmountMinor: amount(p.text, p.currency),
+      amountMinor: plus(amount(p.text, p.currency), potExtra(p)),
+    })),
+  };
+  const problems: string[] = checkSalaryDay(input, {
+    today,
+    cycleStartedOn: data.cycle.startedOn,
+    ...currencyContext(data),
+  });
+  if (rateBad) problems.push("counting_rate");
+  if (goalSends.some((s) => s.amountMinor > (s.roomMinor ?? 0))) problems.push("goal_send");
+
+  const closeInput: CloseInput = {
+    unpaid: chosen.map(({ id, choice }) => ({ id, choice })),
+    inHandMinor: overspent || inHandText === "" ? null : (parseAmount(inHandText, cur) ?? -1),
+    toSavingsMinor: overspent || toSavingsText === "" ? 0 : (parseAmount(toSavingsText, cur) ?? -1),
+    overspend: overspent ? overspend : null,
+    salaryInHandMinor:
+      !dollarsToSplit || salaryInHandText === "" ? null : (parseAmount(salaryInHandText, salaryCur) ?? -1),
+    salaryToSavingsMinor:
+      !dollarsToSplit || salaryToSavingsText === "" ? 0 : (parseAmount(salaryToSavingsText, salaryCur) ?? -1),
+  };
+  const closeCtx = {
+    unpaidIds: unpaid.map((k) => k.id),
+    leftover,
+    salaryLeftoverMinor: salaryLeftover,
+    sentMinor: sentIn(cur),
+    salarySentMinor: two ? sentIn(salaryCur) : 0,
+  };
+  for (const p of checkCycleClose(closeInput, closeCtx)) {
+    problems.push(`close.${p}`);
+  }
+  const brought = broughtIn(closeInput, leftover);
+  const salaryBrought =
+    salaryLeftover === null
+      ? null
+      : broughtInSalary(closeInput, salaryLeftover, salaryCarriedOf(entriesOf(data), chosen));
+  const salaryKept = closeInput.salaryInHandMinor ?? salaryLeftover ?? 0;
+  const kept = closeInput.inHandMinor ?? leftover.leftoverMinor;
+  const has = (prefix: string) => problems.some((p) => p.startsWith(prefix));
+
+  const heldMinor =
+    heldForCardsMinor(data.cards, data.spends, data.commitments, cur) -
+    paidCardBills.filter((k) => k.currency === cur).reduce((n, k) => n + stillToPayMinor(k), 0);
+  // Spends to finish with no amount count as zero in the leftover (SAB-83): in hand may be less.
+  const noAmount = noAmountCount(data.spends);
 
   /** Step 4's rows, filled once the day received is known. */
   function fill(): Row[] {
@@ -319,6 +480,8 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
       if (choice === "paid") add(goalPaid, k.goalId, stillToPayMinor(k));
       if (choice === "carry") add(goalPlanned, k.goalId, stillToPayMinor(k));
     }
+    // The leftover sent to a goal (SAB-128) counts before its share is worked out.
+    for (const s of goalSends) add(goalPaid, s.goalId, s.amountMinor);
     for (const d of drafts) add(planned, d.prepaymentId, d.plannedMinor);
     for (const d of drafts) add(planPlanned, d.planId, d.plannedMinor);
     for (const d of drafts) add(goalPlanned, d.goalId, d.plannedMinor);
@@ -344,7 +507,15 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
   }
 
   const go = (to: Step) => {
-    if (to === 4 && rows === null) setRows(fill());
+    if (to === 4) {
+      const sends = JSON.stringify(goalSends.map((s) => [s.goalId, s.amountMinor]));
+      const newShare = (r: Row) => r.goalId !== undefined && r.carriedFromId === null;
+      if (rows === null) setRows(fill());
+      // Other amounts sent to goals since: their shares change, the rest stays as typed.
+      else if (sends !== filledWith)
+        setRows([...rows.filter((r) => !newShare(r)), ...fill().filter(newShare)]);
+      setFilledWith(sends);
+    }
     setStep(to);
     window.scrollTo(0, 0);
   };
@@ -370,15 +541,20 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
     data.cycle.startedOn,
     receivedOn,
   ).speed;
+  const goalsSent = (currency: string) =>
+    goalSends.reduce((n, s) => (s.currency === currency ? n + s.amountMinor : n), 0);
   const view = salaryDayView({
     input,
     spendingCurrency: cur,
     salaryCurrency: salaryCur,
     countingRate: rate,
-    broughtInSalaryMinor: salaryBrought ? salaryBrought.amountMinor - salaryBrought.toSavingsMinor : 0,
+    broughtInSalaryMinor: salaryBrought
+      ? salaryBrought.amountMinor - salaryBrought.toSavingsMinor - goalsSent(salaryCur)
+      : 0,
     today,
     lastSpeed: ended.days > 0 ? ended : null,
-    broughtIn: brought,
+    // What was sent to goals is saved, not free.
+    broughtIn: { ...brought, toSavingsMinor: brought.toSavingsMinor + goalsSent(cur) },
     carried,
   });
 
@@ -410,6 +586,7 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
         name: r.name,
         currency: r.currency,
         plannedMinor: amount(r.text, r.currency),
+        extraMinor: extraFor(r),
         dueOn: r.dueOn,
         recurringId: r.everyCycle ? (r.recurringId ?? newId()) : r.recurringId,
         everyCycle: r.everyCycle,
@@ -420,10 +597,12 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
         id: p.id,
         allocationId: p.allocationId,
         amountMinor: amount(p.text, p.currency),
+        extraMinor: potExtra(p),
         ...(p.isNew
           ? { name: p.name, currency: p.currency, usualAmountMinor: amount(p.text, p.currency) }
           : {}),
       })),
+      goalSends: goalSends.map((s) => ({ id: newId(), goalId: s.goalId, amountMinor: s.amountMinor })),
       close: {
         ...closeIds,
         ...(salaryLeftover === null ? { salaryLeftoverIncomeId: undefined, salaryCloseId: undefined } : {}),
@@ -556,10 +735,17 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
             />
           </label>
           {has("close.to_savings") && <p className="tiny bad">At most {money(Math.max(0, kept))}.</p>}
+          <LeftoverParts {...partProps(cur, kept - Math.max(0, closeInput.toSavingsMinor))} />
+          {has("close.sent") && (
+            <p className="tiny bad">
+              More than the leftover: at most{" "}
+              {money(Math.max(0, kept - Math.max(0, closeInput.toSavingsMinor)))} in all.
+            </p>
+          )}
           <div className="li">
             <span className="grow">To the new cycle</span>
             <b data-testid="leftover-to-cycle">
-              {money(Math.max(0, kept - Math.max(0, closeInput.toSavingsMinor)))}
+              {money(Math.max(0, kept - Math.max(0, closeInput.toSavingsMinor) - sentIn(cur)))}
             </b>
           </div>
         </section>
@@ -604,11 +790,27 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
               {has("close.salary_to_savings") && (
                 <p className="tiny bad">At most {formatMoney(Math.max(0, salaryKept), salaryCur)}.</p>
               )}
+              <LeftoverParts
+                {...partProps(salaryCur, salaryKept - Math.max(0, closeInput.salaryToSavingsMinor ?? 0))}
+              />
+              {has("close.salary_sent") && (
+                <p className="tiny bad">
+                  More than the leftover: at most{" "}
+                  {formatMoney(
+                    Math.max(0, salaryKept - Math.max(0, closeInput.salaryToSavingsMinor ?? 0)),
+                    salaryCur,
+                  )}{" "}
+                  in all.
+                </p>
+              )}
               <div className="li">
                 <span className="grow">Carried over, not changed</span>
                 <b data-testid="salary-leftover-to-cycle">
                   {formatMoney(
-                    Math.max(0, salaryKept - Math.max(0, closeInput.salaryToSavingsMinor ?? 0)),
+                    Math.max(
+                      0,
+                      salaryKept - Math.max(0, closeInput.salaryToSavingsMinor ?? 0) - sentIn(salaryCur),
+                    ),
                     salaryCur,
                   )}
                 </b>
@@ -721,6 +923,7 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
             startedOn={receivedOn}
             expected={expected}
             has={has}
+            extraOf={(r) => extraWords(extraFor(r), r.currency)}
             onRemove={(r) => {
               if (r.recurringId && !r.everyCycle)
                 setStopRepeating((ids) => [...ids, r.recurringId as string]);
@@ -729,7 +932,15 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
         </>
       )}
 
-      {step === 5 && <PotsStep pots={pots} setPots={setPots} currencies={currencyList} has={has} />}
+      {step === 5 && (
+        <PotsStep
+          pots={pots}
+          setPots={setPots}
+          currencies={currencyList}
+          has={has}
+          extraOf={(p) => extraWords(potExtra(p), p.currency)}
+        />
+      )}
 
       {step === 6 && (
         <section className="card stack">
@@ -776,6 +987,12 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
                 <b data-testid="salary-day-from-last">{money(fromLast)}</b>
               </div>
             )}
+            {goalSends.map((s) => (
+              <div key={s.key} className="li" data-testid="salary-day-goal-send">
+                <span className="grow">Sent to {s.name}</span>
+                <b>−{formatMoney(s.amountMinor, s.currency)}</b>
+              </div>
+            ))}
             <div className="li">
               <span className="grow">Commitments set aside</span>
               <b>{money(setAside)}</b>
@@ -841,6 +1058,8 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
                 (has("close.in_hand") ||
                   has("close.to_savings") ||
                   has("close.overspend") ||
+                  has("close.sent") ||
+                  has("goal_send") ||
                   has("close.salary_"))) ||
               (step === 4 && has("commitment.")) ||
               (step === 5 && has("pot.")) ||

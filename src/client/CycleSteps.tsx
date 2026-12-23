@@ -77,6 +77,7 @@ export function CommitmentsStep({
   has,
   noun = "commitment",
   onRemove,
+  extraOf,
 }: {
   rows: Row[];
   setRows: (f: (rows: Row[]) => Row[]) => void;
@@ -90,6 +91,8 @@ export function CommitmentsStep({
   noun?: string;
   /** Told of each row removed, as it was (salary day: one filled with Every cycle off stops repeating). */
   onRemove?: (r: Row) => void;
+  /** Salary day: what step 3 sent to this row from the leftover, as words (SAB-128). */
+  extraOf?: (r: Row) => string | null;
 }) {
   const change = (i: number, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
@@ -162,6 +165,7 @@ export function CommitmentsStep({
               placeholder="0"
               onChange={(e) => typedOk(e.target.value, r.currency) && change(i, { text: e.target.value })}
             />
+            {extraOf?.(r) && <span className="tiny mute">{extraOf(r)}</span>}
           </label>
           <label className="field">
             Due date
@@ -230,12 +234,15 @@ export function PotsStep({
   setPots,
   currencies,
   has,
+  extraOf,
 }: {
   pots: PotRow[];
   setPots: (f: (pots: PotRow[]) => PotRow[]) => void;
   /** The user's currencies, the spending currency first (spec 8). */
   currencies: string[];
   has: (prefix: string) => boolean;
+  /** Salary day: what step 3 sent to this pot from the leftover, as words (SAB-128). */
+  extraOf?: (p: PotRow) => string | null;
 }) {
   const [newPotName, setNewPotName] = useState("");
   const [newPotText, setNewPotText] = useState("");
@@ -256,6 +263,7 @@ export function PotsStep({
               placeholder="0"
               onChange={(e) => typedOk(e.target.value, p.currency) && changePot(i, e.target.value)}
             />
+            {extraOf?.(p) && <span className="tiny mute">{extraOf(p)}</span>}
             {has(`pot.${i}.`) && <span className="tiny bad">Type a plain amount.</span>}
           </label>
           {p.isNew && (

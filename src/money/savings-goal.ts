@@ -20,7 +20,7 @@ export interface SavingsGoalEntry {
   startMinor: Minor;
   /** Stop this goal: no more shares. */
   stopped: boolean;
-  /** What payments on its shares cover, all cycles. */
+  /** What payments on its shares cover and free money sent to it (SAB-128), all cycles. */
   movedMinor: Minor;
   /** What take-outs from it took (SAB-69), all cycles; none: 0. */
   takenOutMinor?: Minor;
@@ -237,12 +237,13 @@ export type GoalStatus =
  * it, "Rs X a cycle · N cycles left", below it Behind by the gap. No separate
  * on-track maths: the fair share is the plan. A take-out this cycle
  * (`takenOutNowMinor`) is not in that start, so it never makes this cycle Behind:
- * the next salary day's share grows instead (SAB-69).
+ * the next salary day's share grows instead (SAB-69). Free money sent to it this
+ * cycle (`sentNowMinor`, SAB-128) counts with this cycle's share.
  */
 export function goalStatus(
   g: SavingsGoalEntry,
   sharesNow: GoalShareNow[],
-  cycle: GoalCycleAt & { today: Day; takenOutNowMinor?: Minor },
+  cycle: GoalCycleAt & { today: Day; takenOutNowMinor?: Minor; sentNowMinor?: Minor },
 ): GoalStatus {
   const left = goalLeftMinor(g);
   if (left <= 0) return { kind: "reached" };
@@ -255,8 +256,8 @@ export function goalStatus(
       shareMinor: fairShareMinor(g, { startedOn: next, usualPayDay: cycle.usualPayDay }),
     };
   }
-  let movedNow = 0;
-  let shareNow = 0;
+  let movedNow = cycle.sentNowMinor ?? 0;
+  let shareNow = movedNow;
   for (const s of sharesNow) {
     movedNow += s.coveredMinor;
     shareNow += s.open ? Math.max(s.plannedMinor, s.coveredMinor) : s.coveredMinor;

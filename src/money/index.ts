@@ -13,6 +13,7 @@ export * from "./cycle-close";
 export * from "./day-check";
 export * from "./days";
 export * from "./first-use";
+export * from "./free-money";
 export * from "./next-cycle";
 export * from "./past";
 export * from "./people";

@@ -50,7 +50,7 @@ export interface CycleEntries {
   lastSpeed?: Speed | null;
   /** The stored underspend answers of this cycle (spec 7); the allowance depends on them. */
   dayChoices?: DayChoiceEntry[];
-  /** Money taken out of savings into free money in this cycle (spec 5). */
+  /** Money taken out of savings into free money in this cycle (spec 5); below zero: free money sent to savings (SAB-128). */
   takenOut?: TakeOutEntry[];
   /** Pay extra and Pay it all off from free money in this cycle (spec 9): out of free money at once. */
   planExtras?: { currency: string; amountMinor: Minor }[];

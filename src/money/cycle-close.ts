@@ -186,22 +186,33 @@ export interface CloseInput {
   salaryToSavingsMinor?: number;
 }
 
-/** "unpaid", "in_hand", "to_savings", "overspend", "salary_in_hand", "salary_to_savings". */
+/** Part of the leftover sent to goals, pots and the new cycle's commitments (SAB-128), by currency. */
+export interface CloseSent {
+  sentMinor?: Minor;
+  /** Two currencies: of the salary currency's leftover. */
+  salarySentMinor?: Minor;
+}
+
+/** "sent", "salary_sent": more sent to things than is left after savings. */
 export type CloseProblem =
   | "unpaid"
   | "in_hand"
   | "to_savings"
   | "overspend"
   | "salary_in_hand"
-  | "salary_to_savings";
+  | "salary_to_savings"
+  | "sent"
+  | "salary_sent";
 
 const minor = (n: number) => Number.isSafeInteger(n) && n >= 0;
 
 /** Checks steps 2 and 3 (spec 6). The phone shows the problems; the server refuses them. */
 export function checkCycleClose(
   input: CloseInput,
-  ctx: { unpaidIds: string[]; leftover: Leftover; salaryLeftoverMinor?: Minor | null },
+  ctx: { unpaidIds: string[]; leftover: Leftover; salaryLeftoverMinor?: Minor | null } & CloseSent,
 ): CloseProblem[] {
+  const sent = ctx.sentMinor ?? 0;
+  const salarySent = ctx.salarySentMinor ?? 0;
   const out: CloseProblem[] = [];
   const ids = input.unpaid.map((u) => u.id);
   const want = new Set(ctx.unpaidIds);
@@ -213,10 +224,13 @@ export function checkCycleClose(
     const inHandOk = input.inHandMinor === null || minor(input.inHandMinor);
     if (!inHandOk) out.push("in_hand");
     if (!minor(input.toSavingsMinor) || (inHandOk && input.toSavingsMinor > inHand)) out.push("to_savings");
+    // Savings and things together: at most what is in hand.
+    else if (sent > 0 && inHandOk && input.toSavingsMinor + sent > inHand) out.push("sent");
     if (input.overspend !== null) out.push("overspend");
   } else {
     if (input.inHandMinor !== null) out.push("in_hand");
     if (input.toSavingsMinor !== 0) out.push("to_savings");
+    if (sent > 0) out.push("sent");
     if (input.overspend === null) out.push("overspend");
   }
   const dollarInHand = input.salaryInHandMinor ?? null;
@@ -226,11 +240,14 @@ export function checkCycleClose(
     // One currency, or dollars below zero: carried whole, nothing to correct or save.
     if (dollarInHand !== null) out.push("salary_in_hand");
     if (dollarSaved !== 0) out.push("salary_to_savings");
+    if (salarySent > 0) out.push("salary_sent");
   } else {
     const inHandOk = dollarInHand === null || minor(dollarInHand);
     if (!inHandOk) out.push("salary_in_hand");
     if (!minor(dollarSaved) || (inHandOk && dollarSaved > (dollarInHand ?? dollars))) {
       out.push("salary_to_savings");
+    } else if (salarySent > 0 && inHandOk && dollarSaved + salarySent > (dollarInHand ?? dollars)) {
+      out.push("salary_sent");
     }
   }
   return out;

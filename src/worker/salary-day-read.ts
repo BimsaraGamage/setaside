@@ -1,5 +1,6 @@
 import type { ClosingEntries, IncomeKind } from "../money";
 import type { commitment, RecurringBefore } from "./db/schema";
+import { GOAL_SAVED_COLUMNS, type GoalSavedRow } from "./savings-goals";
 import { type Bit, bool } from "./today-read";
 import type { Read, WriteNow } from "./write-read";
 
@@ -49,7 +50,7 @@ export const ENTRIES_READS = {
   ],
   takeOuts: [
     `${CUR} select currency, amount_minor as amountMinor, moved_on as movedOn
-      from savings_movement where user_id = ?1 and cycle_id = ${CUR_ID} and kind = 'take_out'`,
+      from savings_movement where user_id = ?1 and cycle_id = ${CUR_ID} and kind in ('take_out', 'from_free')`,
   ],
   conversions: [
     `${CUR} select given_minor as givenMinor, received_minor as receivedMinor, gain_minor as gainMinor
@@ -169,7 +170,8 @@ export function salaryDayReads(ids: SalaryDayIds) {
       ids.plans,
     ),
     goals: byIds(
-      `select id, currency, stopped from savings_goal where user_id = ?1 and id in ${IDS}`,
+      `select g.id, g.stopped, g.target_minor as targetMinor, ${GOAL_SAVED_COLUMNS}
+        from savings_goal g where g.user_id = ?1 and g.id in ${IDS}`,
       ids.goals,
     ),
     places: byIds(`select id, currency, archived from place where user_id = ?1 and id in ${IDS}`, ids.places),
@@ -189,7 +191,7 @@ export type SalaryDayRows = EntriesRows & {
   prepayments: { id: string }[];
   cards: { id: string; currency: string }[];
   plans: { id: string; currency: string; paidOffOn: string | null }[];
-  goals: { id: string; currency: string; stopped: Bit }[];
+  goals: (GoalSavedRow & { id: string; stopped: Bit; targetMinor: number })[];
   places: { id: string; currency: string; archived: Bit }[];
   templates: (Omit<RecurringBefore, "active" | "createdAt" | "updatedAt"> & {
     active: Bit;
