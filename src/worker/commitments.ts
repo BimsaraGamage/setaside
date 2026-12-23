@@ -1,9 +1,11 @@
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import * as z from "zod";
-import { checkCommitment, usualDayOf } from "../money";
+import { checkCommitment, type SavingsChange, usualDayOf } from "../money";
 import { current } from "./current";
-import { card, commitment, recurringCommitment } from "./db/schema";
+import { card, commitment, commitmentPayment, recurringCommitment } from "./db/schema";
+import { goneBody, lowerGoals } from "./from-goal";
+import { goalsKept } from "./goals-kept";
 import { json } from "./json";
 import type { SignedIn } from "./user-check";
 
@@ -43,6 +45,8 @@ const changeCommitment = z
     /** The "Every cycle" switch (item 11); turning it on needs `recurringId`. */
     everyCycle: z.boolean(),
     recurringId: z.uuid(),
+    /** Goals that count on what it put in savings go down with a switch to a bill (SAB-135). */
+    lower: lowerGoals,
   })
   .partial();
 
@@ -63,6 +67,23 @@ const templateOf = (k: {
   usualDay: usualDayOf(k.dueOn),
   cardId: k.kind === "card_bill" ? (k.cardId ?? null) : null,
 });
+
+/** What goes out of savings when a savings set-aside stops being one (SAB-135): all its payments. */
+async function putInSavings(
+  { var: { db, mine } }: { var: SignedIn["Variables"] },
+  k: Pick<typeof commitment.$inferSelect, "id" | "currency" | "goalId">,
+): Promise<SavingsChange[]> {
+  const payments = await db.query.commitmentPayment.findMany({
+    where: and(mine(commitmentPayment), eq(commitmentPayment.commitmentId, k.id)),
+  });
+  return payments.map((p) => ({
+    currency: p.currency,
+    amountMinor: -p.amountMinor,
+    goal: k.goalId
+      ? { goalId: k.goalId, amountMinor: -(p.currency === k.currency ? p.amountMinor : (p.coversMinor ?? 0)) }
+      : null,
+  }));
+}
 
 /**
  * Commitments (backlog items 5, 6 and 11, spec 3 and 10): add, change, mark
@@ -120,7 +141,7 @@ export const commitments = new Hono<SignedIn>()
   })
   .patch("/commitments/:id", json(changeCommitment), async (c) => {
     const { db, mine, userId } = c.var;
-    const { everyCycle, recurringId, ...b } = c.req.valid("json");
+    const { everyCycle, recurringId, lower, ...b } = c.req.valid("json");
     const id = c.req.param("id");
     const now = await current(c);
     const old = await db.query.commitment.findFirst({ where: and(mine(commitment), eq(commitment.id, id)) });
@@ -153,6 +174,10 @@ export const commitments = new Hono<SignedIn>()
     if (newTemplate && !recurringId) return c.json({ error: "bad_request" as const }, 400);
     if (repeat && !repeats(next.kind)) return c.json({ error: "invalid" as const, problems: ["kind"] }, 400);
     const fields = templateOf({ ...next, kind: next.kind as RepeatKind });
+    // Switched to a bill, what it put in savings is no longer there.
+    const gone = old.kind === "savings" && next.kind !== "savings" ? await putInSavings(c, old) : [];
+    const kept = await goalsKept(c, gone, lower);
+    if (kept.refused) return c.json(kept.refused, 409);
     const update = db
       .update(commitment)
       .set({
@@ -177,27 +202,28 @@ export const commitments = new Hono<SignedIn>()
             ...fields,
           }),
           update,
+          ...kept.writes,
         ]);
       } else if (linked && repeat) {
-        await db.batch([db.update(recurringCommitment).set(fields).where(template), update]);
+        await db.batch([db.update(recurringCommitment).set(fields).where(template), update, ...kept.writes]);
       } else if (linked) {
-        await db.batch([db.delete(recurringCommitment).where(template), update]);
+        await db.batch([db.delete(recurringCommitment).where(template), update, ...kept.writes]);
       } else {
-        await update;
+        await db.batch([update, ...kept.writes]);
       }
     } catch {
       // The template id is already in use.
       return c.json({ error: "conflict" as const }, 409);
     }
-    return c.json({ ok: true as const });
+    return c.json({ ok: true as const, lowered: kept.lowered });
   })
-  .delete("/commitments/:id", async (c) => {
+  .delete("/commitments/:id", json(goneBody), async (c) => {
     const { db, mine } = c.var;
     const id = c.req.param("id");
     const now = await current(c);
     const old = await db.query.commitment.findFirst({
       where: and(mine(commitment), eq(commitment.id, id)),
-      columns: { cycleId: true, recurringId: true, kind: true },
+      columns: { id: true, cycleId: true, recurringId: true, kind: true, currency: true, goalId: true },
     });
     if (!now || !old) return c.json({ error: "not_found" as const }, 404);
     if (old.cycleId !== now.cycle.id) return c.json({ error: "locked" as const }, 409);
@@ -206,6 +232,9 @@ export const commitments = new Hono<SignedIn>()
     if (old.kind === "savings_payback" || old.kind === "plan_payment") {
       return c.json({ error: "linked" as const }, 409);
     }
+    const gone = old.kind === "savings" ? await putInSavings(c, old) : [];
+    const kept = await goalsKept(c, gone, c.req.valid("json").lower);
+    if (kept.refused) return c.json(kept.refused, 409);
     const remove = db.delete(commitment).where(and(mine(commitment), eq(commitment.id, id)));
     if (old.recurringId) {
       // Deleting an "Every cycle" commitment stops it repeating.
@@ -214,9 +243,10 @@ export const commitments = new Hono<SignedIn>()
           .delete(recurringCommitment)
           .where(and(mine(recurringCommitment), eq(recurringCommitment.id, old.recurringId))),
         remove,
+        ...kept.writes,
       ]);
     } else {
-      await remove;
+      await db.batch([remove, ...kept.writes]);
     }
-    return c.json({ ok: true as const });
+    return c.json({ ok: true as const, lowered: kept.lowered });
   });

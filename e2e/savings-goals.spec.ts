@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
 import { keepForOffline, signInFreshToToday } from "./helpers";
 
@@ -166,32 +167,32 @@ test("move a goal's share to savings: its progress grows and it can no longer be
 
 // SAB-133: goals never show more than savings hold; one tap lowers one, with Undo.
 
-/** Money put in savings, then goals that hold it from the start (`startMinor`), with no share yet. */
+/** Money put in savings, then goals that hold it from the start (`startMinor`), with no share yet; their ids. */
 async function savingsAndGoals(page: Page, putInMinor: number, goals: Record<string, number>) {
   const put = { id: crypto.randomUUID(), kind: "put_in", amountMinor: putInMinor };
   expect((await page.request.post("/api/savings-movements", { data: put })).ok()).toBe(true);
+  const ids: Record<string, string> = {};
   for (const [name, startMinor] of Object.entries(goals)) {
-    const goal = {
-      id: crypto.randomUUID(),
-      name,
-      targetMinor: 20_000_000,
-      byOn: "2999-01-01",
-      startMinor,
-    };
+    const id = crypto.randomUUID();
+    const goal = { id, name, targetMinor: 20_000_000, byOn: "2999-01-01", startMinor };
     expect((await page.request.post("/api/savings-goals", { data: goal })).ok()).toBe(true);
+    ids[name] = id;
   }
+  return ids;
 }
 
-/** Rs 20,000 more put in, held by the goals, then undone: a plain take-out can't make goals wrong now (SAB-134). */
+/** Goals saved too high before the app asked first: nothing in it makes one now (SAB-135), so the local database does. */
 async function goalsShowTooMuch(page: Page, heldMinor: number, goals: Record<string, number>) {
-  const more = { id: crypto.randomUUID(), kind: "put_in", amountMinor: 2_000_000 };
-  expect((await page.request.post("/api/savings-movements", { data: more })).ok()).toBe(true);
-  await savingsAndGoals(page, heldMinor, goals);
+  const none = Object.fromEntries(Object.keys(goals).map((name) => [name, 0]));
+  const ids = await savingsAndGoals(page, heldMinor, none);
   await page.reload();
   // Right: nothing says otherwise.
   await expect(page.getByTestId("free-money")).toBeVisible();
   await expect(page.getByTestId("today-goals-over")).toHaveCount(0);
-  expect((await page.request.delete(`/api/savings-movements/${more.id}`)).ok()).toBe(true);
+  const sql = Object.entries(goals).map(
+    ([name, minor]) => `update savings_goal set start_minor = ${minor} where id = '${ids[name]}'`,
+  );
+  execFileSync("npx", ["wrangler", "d1", "execute", "DB", "--local", "--command", sql.join("; ")]);
   await page.goto("/#Savings");
   await page.reload();
 }
@@ -402,4 +403,134 @@ test.describe("offline", () => {
     await expect(page.getByTestId("goal-progress")).toHaveText("Rs 10,000 of Rs 200,000");
     await expect(page.getByTestId("goals-over")).toHaveCount(0);
   });
+});
+
+// SAB-135: an undo, an edit or a delete that goals count on asks first.
+
+/** What is already saved for a goal, changed as its page does. */
+async function holdsNow(page: Page, id: string | undefined, startMinor: number) {
+  const res = await page.request.patch(`/api/savings-goals/${id}`, { data: { startMinor } });
+  expect(res.ok()).toBe(true);
+}
+const goalRow = (page: Page, name: string) => page.getByTestId("goal").filter({ hasText: name });
+
+test("Undo of a Put in a goal counts on asks first: keep it, or lower the goal", async ({ page }) => {
+  await signInFreshToToday(page);
+  const { Laptop } = await savingsAndGoals(page, 5_000_000, { Laptop: 5_000_000 });
+  const putIn = async () => {
+    await page.goto("/#SavingsMove/put_in");
+    await page.reload();
+    await page.getByLabel("Amount (LKR)").fill("20000");
+    await page.getByRole("button", { name: "Put in" }).click();
+    await expect(page.getByRole("status")).toContainText("Rs 20,000 put in savings");
+  };
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  const ask = page.getByRole("dialog", { name: "Undo this Put in?" });
+
+  // No goal counts on it: one tap, as before.
+  await putIn();
+  await undo.click();
+  await expect(page.getByTestId("savings-total")).toHaveText("Rs 50,000");
+  await expect(ask).toHaveCount(0);
+
+  // The Laptop took half of it: "Keep it" changes nothing, and says nothing.
+  await putIn();
+  await holdsNow(page, Laptop, 6_000_000);
+  await undo.click();
+  await expect(ask).toContainText("Rs 10,000 of it is counted in Laptop.");
+  await ask.getByRole("button", { name: "Keep it" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(page.getByTestId("savings-total")).toHaveText("Rs 70,000");
+
+  // Yes: the money goes and the goal with it, by just that.
+  await putIn();
+  await holdsNow(page, Laptop, 8_500_000);
+  await undo.click();
+  await ask.getByRole("button", { name: "Undo, and Laptop goes to Rs 70,000" }).click();
+  await expect(page.getByTestId("savings-total")).toHaveText("Rs 70,000");
+  await expect(goalRow(page, "Laptop")).toContainText("Rs 70,000 of");
+  await expect(page.getByTestId("goals-over")).toHaveCount(0);
+});
+
+test("changing and deleting an income goals count on: which goal, several, and one Undo", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  const income = {
+    id: crypto.randomUUID(),
+    kind: "extra",
+    amountMinor: 4_000_000,
+    toSavingsMinor: 4_000_000,
+  };
+  expect((await page.request.post("/api/incomes", { data: income })).ok()).toBe(true);
+  const { Trip } = await savingsAndGoals(page, 2_000_000, { Laptop: 3_000_000, Trip: 3_000_000 });
+
+  // An edit: no goal has all of it, so both are named; "Keep it" stays on the form with no error.
+  await page.goto(`/#AddIncome/edit/${income.id}`);
+  await page.reload();
+  await page.getByLabel("To savings (LKR)").fill("0");
+  const save = page.getByRole("button", { name: "Save change" });
+  await save.click();
+  const change = page.getByRole("dialog", { name: "Save this change?" });
+  await expect(change).toContainText("Rs 40,000 of it is counted in your goals.");
+  await expect(change).toContainText("Rs 30,000 → Rs 0");
+  await expect(change).toContainText("Rs 30,000 → Rs 20,000");
+  await page.keyboard.press("Escape");
+  await expect(change).toHaveCount(0);
+  await expect(save).toBeEnabled();
+  await expect(page.getByText("Not saved.")).toHaveCount(0);
+
+  // Less of it: either goal has it, so it waits for a pick.
+  await page.getByLabel("To savings (LKR)").fill("25000");
+  await save.click();
+  await expect(change).toContainText("Rs 15,000 of it is counted in a goal. Which one goes down?");
+  await expect(change.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await change.getByRole("button", { name: "Trip" }).click();
+  await change.getByRole("button", { name: "Save, and Trip goes to Rs 15,000" }).click();
+  await expect(page.getByRole("status")).toContainText("Income changed");
+
+  // One Undo puts the income and the goal back.
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  const row = page.getByTestId("income").filter({ hasText: "Extra income" });
+  await expect(row).toContainText("all to savings");
+  await page.goto("/#Savings");
+  await expect(page.getByTestId("savings-total")).toHaveText("Rs 60,000");
+  await expect(goalRow(page, "Trip")).toContainText("Rs 30,000 of");
+
+  // A delete, with only the Laptop big enough.
+  await holdsNow(page, Trip, 0);
+  await page.goto("/#Incomes");
+  await page.reload();
+  await row.click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  const gone = page.getByRole("dialog", { name: "Delete this income?" });
+  await gone.getByRole("button", { name: "Delete, and Laptop goes to Rs 20,000" }).click();
+  await expect(page.getByRole("status")).toContainText("Income deleted");
+  await page.goto("/#Savings");
+  await expect(page.getByTestId("savings-total")).toHaveText("Rs 20,000");
+  await expect(goalRow(page, "Laptop")).toContainText("Rs 20,000 of");
+  await expect(page.getByTestId("goals-over")).toHaveCount(0);
+});
+
+test("deleting a savings set-aside whose move a goal counts on asks first", async ({ page }) => {
+  await signInFreshToToday(page);
+  const c = { id: crypto.randomUUID(), kind: "savings", name: "Rainy day", plannedMinor: 1_000_000 };
+  const dueOn = new Date().toISOString().slice(0, 10);
+  expect((await page.request.post("/api/commitments", { data: { ...c, dueOn } })).ok()).toBe(true);
+  const move = { id: crypto.randomUUID(), amountMinor: 1_000_000, paidOn: dueOn };
+  expect((await page.request.post(`/api/commitments/${c.id}/payments`, { data: move })).ok()).toBe(true);
+  await savingsAndGoals(page, 5_000_000, { Laptop: 6_000_000 });
+  await page.goto(`/#Commitment/${c.id}`);
+  await page.reload();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  const ask = page.getByRole("dialog", { name: "Delete Rainy day?" });
+  await expect(ask).toContainText("Rs 10,000 of it is counted in Laptop.");
+  await ask.getByRole("button", { name: "Delete, and Laptop goes to Rs 50,000" }).click();
+  await expect(page.getByRole("status")).toContainText("Commitment deleted");
+  // Undo: the set-aside, its move and the goal are back.
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await page.goto("/#Savings");
+  await expect(page.getByTestId("savings-total")).toHaveText("Rs 60,000");
+  await expect(goalRow(page, "Laptop")).toContainText("Rs 60,000 of");
 });

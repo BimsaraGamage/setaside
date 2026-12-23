@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import { formatMoney, type IncomeKind } from "../money";
 import { dayLabel, type Ready } from "./data";
+import { unlessKept } from "./GoalsKept";
 import { BackLink } from "./nav";
 import type { SavingsActions } from "./Savings";
 
@@ -160,7 +161,7 @@ export function IncomesPage({ data, actions }: { data: Ready; actions: SavingsAc
                       disabled={busy}
                       onClick={async () => {
                         setBusy(true);
-                        await actions.deleteIncome(i);
+                        await unlessKept(() => actions.deleteIncome(i));
                         setBusy(false);
                         setOpen(null);
                       }}

@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   checkFromGoal,
   checkGoalSpend,
+  checkGoalsKept,
   checkGoalTakeOut,
   checkSavingsGoal,
+  type FromGoal,
   fairShareMinor,
   goalDrafts,
   goalLeftMinor,
@@ -16,8 +18,10 @@ import {
   goalSharesLeft,
   goalStartMaxMinor,
   goalStatus,
+  goalsCanGive,
   goalsOverMinor,
   goalUnspentMinor,
+  lowerFor,
   mostInOneGoMinor,
   nextGoalShareMinor,
   type SavingsGoalEntry,
@@ -690,6 +694,173 @@ describe("Money out of savings and the goals (SAB-134)", () => {
               all = all.map((x) => (x === g ? { ...x, startMinor: s.n } : x));
             } else if (s.n <= goalStartMaxMinor(all, "LKR", sum)) {
               all = [...all, goal(`n${all.length}`, s.n)];
+            }
+            expect(goalsOverMinor(all, "LKR", sum)).toBe(0);
+          }
+        },
+      ),
+    );
+  });
+});
+
+describe("an undo, edit or delete that goals count on (spec 5, SAB-135)", () => {
+  const goal = (id: string, startMinor: number, more: Partial<SavingsGoalEntry> = {}) => ({
+    id,
+    currency: "LKR",
+    startMinor,
+    movedMinor: 0,
+    takenOutMinor: 0,
+    spentMinor: 0,
+    loweredMinor: 0,
+    ...more,
+  });
+  const lkr = (amountMinor: number, g?: FromGoal) => ({ currency: "LKR", amountMinor, goal: g });
+  const kept = (
+    goals: ReturnType<typeof goal>[],
+    change: ReturnType<typeof lkr> | ReturnType<typeof lkr>[],
+    total: number,
+    lower?: FromGoal[],
+  ) => checkGoalsKept(goals, [change].flat(), () => total, lower);
+
+  it("asks nothing when no goal counts on the money", () => {
+    expect(kept([goal("a", 700)], lkr(-300), 1000)).toEqual({ lower: [] });
+    expect(kept([], lkr(-300), 100)).toEqual({ lower: [] });
+    // Another currency's goal does not count on it.
+    expect(kept([goal("a", 700, { currency: "USD" })], lkr(-300), 300)).toEqual({ lower: [] });
+  });
+
+  it("asks for the part the goals count on, fullest goal first", () => {
+    expect(kept([goal("a", 200), goal("b", 700)], lkr(-300), 1000)).toEqual({
+      ask: {
+        currency: "LKR",
+        needMinor: 200,
+        goals: [
+          { id: "b", leftMinor: 700 },
+          { id: "a", leftMinor: 200 },
+        ],
+      },
+    });
+  });
+
+  it("the money's own goal goes down with it, so nothing is asked", () => {
+    const own = { goalId: "a", amountMinor: -300 };
+    expect(kept([goal("a", 200, { movedMinor: 300 })], lkr(-300, own), 500)).toEqual({ lower: [] });
+    // Spent from the goal since: the rest is counted in the other one.
+    expect(
+      kept([goal("a", 0, { movedMinor: 300, spentMinor: 200 }), goal("b", 400)], lkr(-300, own), 500).ask,
+    ).toEqual({ currency: "LKR", needMinor: 200, goals: [{ id: "b", leftMinor: 400 }] });
+  });
+
+  it("goals already over savings: asks only for what this adds", () => {
+    expect(kept([goal("a", 700)], lkr(-100), 500).ask?.needMinor).toBe(100);
+    expect(kept([goal("a", 700)], lkr(100), 500)).toEqual({ lower: [] });
+  });
+
+  it("savings gone below zero: at most what the goals hold", () => {
+    expect(kept([goal("a", 700)], lkr(-1000), 800).ask?.needMinor).toBe(700);
+  });
+
+  it("takes only a lowering of exactly that, off goals that hold it", () => {
+    const goals = [goal("a", 200), goal("b", 700)];
+    const ok = [{ goalId: "b", amountMinor: 200 }];
+    expect(kept(goals, lkr(-300), 1000, ok)).toEqual({ lower: ok });
+    for (const bad of [
+      [{ goalId: "b", amountMinor: 199 }],
+      [{ goalId: "b", amountMinor: 201 }],
+      [{ goalId: "x", amountMinor: 200 }],
+      [
+        { goalId: "b", amountMinor: 100 },
+        { goalId: "b", amountMinor: 100 },
+      ],
+      [
+        { goalId: "a", amountMinor: 201 },
+        { goalId: "b", amountMinor: -1 },
+      ],
+    ]) {
+      expect(kept(goals, lkr(-300), 1000, bad).ask?.needMinor).toBe(200);
+    }
+    // Nothing to ask: what was sent is not written.
+    expect(kept(goals, lkr(-50), 1000, ok)).toEqual({ lower: [] });
+  });
+
+  it("each currency by itself", () => {
+    const goals = [goal("a", 500), goal("d", 80, { currency: "USD" })];
+    const changes = [lkr(-100), { currency: "USD", amountMinor: -30 }];
+    const totalOf = (c: string) => (c === "USD" ? 80 : 500);
+    const a = { goalId: "a", amountMinor: 100 };
+    const d = { goalId: "d", amountMinor: 30 };
+    expect(checkGoalsKept(goals, changes, totalOf).ask?.currency).toBe("LKR");
+    expect(checkGoalsKept(goals, changes, totalOf, [a]).ask).toMatchObject({
+      currency: "USD",
+      needMinor: 30,
+    });
+    expect(checkGoalsKept(goals, changes, totalOf, [d, a])).toEqual({ lower: [a, d] });
+  });
+
+  it("which goal: the picked one when it can give it all, else the fullest first", () => {
+    const goals = [
+      { id: "b", leftMinor: 700 },
+      { id: "a", leftMinor: 200 },
+    ];
+    expect(goalsCanGive({ needMinor: 200, goals })).toHaveLength(2);
+    expect(lowerFor({ needMinor: 200, goals })).toEqual([{ goalId: "b", amountMinor: 200 }]);
+    expect(lowerFor({ needMinor: 200, goals }, "a")).toEqual([{ goalId: "a", amountMinor: 200 }]);
+    expect(lowerFor({ needMinor: 300, goals }, "a")).toEqual([{ goalId: "b", amountMinor: 300 }]);
+    expect(lowerFor({ needMinor: 800, goals })).toEqual([
+      { goalId: "b", amountMinor: 700 },
+      { goalId: "a", amountMinor: 100 },
+    ]);
+  });
+
+  it("goals within savings stay within savings, whatever is taken, undone or changed (random)", () => {
+    const step = fc.record({
+      what: fc.constantFrom("put", "take", "undo", "edit"),
+      n: fc.integer({ min: 1, max: 900 }),
+      goal: fc.option(fc.nat({ max: 3 }), { nil: undefined }),
+      pick: fc.nat({ max: 20 }),
+    });
+    fc.assert(
+      fc.property(
+        fc.array(fc.integer({ min: 0, max: 500 }), { minLength: 1, maxLength: 4 }),
+        fc.integer({ min: 0, max: 500 }),
+        fc.array(step, { maxLength: 30 }),
+        (starts, free, steps) => {
+          let all = starts.map((n, i) => goal(`g${i}`, n));
+          let sum = free + starts.reduce((t, n) => t + n, 0);
+          let puts: { amountMinor: number; goalId?: string }[] = [];
+          for (const s of steps) {
+            const g = s.goal === undefined ? undefined : all[s.goal];
+            if (s.what === "put") {
+              puts.push({ amountMinor: s.n, goalId: g?.id });
+              sum += s.n;
+              if (g) all = all.map((x) => (x === g ? { ...x, movedMinor: x.movedMinor + s.n } : x));
+            } else if (s.what === "take") {
+              if (s.n > sum) continue;
+              const from = g && { goalId: g.id, amountMinor: Math.min(s.n, goalUnspentMinor(g)) };
+              const part = from?.amountMinor ? from : undefined;
+              if (checkFromGoal({ currency: "LKR", amountMinor: s.n, from: part }, all, sum).length) continue;
+              sum -= s.n;
+              all = all.map((x) =>
+                x.id === part?.goalId ? { ...x, loweredMinor: x.loweredMinor + part.amountMinor } : x,
+              );
+            } else {
+              const put = puts[s.pick % (puts.length || 1)];
+              if (!put) continue;
+              const to = s.what === "undo" ? 0 : s.n;
+              const by = to - put.amountMinor;
+              const own = put.goalId ? { goalId: put.goalId, amountMinor: by } : undefined;
+              const first = kept(all, lkr(by, own), sum);
+              const lower = first.ask ? lowerFor(first.ask, g?.id) : [];
+              expect(kept(all, lkr(by, own), sum, lower)).toEqual({ lower });
+              sum += by;
+              puts = to
+                ? puts.map((p) => (p === put ? { ...p, amountMinor: to } : p))
+                : puts.filter((p) => p !== put);
+              all = all.map((x) => ({
+                ...x,
+                movedMinor: x.movedMinor + (x.id === own?.goalId ? by : 0),
+                loweredMinor: x.loweredMinor + (lower.find((l) => l.goalId === x.id)?.amountMinor ?? 0),
+              }));
             }
             expect(goalsOverMinor(all, "LKR", sum)).toBe(0);
           }

@@ -21,6 +21,7 @@ import { FeedbackHost, openFeedback } from "./Feedback";
 import { FirstUse } from "./FirstUse";
 import { freeMoneyActions, UseFreeMoneyPage } from "./FreeMoney";
 import { GoalPage, GoalSpendPage, goalActions } from "./Goals";
+import { GoalsKept } from "./GoalsKept";
 import { IncomesPage } from "./Incomes";
 import { BackLink } from "./nav";
 import { agoLabel, clearCopy, readCopy } from "./offline-copy";
@@ -563,6 +564,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
           )}
         </div>
       )}
+      <GoalsKept />
       <FeedbackHost
         today={served ?? null}
         unsent={waiting(unsent.state).length}

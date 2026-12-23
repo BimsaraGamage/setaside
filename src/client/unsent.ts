@@ -171,7 +171,7 @@ export function outbox(userId: string) {
       const a = await answer(() =>
         item.kind === "spend"
           ? api.api.spends[":id"].$delete({ param: { id: item.id } })
-          : api.api.payments[":id"].$delete({ param: { id: item.id } }),
+          : api.api.payments[":id"].$delete({ param: { id: item.id }, json: {} }),
       );
       if (!a) return { outcome: "retry", body: {} };
       return { outcome: a.res.status === 404 ? "saved" : unsentOutcome(a.res.status), body: a.body };

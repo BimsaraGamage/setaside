@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { unlessKept } from "./GoalsKept";
 
 /** What the toast says and how its Undo puts things back (spec 2: the only undo is on screen). */
 export interface Toast {
@@ -39,7 +40,9 @@ export function useToast(reload: () => Promise<void>) {
       if (!toast?.undo) return;
       const t = { undo: toast.undo };
       show(null);
-      const ok = await t.undo();
+      const ok = await unlessKept(t.undo);
+      // "Keep it" (SAB-135) changed nothing.
+      if (ok === "kept") return;
       await reload();
       if (!ok) show({ text: "Couldn't undo. Check the connection.", report: true });
     },

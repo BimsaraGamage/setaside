@@ -1,5 +1,6 @@
 import { api } from "./api";
 import type { Commitment, Payment } from "./data";
+import { type KeepAsk, keepGoals, raise } from "./GoalsKept";
 import { newId } from "./id";
 import type { Toaster } from "./toast";
 import type { Outbox, PaymentDraft, UnsentItem } from "./unsent";
@@ -40,15 +41,23 @@ type CommitmentChangeBody = Partial<Omit<CommitmentDraft, "kind" | "cardId" | "c
   state?: State;
   recurringId?: string;
 };
-const change = (id: string, d: CommitmentChangeBody) =>
-  ok(api.api.commitments[":id"].$patch({ param: { id }, json: d }));
-const remove = (id: string) => ok(api.api.commitments[":id"].$delete({ param: { id } }));
+/** A change or a delete may take a savings move with it, so it may ask first (SAB-135). */
+const change = (id: string, d: CommitmentChangeBody, ask: KeepAsk) =>
+  keepGoals(ask, (lower) => api.api.commitments[":id"].$patch({ param: { id }, json: { ...d, lower } }));
+const setState = (id: string, state: State) =>
+  ok(api.api.commitments[":id"].$patch({ param: { id }, json: { state } }));
+const remove = (id: string, ask: KeepAsk) =>
+  keepGoals(ask, (lower) => api.api.commitments[":id"].$delete({ param: { id }, json: { lower } }));
 
 const addPayment = (commitmentId: string, id: string, d: PaymentDraft, finish = false) =>
   ok(api.api.commitments[":id"].payments.$post({ param: { id: commitmentId }, json: { id, ...d, finish } }));
-const changePayment = (id: string, d: Partial<PaymentDraft>) =>
-  ok(api.api.payments[":id"].$patch({ param: { id }, json: d }));
-const removePayment = (id: string) => ok(api.api.payments[":id"].$delete({ param: { id } }));
+const changePayment = (id: string, d: Partial<PaymentDraft>, ask: KeepAsk) =>
+  keepGoals(ask, (lower) => api.api.payments[":id"].$patch({ param: { id }, json: { ...d, lower } }));
+const removePayment = (id: string, ask: KeepAsk) =>
+  keepGoals(ask, (lower) => api.api.payments[":id"].$delete({ param: { id }, json: { lower } }));
+
+const undoOf = (what: string): KeepAsk => ({ title: `Undo ${what}?`, yes: "Undo" });
+const SAVE: KeepAsk = { title: "Save this change?", yes: "Save" };
 
 const draftOf = (c: Commitment): CommitmentDraft => ({
   kind: c.kind === "savings" || c.kind === "card_bill" ? c.kind : "bill",
@@ -73,7 +82,8 @@ const changeOf = (c: Commitment): CommitmentChange => {
 };
 /** Puts a commitment's fields and its "Every cycle" switch back (the template keeps its id). */
 const changeBack = (old: Commitment) =>
-  change(old.id, { ...changeOf(old), recurringId: old.recurringId ?? undefined });
+  change(old.id, { ...changeOf(old), recurringId: old.recurringId ?? undefined }, undoOf("this change"));
+const paymentBack = (old: Payment) => changePayment(old.id, paymentDraftOf(old), undoOf("this change"));
 const paymentDraftOf = (p: Payment): PaymentDraft => ({
   amountMinor: p.amountMinor,
   paidOn: p.paidOn,
@@ -92,7 +102,7 @@ const restore = (old: Commitment) =>
   all([
     () => add(old.id, draftOf(old), old.recurringId),
     ...old.payments.map((p) => () => addPayment(old.id, p.id, paymentDraftOf(p))),
-    ...(old.state === "finished" ? [() => change(old.id, { state: "finished" })] : []),
+    ...(old.state === "finished" ? [() => setState(old.id, "finished")] : []),
   ]);
 
 type UnsentPayment = Extract<UnsentItem, { kind: "payment" }>;
@@ -114,13 +124,30 @@ export function commitmentActions({ done }: Toaster, box: Outbox) {
   };
   return {
     add: (id: string, d: CommitmentDraft) =>
-      add(id, d).then((ok) => done(ok, { text: "Commitment saved", undo: () => remove(id) })),
+      add(id, d).then((ok) =>
+        done(ok, {
+          text: "Commitment saved",
+          undo: async () => (await remove(id, undoOf(`adding ${d.name}`))).ok,
+        }),
+      ),
     change: (old: Commitment, d: CommitmentChange) =>
-      change(old.id, { ...d, recurringId: d.everyCycle && !old.recurringId ? newId() : undefined }).then(
-        (ok) => done(ok, { text: "Commitment changed", undo: () => changeBack(old) }),
+      change(
+        old.id,
+        { ...d, recurringId: d.everyCycle && !old.recurringId ? newId() : undefined },
+        SAVE,
+      ).then(({ ok, lowered }) =>
+        done(ok, {
+          text: "Commitment changed",
+          undo: async () => (await changeBack(old)).ok && raise(lowered),
+        }),
       ),
     remove: (old: Commitment) =>
-      remove(old.id).then((ok) => done(ok, { text: "Commitment deleted", undo: () => restore(old) })),
+      remove(old.id, { title: `Delete ${old.name}?`, yes: "Delete" }).then(({ ok, lowered }) =>
+        done(ok, {
+          text: "Commitment deleted",
+          undo: async () => (await restore(old)) && raise(lowered),
+        }),
+      ),
     /** A payment, in full or in part; `finish` also marks the commitment finished. */
     pay: async (c: Commitment, id: string, d: PaymentDraft, finish: boolean) => {
       const sent = await queue({
@@ -146,9 +173,9 @@ export function commitmentActions({ done }: Toaster, box: Outbox) {
             : "Payment saved";
       return done(true, {
         text,
+        // The server opens a finished one again with it (SAB-57), so "Keep it" leaves nothing half undone.
         undo: async () =>
-          box.remove(id) ||
-          all([...(finish ? [() => change(c.id, { state: "open" })] : []), () => removePayment(id)]),
+          box.remove(id) || (await removePayment(id, undoOf(saving ? "this move" : "this payment"))).ok,
       });
     },
     changePayment: async (old: Payment, d: PaymentDraft) => {
@@ -160,13 +187,16 @@ export function commitmentActions({ done }: Toaster, box: Outbox) {
           text: "Payment changed",
           undo: async () => {
             if (box.has(old.id)) box.change(old.id, () => unsent);
-            else await changePayment(old.id, paymentDraftOf(old));
+            else await paymentBack(old);
             return true;
           },
         });
       }
-      const ok = await changePayment(old.id, d);
-      return done(ok, { text: "Payment changed", undo: () => changePayment(old.id, paymentDraftOf(old)) });
+      const { ok, lowered } = await changePayment(old.id, d, SAVE);
+      return done(ok, {
+        text: "Payment changed",
+        undo: async () => (await paymentBack(old)).ok && raise(lowered),
+      });
     },
     removePayment: async (c: Commitment, old: Payment) => {
       const unsent = unsentPayment(old.id);
@@ -174,13 +204,15 @@ export function commitmentActions({ done }: Toaster, box: Outbox) {
         box.remove(old.id);
         return done(true, { text: "Payment deleted", undo: () => queue(unsent).then(() => true) });
       }
-      const ok = await removePayment(old.id);
+      const saving = c.kind === "savings" || c.kind === "savings_payback";
+      const what = saving ? "Delete this move?" : "Delete this payment?";
+      const { ok, lowered } = await removePayment(old.id, { title: what, yes: "Delete" });
       const finished = c.state === "finished";
       return done(ok, {
         // The server reopens a finished one, so it is set aside again (SAB-57).
         text: finished ? `Payment deleted · ${c.name} open again` : "Payment deleted",
         // Undo: add it back, and finish it again in the same write.
-        undo: () => addPayment(c.id, old.id, paymentDraftOf(old), finished),
+        undo: async () => (await addPayment(c.id, old.id, paymentDraftOf(old), finished)) && raise(lowered),
       });
     },
     /** Sends a payment that needs a look to an open commitment instead (item 24). */
@@ -198,12 +230,12 @@ export function commitmentActions({ done }: Toaster, box: Outbox) {
       return done(true, { text: sent ? `Payment saved to ${c.name}` : "Payment saved on this phone" });
     },
     finish: (c: Commitment) =>
-      change(c.id, { state: "finished" }).then((ok) =>
-        done(ok, { text: `${c.name} finished`, undo: () => change(c.id, { state: "open" }) }),
+      setState(c.id, "finished").then((ok) =>
+        done(ok, { text: `${c.name} finished`, undo: () => setState(c.id, "open") }),
       ),
     reopen: (c: Commitment) =>
-      change(c.id, { state: "open" }).then((ok) =>
-        done(ok, { text: `${c.name} reopened`, undo: () => change(c.id, { state: "finished" }) }),
+      setState(c.id, "open").then((ok) =>
+        done(ok, { text: `${c.name} reopened`, undo: () => setState(c.id, "finished") }),
       ),
   };
 }
