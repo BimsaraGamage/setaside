@@ -446,6 +446,19 @@ a.btn.add {
   height: 1.4rem;
   accent-color: var(--ink);
 }
+/* The switch at the end of an Every cycle row (SAB-144): a full-size tap area beside the row's link. */
+.li.check > a {
+  align-self: center;
+  overflow-wrap: anywhere;
+}
+.switch {
+  display: flex;
+  align-items: center;
+  min-height: 3rem;
+  /* The tap area reaches into the row's gap and the card's edge, so the words keep their width. */
+  margin: 0 -0.85rem 0 -0.75rem;
+  padding: 0 0.85rem 0 0.75rem;
+}
 /* The spend sheet's Finish later, beside Save (SAB-77). */
 .finish-later {
   gap: 0.5rem;
