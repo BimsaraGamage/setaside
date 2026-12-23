@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.72](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.71...setaside-v0.1.72) (2026-12-23)
+
+
+### Bug Fixes
+
+* an open during a release always gives a whole app ([#249](https://github.com/BimsaraGamage/setaside/issues/249)) ([f969ba8](https://github.com/BimsaraGamage/setaside/commit/f969ba81ceb1e4139ed2a9a3d70d1fdf31afe7ed))
+
 ## [0.1.71](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.70...setaside-v0.1.71) (2026-12-23)
 
 
