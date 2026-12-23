@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.69](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.68...setaside-v0.1.69) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** take the waiting library updates and security fixes ([#246](https://github.com/BimsaraGamage/setaside/issues/246)) ([0525e8b](https://github.com/BimsaraGamage/setaside/commit/0525e8bf9108fc50689880c1c5a7b7f34925627c))
+
 ## [0.1.68](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.67...setaside-v0.1.68) (2026-12-23)
 
 
