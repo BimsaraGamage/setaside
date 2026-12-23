@@ -1243,6 +1243,9 @@ p.li {
   grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
 }
+.owed .sum > b {
+  font-size: clamp(0.8rem, calc(165cqi / var(--chars)), 1.3rem);
+}
 .person > .env-row {
   position: relative;
   margin: 0;

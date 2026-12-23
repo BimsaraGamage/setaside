@@ -32,7 +32,7 @@ import {
 import { type KeepAsk, keepGoals, raise, unlessKept } from "./GoalsKept";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
-import { Money, paperOf } from "./Paper";
+import { Money, paperOf, Sum } from "./Paper";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
 import { notSame, openedEntry, rememberNotSame, rememberOpened } from "./people-kept";
 import { removeIncome } from "./Savings";
@@ -461,12 +461,10 @@ function OwedCard({
   const totals = owedTotals(own);
   const n = new Set(own.map((p) => p.personName)).size;
   return (
-    <section className="card" aria-label={title}>
+    <section className="card owed" aria-label={title}>
       <span className="small mute block">{title}</span>
       {totals.map((t) => (
-        <b key={t.currency} className="lg block">
-          <Money>{formatMoney(t.owedMinor, t.currency)}</Money>
-        </b>
+        <Sum key={t.currency}>{formatMoney(t.owedMinor, t.currency)}</Sum>
       ))}
       {n === 0 && <b className="lg block">Nothing</b>}
       {n > 0 && (
@@ -584,10 +582,7 @@ export function PeoplePage({ data, actions }: { data: Ready; actions: PeopleActi
       )}
       {settled.length > 0 && (
         <details className="li group settled" open={unfolded}>
-          <summary className="row">
-            <span className="grow">All settled</span>
-            <span className="small mute">{peopleCount(settled.length)}</span>
-          </summary>
+          <summary>All settled · {peopleCount(settled.length)}</summary>
           <section className="people" aria-label="Settled">
             {settled.map(row)}
           </section>
