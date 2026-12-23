@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.59](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.58...setaside-v0.1.59) (2026-12-23)
+
+
+### Features
+
+* **free-money:** show what can go toward a goal now, and send money the places hold past the count ([#229](https://github.com/BimsaraGamage/setaside/issues/229)) ([72a3e81](https://github.com/BimsaraGamage/setaside/commit/72a3e8159574525ced947f36d6011ac39e9e6570))
+
 ## [0.1.58](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.57...setaside-v0.1.58) (2026-12-23)
 
 
