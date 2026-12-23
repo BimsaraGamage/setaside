@@ -510,3 +510,65 @@ describe("fix an entry in place (SAB-122)", () => {
     expect((await send("PATCH", `/api/people/${other.id}/back/${back.id}`, fix, cookie)).status).toBe(404);
   });
 });
+
+describe("the same person under two names (SAB-149)", () => {
+  const withoutNames = (cur: object) =>
+    JSON.parse(JSON.stringify(cur), (k, v) =>
+      k === "personName" || k === "updatedAt" || (k === "name" && /^Pay back /.test(v)) ? undefined : v,
+    );
+
+  it("only names change, in an ended cycle's and a split's entry too; Undo puts them back", async () => {
+    const { cookie } = await setUp();
+    const a = lend({ personName: "dilini p" });
+    const b = borrow({
+      personName: "dilini p",
+      payback: { id: id(), plannedMinor: 1_000_000, dueOn: today() },
+    });
+    const c = lend({ personName: "Dilini Perera" });
+    for (const x of [a, b, c]) expect((await send("POST", "/api/people", x, cookie)).status).toBe(201);
+    await env.DB.prepare("update person_debt set split_id = ? where id = ?").bind(id(), a.id).run();
+    const before = await currentOf(cookie);
+    const names = (personName: string) => ({ names: [a.id, b.id].map((x) => ({ id: x, personName })) });
+
+    expect((await send("PUT", "/api/people/names", names("Dilini Perera"), cookie)).status).toBe(200);
+    const after = await currentOf(cookie);
+    expect(after.people.map((p) => p.personName)).toEqual(Array(3).fill("Dilini Perera"));
+    expect(after.commitments.find((k) => k.personDebtId === b.id)?.name).toBe("Pay back Dilini Perera");
+    expect(withoutNames(after)).toEqual(withoutNames(before));
+
+    expect((await send("PUT", "/api/people/names", names("dilini p"), cookie)).status).toBe(200);
+    const undone = await currentOf(cookie);
+    expect(undone.people.map((p) => p.personName)).toEqual(before.people.map((p) => p.personName));
+    expect(undone.commitments).toEqual(before.commitments);
+  });
+
+  it("an ended cycle's entry takes the name; its payback there keeps its own", async () => {
+    const { cookie, cycleId } = await setUp();
+    const paybackId = id();
+    const b = borrow({ payback: { id: paybackId, plannedMinor: 1_000_000, dueOn: today() } });
+    await send("POST", "/api/people", b, cookie);
+    expect((await pay(paybackId, 1_000_000, cookie)).status).toBe(201);
+    expect((await send("POST", "/api/salary-day", salaryDay([]), cookie)).status).toBe(201);
+    expect((await currentOf(cookie)).people[0]?.cycleId).toBe(cycleId);
+    const body = { names: [{ id: b.id, personName: "Someone" }] };
+    expect((await send("PUT", "/api/people/names", body, cookie)).status).toBe(200);
+    expect((await currentOf(cookie)).people[0]?.personName).toBe("Someone");
+    const kept = await env.DB.prepare('select name from "commitment" where id = ?').bind(paybackId).first();
+    expect(kept?.name).toBe("Pay back Kamal");
+  });
+
+  it("refuses an empty name or a missing entry, and then changes nothing", async () => {
+    const { cookie } = await setUp();
+    const a = lend();
+    await send("POST", "/api/people", a, cookie);
+    const put = (names: unknown) => send("PUT", "/api/people/names", { names }, cookie);
+    expect((await put([{ id: a.id, personName: " " }])).status).toBe(400);
+    expect((await put([])).status).toBe(400);
+    const missing = [
+      { id: a.id, personName: "X" },
+      { id: id(), personName: "X" },
+    ];
+    expect((await put(missing)).status).toBe(404);
+    expect((await currentOf(cookie)).people[0]?.personName).toBe("Nimal");
+  });
+});

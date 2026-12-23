@@ -289,3 +289,121 @@ export function checkPayback(
   if (!isDay(input.dueOn) || input.dueOn < ctx.cycleStartedOn) out.push("due_on");
   return out;
 }
+
+/** What is owed one way, in one currency: never netted, currencies never added together. */
+export interface OwedTotal {
+  direction: DebtDirection;
+  currency: string;
+  owedMinor: Minor;
+}
+
+/** One person on People (SAB-149): every entry under the same name. */
+export interface PersonGroup<D> {
+  name: string;
+  /** Still open, oldest first. */
+  open: D[];
+  /** Paid back or settled, oldest first. */
+  finished: D[];
+  /** Still owed on the open ones: owed to the user first, then what the user owes. */
+  totals: OwedTotal[];
+}
+
+type NamedDebt = Pick<
+  PersonDebtEntry,
+  "personName" | "direction" | "currency" | "amountMinor" | "backMinor" | "settledOn"
+>;
+
+/**
+ * What is still owed on these entries, one line for each way and currency
+ * (SAB-149). Money lent and money borrowed stay apart, as free money keeps them.
+ */
+export function owedTotals(
+  entries: Pick<PersonDebtEntry, "direction" | "currency" | "amountMinor" | "backMinor" | "settledOn">[],
+): OwedTotal[] {
+  const out: OwedTotal[] = [];
+  for (const d of entries) {
+    const g = debtProgress(d);
+    if (g.closed) continue;
+    const t = out.find((x) => x.direction === d.direction && x.currency === d.currency);
+    if (t) t.owedMinor += g.owedMinor;
+    else out.push({ direction: d.direction, currency: d.currency, owedMinor: g.owedMinor });
+  }
+  return [...out.filter((t) => t.direction === "lent"), ...out.filter((t) => t.direction === "borrowed")];
+}
+
+/**
+ * One row per person (SAB-149): entries with exactly the same name, in the order
+ * given (oldest first). People with something open come first, by their first
+ * open entry; the ones with everything finished after them.
+ */
+export function byPerson<D extends NamedDebt>(entries: D[]): PersonGroup<D>[] {
+  const names = [
+    ...new Set([...entries.filter((d) => !debtProgress(d).closed), ...entries].map((d) => d.personName)),
+  ];
+  return names.map((name) => {
+    const own = entries.filter((d) => d.personName === name);
+    const open = own.filter((d) => !debtProgress(d).closed);
+    return { name, open, finished: own.filter((d) => debtProgress(d).closed), totals: owedTotals(open) };
+  });
+}
+
+const words = (name: string) => name.toLocaleLowerCase("en").split(/\s+/).filter(Boolean);
+
+/**
+ * Two names that may be one person (SAB-149): the same but for capitals and
+ * spaces, or the same first word with the rest cut short ("dilini p" and
+ * "Dilini Perera", "Dilan" and "dilan k"). Two different last names never match.
+ */
+export function namesLookAlike(a: string, b: string): boolean {
+  const [short, long] = [words(a), words(b)].sort((x, y) => x.length - y.length) as [string[], string[]];
+  if (!short.length || short[0] !== long[0]) return false;
+  return short.every((w, i) => {
+    const other = long[i] as string;
+    return other.startsWith(w) || w.startsWith(other);
+  });
+}
+
+/** Two people that may be one: `keep` is the name that stays, `other` the one asked about. */
+export interface SamePersonAsk<D> {
+  keep: PersonGroup<D>;
+  other: PersonGroup<D>;
+}
+
+/** One pair of names, whichever way round: what a No is remembered by. */
+export function namePairKey(a: string, b: string): string {
+  return JSON.stringify([a, b].sort());
+}
+
+const capitals = (name: string) => (name === name.toLocaleLowerCase("en") ? 0 : 1);
+
+/**
+ * Which people to ask "is this the same person?" about (SAB-149): names that look
+ * alike, at least one with something open, never a pair already answered No.
+ * Each person is in one question at a time. The name with more entries stays; the
+ * same number: the one written with capitals, then the one used first.
+ */
+export function samePersonAsks<D>(
+  groups: PersonGroup<D>[],
+  saidNo: ReadonlySet<string> = new Set(),
+): SamePersonAsk<D>[] {
+  const out: SamePersonAsk<D>[] = [];
+  const asked = new Set<string>();
+  const size = (g: PersonGroup<D>) => g.open.length + g.finished.length;
+  groups.forEach((a, i) => {
+    if (asked.has(a.name)) return;
+    const b = groups
+      .slice(i + 1)
+      .find(
+        (x) =>
+          !asked.has(x.name) &&
+          a.open.length + x.open.length > 0 &&
+          !saidNo.has(namePairKey(a.name, x.name)) &&
+          namesLookAlike(a.name, x.name),
+      );
+    if (!b) return;
+    const better = size(b) - size(a) || capitals(b.name) - capitals(a.name);
+    out.push(better > 0 ? { keep: b, other: a } : { keep: a, other: b });
+    asked.add(a.name).add(b.name);
+  });
+  return out;
+}
