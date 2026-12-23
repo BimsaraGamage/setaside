@@ -12,10 +12,10 @@ async function typeAmount(page: Page, digits: string) {
 test("add a spend, undo it, add it again, change it on Money › Spends, delete it", async ({ page }) => {
   const note = `Tea ${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   await signInToToday(page);
-  const card = page.getByRole("region", { name: "You can spend today" });
+  const card = page.getByRole("region", { name: "Today's spends" });
   const row = (amount: string) => page.getByRole("button", { name: `${note} ${amount}` });
 
-  // The + sheet: number pad, live "left today" line, note, Save.
+  // The spend sheet: number pad, live "left today" line, note, Save.
   await page.getByRole("button", { name: "Add a spend" }).click();
   const sheet = page.getByRole("dialog", { name: "Add a spend" });
   await expect(sheet.getByLabel("Date")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
@@ -42,7 +42,7 @@ test("add a spend, undo it, add it again, change it on Money › Spends, delete 
   // Saved: toast with Undo; the spend shows under today's card.
   await expect(page.getByRole("status")).toContainText("Spend saved");
   await expect(card.getByRole("button", { name: `${note} Rs 1,234` })).toBeVisible();
-  await expect(page.getByTestId("spent-today")).toHaveText(/^Spent Rs [\d,]+ · /);
+  await expect(page.getByTestId("spent-today")).toHaveText(/left today Spent Rs [\d,]+$/);
 
   // Undo takes it away again.
   await page.getByRole("button", { name: "Undo" }).click();

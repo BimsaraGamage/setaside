@@ -43,7 +43,7 @@ test("a spend made offline is counted at once, kept through a reload, and sent w
   await context.setOffline(true);
   await addSpend(page, "500", "Bus");
   await expect(page.getByRole("status")).toContainText("Spend saved on this phone");
-  const card = page.getByRole("region", { name: "You can spend today" });
+  const card = page.getByRole("region", { name: "Today's spends" });
   const row = card.getByRole("button", { name: /Bus/ });
   await expect(row).toContainText("Not sent");
   await expect(page.getByTestId("offline")).toHaveText(/^Offline · 1 not sent · last updated /);
@@ -204,7 +204,7 @@ test("a spend from a cycle that has ended moves into this cycle, with a note", a
   );
   await page.reload();
   await expect(page.getByTestId("moved-note")).toContainText("A spend of Rs 250 from");
-  const card = page.getByRole("region", { name: "You can spend today" });
+  const card = page.getByRole("region", { name: "Today's spends" });
   await expect(page.getByTestId("offline")).toHaveCount(0);
   await page.getByTestId("moved-note").getByRole("button", { name: "OK" }).click();
   await expect(page.getByTestId("moved-note")).toHaveCount(0);
@@ -235,7 +235,7 @@ test.describe("an answer lost on the way back", () => {
     await addSpend(page, "700", "Cake");
     await expect(page.getByRole("status")).toContainText("Spend saved on this phone");
     await page.unroute("**/api/spends", lose);
-    const card = page.getByRole("region", { name: "You can spend today" });
+    const card = page.getByRole("region", { name: "Today's spends" });
 
     // Change Tea to Rs 600 and remove Cake on the phone, before they are sent again.
     await context.setOffline(true);

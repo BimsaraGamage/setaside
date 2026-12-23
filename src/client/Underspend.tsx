@@ -2,6 +2,7 @@ import { useState } from "react";
 import { type DayChoice, formatMoney, type UnderspendQuestion } from "../money";
 import { api } from "./api";
 import { newId } from "./id";
+import { Money } from "./Paper";
 import type { Toaster } from "./toast";
 
 /** Saves today's underspend answer; reloads the numbers and shows a toast (no Undo: spec 2). */
@@ -51,16 +52,20 @@ export function UnderspendCard({
   return (
     <section className="card stack" aria-labelledby="underspend-h" data-testid="underspend">
       <h3 id="underspend-h">
-        {money(q.unspentMinor)} not spent {when}
+        <Money>{money(q.unspentMinor)}</Money> not spent {when}
       </h3>
       <div className="row answers">
         <button type="button" className="btn" disabled={busy} onClick={() => pick("spread")}>
           Spread over the days left
-          <span className="tiny mute block">{money(q.spreadMinor)} a day</span>
+          <span className="tiny mute block">
+            <Money>{money(q.spreadMinor)}</Money> a day
+          </span>
         </button>
         <button type="button" className="btn pri" disabled={busy} onClick={() => pick("today")}>
           Add to today
-          <span className="tiny block">{money(q.todayMinor)} today</span>
+          <span className="tiny block">
+            <Money>{money(q.todayMinor)}</Money> today
+          </span>
         </button>
       </div>
       {failed && <p className="tiny bad">Not saved. Check the connection and try again.</p>}

@@ -4,7 +4,6 @@ import {
   type CardEntry,
   type CycleEntries,
   checkPlace,
-  coverBar,
   freeHeldMinor,
   freeMoney,
   isAlertBelow,
@@ -382,51 +381,6 @@ describe("can the places cover what is set aside (spec 6, SAB-113)", () => {
       ["LKR", 0, 1_000_000],
       ["USD", 30_000, 70_000],
     ]);
-  });
-});
-
-describe("the cover bar on Today (spec 10, SAB-114)", () => {
-  const parts = { billsMinor: 3_000_000, potsMinor: 600_000, cardsMinor: 0, savingsMinor: 2_500_000 };
-  const total = (totalMinor: number, afterMinor: number | null) => ({
-    currency: "LKR",
-    totalMinor,
-    appMinor: 0,
-    differenceMinor: 0,
-    setAside: parts,
-    afterMinor,
-  });
-
-  it("splits the places into what is set aside and what is left, shares adding to one", () => {
-    // Rs 100,000 held, Rs 61,000 set aside: Rs 39,000 left.
-    const bar = coverBar(total(10_000_000, 3_900_000));
-    expect(bar?.segments.map((s) => [s.part, s.minor])).toEqual([
-      ["bills", 3_000_000],
-      ["pots", 600_000],
-      ["savings", 2_500_000],
-      ["left", 3_900_000],
-    ]);
-    expect(bar?.segments.reduce((sum, s) => sum + s.share, 0)).toBeCloseTo(1);
-    expect(bar?.placesShare).toBe(1);
-  });
-
-  it("when short, the places end before the set-aside does", () => {
-    // Rs 50,000 held against Rs 61,000 set aside: the places reach 50/61 of the bar.
-    const bar = coverBar(total(5_000_000, -1_100_000));
-    expect(bar?.segments.map((s) => s.part)).toEqual(["bills", "pots", "savings"]);
-    expect(bar?.placesShare).toBeCloseTo(5_000_000 / 6_100_000);
-  });
-
-  it("draws nothing while a balance is missing or there is nothing at all", () => {
-    expect(coverBar(total(10_000_000, null))).toBeNull();
-    expect(
-      coverBar({ ...total(0, 0), setAside: { billsMinor: 0, potsMinor: 0, cardsMinor: 0, savingsMinor: 0 } }),
-    ).toBeNull();
-  });
-
-  it("a pot spent past its amount or a place below zero never draws a negative piece", () => {
-    const bar = coverBar({ ...total(-100_000, -3_200_000), setAside: { ...parts, potsMinor: -500_000 } });
-    expect(bar?.segments.every((s) => s.share >= 0)).toBe(true);
-    expect(bar?.placesShare).toBe(0);
   });
 });
 

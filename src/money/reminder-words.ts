@@ -91,7 +91,7 @@ export function reminderText(r: Reminder): string {
     case "low_balance":
       return `${r.name} is low: ${formatMoney(r.balanceMinor, r.currency)} · alert below ${formatMoney(r.alertBelowMinor, r.currency)}`;
     case "spend_nudge": {
-      const ask = "Any spends today? Add them with +";
+      const ask = "Any spends today? Add them on Today";
       if (r.toFinish === 0) return ask;
       const finish = toFinishLabel(r.toFinish);
       return r.spentToday ? finish : `${ask} · ${finish}`;

@@ -323,10 +323,10 @@ describe("spends to finish (SAB-76, spec 12 reminder 6: the nudge also asks abou
 describe("spend nudge words (spec 12)", () => {
   it("asks for today's spends, and names the spends to finish", () => {
     expect(reminderText({ kind: "spend_nudge", spentToday: false, toFinish: 0 })).toBe(
-      "Any spends today? Add them with +",
+      "Any spends today? Add them on Today",
     );
     expect(reminderText({ kind: "spend_nudge", spentToday: false, toFinish: 2 })).toBe(
-      "Any spends today? Add them with + · 2 spends to finish",
+      "Any spends today? Add them on Today · 2 spends to finish",
     );
     expect(reminderText({ kind: "spend_nudge", spentToday: true, toFinish: 1 })).toBe("1 spend to finish");
     expect(reminderText({ kind: "spend_nudge", spentToday: true, toFinish: 3 })).toBe("3 spends to finish");

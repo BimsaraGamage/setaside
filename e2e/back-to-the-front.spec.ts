@@ -20,8 +20,8 @@ test("a spend saved on another device shows when the app comes back to the front
 }) => {
   const note = `Lunch ${Date.now()}`;
   await signInFreshToToday(page);
-  const card = page.getByRole("region", { name: "You can spend today" });
-  await expect(card).toBeVisible();
+  const card = page.getByRole("region", { name: "Today's spends" });
+  await expect(page.getByTestId("allowance")).toBeVisible();
 
   // The other device: same user, saves a spend.
   const other = await context.newPage();

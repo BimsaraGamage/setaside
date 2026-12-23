@@ -4,7 +4,7 @@ import { signInFreshToToday } from "./helpers";
 // Journeys: where my money is (tickets SAB-50, SAB-51 and SAB-52, spec 6 and 16). A demo user of its
 // own, so free money starts at Rs 90,000 and there are no places yet.
 
-/** A spend from the + sheet; `from` picks the place it is paid from (none: the one the sheet starts on). */
+/** A spend from the spend sheet; `from` picks the place it is paid from (none: the one the sheet starts on). */
 async function addSpend(page: Page, digits: string, from?: string) {
   await page.getByRole("button", { name: "Add a spend" }).click();
   const sheet = page.getByRole("dialog", { name: "Add a spend" });
