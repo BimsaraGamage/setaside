@@ -4,10 +4,13 @@ import * as z from "zod";
 import { checkConversion, conversionSplit } from "../money";
 import { current } from "./current";
 import { conversion, countingRate } from "./db/schema";
+import { goneBody } from "./from-goal";
+import { goalsKept } from "./goals-kept";
 import { json } from "./json";
 import { placeId, placesUsable } from "./place-use";
 import { entriesOf } from "./salary-day";
 import type { SignedIn } from "./user-check";
+import { readForWrite } from "./write-read";
 
 const newConversion = z.object({
   id: z.uuid(),
@@ -18,6 +21,9 @@ const newConversion = z.object({
   fromPlaceId: placeId,
   toPlaceId: placeId,
 });
+
+const CONVERSION = `select cycle_id as cycleId, gain_minor as gainMinor from conversion
+  where user_id = ?1 and id = ?2`;
 
 /** One line of "This cycle's conversions" (spec 10), newest first. */
 export async function conversionLines(c: { var: SignedIn["Variables"] }, cycleId: string) {
@@ -90,19 +96,24 @@ export const conversions = new Hono<SignedIn>()
     }
     return c.json({ ok: true as const, ...split }, 201);
   })
-  .delete("/conversions/:id", async (c) => {
+  /** The rate gain leaves savings with it, so goals that count on it ask first (SAB-138). */
+  .delete("/conversions/:id", json(goneBody), async (c) => {
     const { db, mine } = c.var;
     const id = c.req.param("id");
-    const now = await current(c);
-    const old = await db.query.conversion.findFirst({
-      where: and(mine(conversion), eq(conversion.id, id)),
-      columns: { cycleId: true },
+    const { now, olds } = await readForWrite<{ olds: { cycleId: string; gainMinor: number }[] }>(c, {
+      olds: [CONVERSION, id],
     });
+    const old = olds[0];
     if (!now || !old) return c.json({ error: "not_found" as const }, 404);
     if (old.cycleId !== now.cycle.id) return c.json({ error: "locked" as const }, 409);
+    // A rate loss came out of free money: savings never had it.
+    const change = { currency: now.settings.spendingCurrency, amountMinor: -Math.max(0, old.gainMinor) };
+    const kept = await goalsKept(c, [change], c.req.valid("json").lower);
+    if (kept.refused) return c.json(kept.refused, 409);
     await db.batch([
       db.delete(conversion).where(and(mine(conversion), eq(conversion.id, id))),
       db.delete(countingRate).where(and(mine(countingRate), eq(countingRate.id, id))),
+      ...kept.writes,
     ]);
-    return c.json({ ok: true as const });
+    return c.json({ ok: true as const, lowered: kept.lowered });
   });

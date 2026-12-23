@@ -745,10 +745,31 @@ describe("an undo, edit or delete that goals count on (spec 5, SAB-135)", () => 
   it("the money's own goal goes down with it, so nothing is asked", () => {
     const own = { goalId: "a", amountMinor: -300 };
     expect(kept([goal("a", 200, { movedMinor: 300 })], lkr(-300, own), 500)).toEqual({ lower: [] });
-    // Spent from the goal since: the rest is counted in the other one.
+  });
+
+  it("refuses to take back a goal's own money that was spent or taken out since (SAB-138)", () => {
+    const own = (amountMinor: number) => lkr(amountMinor, { goalId: "a", amountMinor });
+    const used = (more: Partial<SavingsGoalEntry>, minor: number, start = 0) =>
+      kept([goal("a", start, { movedMinor: 300, ...more }), goal("b", 400)], own(minor), 500).used;
+    const is = (usedMinor: number, how: string) => ({ goalId: "a", currency: "LKR", usedMinor, how });
+    expect(used({ spentMinor: 200 }, -300)).toEqual(is(200, "spent"));
+    expect(used({ takenOutMinor: 50 }, -300)).toEqual(is(50, "taken_out"));
+    expect(used({ takenOutMinor: 50, spentMinor: 200 }, -300)).toEqual(is(250, "both"));
+    // The rest of the goal covers the spend.
+    expect(used({ spentMinor: 200 }, -100)).toBeUndefined();
+    expect(used({ spentMinor: 200 }, -300, 200)).toBeUndefined();
+    // Spent past the goal before: only what this adds.
+    expect(used({ spentMinor: 400 }, -50)).toEqual(is(50, "spent"));
+    // Putting money in, or undoing the spend itself, is never refused.
+    expect(used({ spentMinor: 400 }, 50)).toBeUndefined();
+    // What the goal was lowered by is asked about, not refused.
+    expect(used({ loweredMinor: 200 }, -300)).toBeUndefined();
+    // An answer to the question can't get past it.
     expect(
-      kept([goal("a", 0, { movedMinor: 300, spentMinor: 200 }), goal("b", 400)], lkr(-300, own), 500).ask,
-    ).toEqual({ currency: "LKR", needMinor: 200, goals: [{ id: "b", leftMinor: 400 }] });
+      kept([goal("a", 0, { movedMinor: 300, spentMinor: 200 }), goal("b", 400)], own(-300), 500, [
+        { goalId: "b", amountMinor: 200 },
+      ]).used,
+    ).toEqual(is(200, "spent"));
   });
 
   it("goals already over savings: asks only for what this adds", () => {
@@ -814,7 +835,7 @@ describe("an undo, edit or delete that goals count on (spec 5, SAB-135)", () => 
 
   it("goals within savings stay within savings, whatever is taken, undone or changed (random)", () => {
     const step = fc.record({
-      what: fc.constantFrom("put", "take", "undo", "edit"),
+      what: fc.constantFrom("put", "take", "spend", "undo", "edit"),
       n: fc.integer({ min: 1, max: 900 }),
       goal: fc.option(fc.nat({ max: 3 }), { nil: undefined }),
       pick: fc.nat({ max: 20 }),
@@ -831,9 +852,16 @@ describe("an undo, edit or delete that goals count on (spec 5, SAB-135)", () => 
           for (const s of steps) {
             const g = s.goal === undefined ? undefined : all[s.goal];
             if (s.what === "put") {
+              // Below zero, money for a goal fills the hole first: the warning says so (SAB-138).
+              if (g && sum < 0) continue;
               puts.push({ amountMinor: s.n, goalId: g?.id });
               sum += s.n;
               if (g) all = all.map((x) => (x === g ? { ...x, movedMinor: x.movedMinor + s.n } : x));
+            } else if (s.what === "spend") {
+              const spentMinor = Math.min(s.n, g ? goalUnspentMinor(g) : 0, sum);
+              if (spentMinor <= 0) continue;
+              sum -= spentMinor;
+              all = all.map((x) => (x === g ? { ...x, spentMinor: x.spentMinor + spentMinor } : x));
             } else if (s.what === "take") {
               if (s.n > sum) continue;
               const from = g && { goalId: g.id, amountMinor: Math.min(s.n, goalUnspentMinor(g)) };
@@ -850,6 +878,14 @@ describe("an undo, edit or delete that goals count on (spec 5, SAB-135)", () => 
               const by = to - put.amountMinor;
               const own = put.goalId ? { goalId: put.goalId, amountMinor: by } : undefined;
               const first = kept(all, lkr(by, own), sum);
+              if (first.used) {
+                // Its money was spent: nothing moves (SAB-138).
+                const own = all.find((x) => x.id === first.used?.goalId);
+                expect((own?.spentMinor ?? 0) + (own?.takenOutMinor ?? 0)).toBeGreaterThanOrEqual(
+                  first.used.usedMinor,
+                );
+                continue;
+              }
               const lower = first.ask ? lowerFor(first.ask, g?.id) : [];
               expect(kept(all, lkr(by, own), sum, lower)).toEqual({ lower });
               sum += by;
@@ -866,6 +902,7 @@ describe("an undo, edit or delete that goals count on (spec 5, SAB-135)", () => 
           }
         },
       ),
+      { numRuns: 1000 },
     );
   });
 });

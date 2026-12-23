@@ -205,7 +205,36 @@ export interface GoalsAsk {
 }
 
 /**
+ * Money put in a goal that can't be taken back (spec 5, SAB-138): `usedMinor` of it was spent
+ * from the goal, or taken out of it, since. That has to be undone first, or the goal would
+ * stand on nothing and the missing money would come off the other goals.
+ */
+export interface GoalUsed {
+  goalId: string;
+  currency: string;
+  usedMinor: Minor;
+  how: "spent" | "taken_out" | "both";
+}
+
+/** The first goal whose own money a change takes back after it was used, if any (SAB-138). */
+function goalUsedOf(
+  goals: (Held & { id: string })[],
+  after: (Held & { id: string })[],
+): GoalUsed | undefined {
+  // What a goal was lowered by left savings another way: that part is asked about, not refused.
+  const short = (g: Spent) =>
+    Math.max(0, (g.takenOutMinor ?? 0) + (g.spentMinor ?? 0) - g.startMinor - g.movedMinor);
+  for (const [i, g] of after.entries()) {
+    const usedMinor = short(g) - short(goals[i] ?? g);
+    if (usedMinor <= 0) continue;
+    const how = !g.takenOutMinor ? "spent" : !g.spentMinor ? "taken_out" : "both";
+    return { goalId: g.id, currency: g.currency, usedMinor, how };
+  }
+}
+
+/**
  * An undo, an edit or a delete that takes money out of savings (spec 5, SAB-135):
+ * `used` when it takes back a goal's own money after that was spent (SAB-138); else
  * `ask` when the goals would then hold more than savings, by more than they do now, and
  * `lower` does not take exactly that off them. With no ask, `lower` is what to write; for
  * a currency with nothing to ask, what was sent is left out.
@@ -215,11 +244,16 @@ export function checkGoalsKept<L extends FromGoal>(
   changes: SavingsChange[],
   totalOf: (currency: string) => Minor,
   lower: L[] = [],
-): { ask: GoalsAsk; lower?: undefined } | { ask?: undefined; lower: L[] } {
+):
+  | { used: GoalUsed; ask?: undefined; lower?: undefined }
+  | { ask: GoalsAsk; used?: undefined; lower?: undefined }
+  | { lower: L[]; used?: undefined; ask?: undefined } {
   const after = goals.map((g) => {
     const own = changes.filter((c) => c.goal?.goalId === g.id);
     return { ...g, movedMinor: own.reduce((sum, c) => sum + (c.goal?.amountMinor ?? 0), g.movedMinor) };
   });
+  const used = goalUsedOf(goals, after);
+  if (used) return { used };
   const write: L[] = [];
   for (const currency of new Set(changes.map((c) => c.currency))) {
     const total = totalOf(currency);

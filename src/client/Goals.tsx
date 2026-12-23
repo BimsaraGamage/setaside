@@ -24,8 +24,17 @@ import {
 } from "../money";
 import { api } from "./api";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
-import { type Commitment, dayLabel, entriesOf, type Goal, type Ready, useToday } from "./data";
+import {
+  type Commitment,
+  dayLabel,
+  entriesOf,
+  type Goal,
+  type Ready,
+  type SavingsLine,
+  useToday,
+} from "./data";
 import { canSend, roomOf } from "./FreeMoney";
+import { type KeepAsk, keepGoals, raise, unlessKept } from "./GoalsKept";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
@@ -57,8 +66,31 @@ const addSpend = (id: string, goalId: string, amountMinor: number, note: string,
       json: { id, kind: "goal_spend", goalId, amountMinor, note, placeId },
     }),
   );
-const removeSpend = (id: string) =>
-  ok(api.api["savings-movements"][":id"].$delete({ param: { id }, json: {} }));
+/** Takes a goal spend or a take-out back; `was` is the day and place its own Undo needs (SAB-138). */
+async function removeOut(id: string, ask: KeepAsk) {
+  let was: { movedOn?: string; placeId?: string | null } = {};
+  const done = await keepGoals(ask, async (lower) => {
+    const res = await api.api["savings-movements"][":id"].$delete({ param: { id }, json: { lower } });
+    if (res.ok) was = ((await res.clone().json()) as { was: typeof was }).was;
+    return res;
+  });
+  return { ...done, was };
+}
+/** The same goal spend or take-out again, on its own day. */
+const putOutBack = (l: SavingsLine, was: { movedOn?: string; placeId?: string | null }) =>
+  ok(
+    api.api["savings-movements"].$post({
+      json: {
+        id: l.id,
+        kind: l.kind === "goal_spend" ? "goal_spend" : "take_out",
+        currency: l.currency,
+        amountMinor: -l.amountMinor,
+        goalId: l.goalId,
+        note: l.note,
+        ...was,
+      },
+    }),
+  );
 
 const lower = (id: string, goalId: string, amountMinor: number) =>
   ok(api.api["savings-goals"][":id"].lowered.$post({ param: { id: goalId }, json: { id, amountMinor } }));
@@ -104,9 +136,19 @@ export function goalActions({ done }: Toaster) {
       return addSpend(id, g.id, amountMinor, note, placeId).then((ok) =>
         done(ok, {
           text: `${formatMoney(amountMinor, g.currency)} spent from ${g.name}`,
-          undo: () => removeSpend(id),
+          undo: async () => (await removeOut(id, { title: "Undo this spend?", yes: "Undo" })).ok,
         }),
       );
+    },
+    /** Takes a spend from a goal, or a take-out of it, back later than its toast (SAB-138); Undo puts it back. */
+    removeOut: async (l: SavingsLine) => {
+      const spend = l.kind === "goal_spend";
+      const title = spend ? "Remove this spend?" : "Remove this take-out?";
+      const { ok, lowered, was } = await removeOut(l.id, { title, yes: "Remove" });
+      return done(ok, {
+        text: spend ? "Spend removed" : "Take-out removed",
+        undo: async () => (await putOutBack(l, was)) && raise(lowered),
+      });
     },
     /** Lower a goal to what savings hold (SAB-133); it moves no money. Undo puts the goal back. */
     lower: (g: Goal, amountMinor: number) => {
@@ -482,6 +524,83 @@ const PROBLEM: Record<string, string> = {
 };
 
 /**
+ * One line of a goal's money. A spend or a take-out of this cycle (`line`) opens on a tap to
+ * be removed (SAB-138): the way to it once its toast is gone.
+ */
+function GoalOut({
+  l,
+  currency,
+  line,
+  actions,
+}: {
+  l: { on: string; text: string; amountMinor: number };
+  currency: string;
+  line?: SavingsLine;
+  actions: GoalActions;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const inside = (
+    <>
+      <span className="date">
+        <b>{dayLabel(l.on)}</b>
+      </span>
+      <span className="grow">{l.text}</span>
+      {l.amountMinor > 0 ? (
+        <b className="small">+{formatMoney(l.amountMinor, currency)}</b>
+      ) : (
+        <b className="small bad">−{formatMoney(-l.amountMinor, currency)}</b>
+      )}
+    </>
+  );
+  if (!line) {
+    return (
+      <div className="li" data-testid="goal-out">
+        {inside}
+      </div>
+    );
+  }
+  async function remove(what: SavingsLine) {
+    setBusy(true);
+    setFailed(false);
+    const ok = await unlessKept(() => actions.removeOut(what));
+    setBusy(false);
+    setFailed(!ok);
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="li tap"
+        data-testid="goal-out"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        {inside}
+      </button>
+      {open && (
+        <div className="row">
+          <span className="tiny mute grow">
+            {line.kind === "goal_spend"
+              ? "Takes the spend off; the money is back in the goal."
+              : "Takes it out of free money; it is back in the goal."}
+          </span>
+          <button type="button" className="btn" disabled={busy} onClick={() => remove(line)}>
+            Remove
+          </button>
+        </div>
+      )}
+      {failed && (
+        <p className="tiny bad" role="alert">
+          Not removed. Check the connection and try again.
+        </p>
+      )}
+    </>
+  );
+}
+
+/**
  * New goal and the goal page (spec 5, 10): name, currency, target, by date and
  * "Already saved for it"; a new one shows its first share (the fair share, set
  * aside at once, changeable; 0 starts on the next salary day) and the new
@@ -758,19 +877,16 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
           <span className="grow">Left</span>
           <b className="small">{formatMoney(left, g.currency)}</b>
         </div>
-        {outs.map((l) => (
-          <div key={l.id} className="li" data-testid="goal-out">
-            <span className="date">
-              <b>{dayLabel(l.on)}</b>
-            </span>
-            <span className="grow">{l.text}</span>
-            {l.amountMinor > 0 ? (
-              <b className="small">+{formatMoney(l.amountMinor, g.currency)}</b>
-            ) : (
-              <b className="small bad">−{formatMoney(-l.amountMinor, g.currency)}</b>
-            )}
-          </div>
-        ))}
+        {outs.map((l) => {
+          const line = data.savings.find((x) => x.id === l.id);
+          const can =
+            line?.goalId === g.id &&
+            line.cycleId === data.cycle.id &&
+            (line.kind === "goal_spend" || line.kind === "take_out");
+          return (
+            <GoalOut key={l.id} l={l} currency={g.currency} line={can ? line : undefined} actions={actions} />
+          );
+        })}
       </section>
       <section className="card" aria-labelledby="shares-h">
         <h3 id="shares-h">Shares</h3>

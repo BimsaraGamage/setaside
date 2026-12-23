@@ -9,12 +9,19 @@ import {
 } from "../money";
 import { api } from "./api";
 import { dayLabel, type Ready } from "./data";
+import { keepGoals, unlessKept } from "./GoalsKept";
 import { toText } from "./SpendSheet";
 import type { Toaster } from "./toast";
 
 const ok = async (res: Promise<Response | { ok: boolean }>) => (await res.catch(() => null))?.ok ?? false;
 
-const undo = (cycleId: string) => ok(api.api["salary-day"].undo.$post({ json: { cycleId } }));
+/** What salary day put in savings leaves it again, so it may ask first (SAB-138). */
+export const undoSalaryDay = async (cycleId: string) =>
+  (
+    await keepGoals({ title: "Undo salary day?", yes: "Undo" }, (lower) =>
+      api.api["salary-day"].undo.$post({ json: { cycleId, lower } }),
+    )
+  ).ok;
 const setSalary = (salaryMinor: number) => ok(api.api.salary.$patch({ json: { salaryMinor } }));
 const setExpected = (expectedSalaryOn: string) => ok(api.api.cycle.$patch({ json: { expectedSalaryOn } }));
 
@@ -25,7 +32,7 @@ const setExpected = (expectedSalaryOn: string) => ok(api.api.cycle.$patch({ json
 export function cycleActions({ done }: Toaster) {
   return {
     /** Undo salary day: the old cycle is current again. */
-    undo: (cycleId: string) => undo(cycleId).then((ok) => done(ok, { text: "Salary day undone" })),
+    undo: (cycleId: string) => undoSalaryDay(cycleId).then((ok) => done(ok, { text: "Salary day undone" })),
     salary: (oldMinor: number, newMinor: number) =>
       setSalary(newMinor).then((ok) => done(ok, { text: "Salary changed", undo: () => setSalary(oldMinor) })),
     expected: (oldDay: string, newDay: string, today: string) =>
@@ -215,7 +222,7 @@ export function ThisCycleCard({
                 disabled={undoing === "busy"}
                 onClick={async () => {
                   setUndoing("busy");
-                  const ok = await actions.undo(data.cycle.id);
+                  const ok = await unlessKept(() => actions.undo(data.cycle.id));
                   // On success the reload shows last cycle; this card goes with it.
                   setUndoing(ok ? null : "failed");
                 }}

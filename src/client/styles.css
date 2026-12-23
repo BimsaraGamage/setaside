@@ -529,7 +529,8 @@ header.top {
   justify-content: space-between;
   gap: 0.5rem;
 }
-a.btn.link.grow {
+a.btn.link.grow,
+.sheet a.btn.link {
   justify-content: center;
 }
 fieldset.card {

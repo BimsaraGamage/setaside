@@ -49,6 +49,8 @@ import {
   spend,
 } from "./db/schema";
 import { type Write, writeBatch } from "./fixed-write";
+import { lowerGoals } from "./from-goal";
+import { goalsKept } from "./goals-kept";
 import { json } from "./json";
 import { placeId } from "./place-use";
 import {
@@ -271,6 +273,27 @@ export async function undoRecord(
     any(income, or(ne(income.cycleId, cur.id), ne(income.kind, "salary"))),
   ]);
   return found.some((rows) => rows.length > 0) ? null : close.undo;
+}
+
+/**
+ * What salary day `?2` put in savings (SAB-138): leftover saved, leftover sent to goals, and
+ * its Paid it payments (`?3`, a JSON list of ids) on savings set-asides, a goal's share with its goal.
+ */
+const SAVED_THAT_DAY = `select currency, to_savings_minor as savedMinor, null as goalId, 0 as goalMinor
+    from income where user_id = ?1 and cycle_id = ?2 and to_savings_minor > 0
+  union all select currency, amount_minor, goal_id, amount_minor
+    from savings_movement where user_id = ?1 and cycle_id = ?2
+  union all select p.currency, p.amount_minor, k.goal_id,
+      case when p.currency = k.currency then p.amount_minor else coalesce(p.covers_minor, 0) end
+    from commitment_payment p join commitment k on k.id = p.commitment_id
+    where p.user_id = ?1 and k.user_id = ?1 and k.kind in ('savings', 'savings_payback')
+      and p.id in (select value from json_each(?3))`;
+
+interface SavedRow {
+  currency: string;
+  savedMinor: number;
+  goalId: string | null;
+  goalMinor: number;
 }
 
 /**
@@ -727,9 +750,10 @@ export const salaryDay = new Hono<SignedIn>()
    * made that day, the counting rate typed in step 6, puts back the templates it made, changed or deleted, and
    * reopens last cycle's commitments it paid, carried or dropped (Paid it's
    * payments go too). The old cycle is current again, as it was. `cycleId` is
-   * the cycle to undo, so a second tap can't undo the salary day before it.
+   * the cycle to undo, so a second tap can't undo the salary day before it. What salary day
+   * put in savings goes too, so goals that count on it ask first (SAB-138).
    */
-  .post("/salary-day/undo", json(z.object({ cycleId: z.uuid() })), async (c) => {
+  .post("/salary-day/undo", json(z.object({ cycleId: z.uuid(), lower: lowerGoals })), async (c) => {
     const { db, mine, userId } = c.var;
     const now = await current(c);
     if (!now || now.cycle.id !== c.req.valid("json").cycleId) {
@@ -737,7 +761,20 @@ export const salaryDay = new Hono<SignedIn>()
     }
     const undo = await undoRecord(c, now.cycle);
     if (!undo) return c.json({ error: "too_late" as const }, 409);
-    const writes: BatchItem<"sqlite">[] = [];
+    const { saved } = await readForWrite<{ saved: SavedRow[] }>(c, {
+      saved: [SAVED_THAT_DAY, now.cycle.id, JSON.stringify(undo.payments)],
+    });
+    const kept = await goalsKept(
+      c,
+      saved.map((r) => ({
+        currency: r.currency,
+        amountMinor: -r.savedMinor,
+        goal: r.goalId ? { goalId: r.goalId, amountMinor: -r.goalMinor } : null,
+      })),
+      c.req.valid("json").lower,
+    );
+    if (kept.refused) return c.json(kept.refused, 409);
+    const writes: BatchItem<"sqlite">[] = [...kept.writes];
     for (const id of undo.payments) {
       writes.push(
         db.delete(commitmentPayment).where(and(mine(commitmentPayment), eq(commitmentPayment.id, id))),
@@ -785,7 +822,7 @@ export const salaryDay = new Hono<SignedIn>()
       writes.push(db.delete(pot).where(and(mine(pot), eq(pot.id, id))));
     }
     await db.batch(writes as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
-    return c.json({ ok: true as const });
+    return c.json({ ok: true as const, lowered: kept.lowered });
   })
   /** The salary amount stays editable during the current cycle (item 13, spec 2). */
   .patch("/salary", json(z.object({ salaryMinor: z.number().int() })), async (c) => {

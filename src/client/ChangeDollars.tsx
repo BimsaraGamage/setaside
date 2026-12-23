@@ -3,6 +3,7 @@ import { checkConversion, conversionSplit, formatMoney, parseAmount, parseRate, 
 import { api } from "./api";
 import { currencyContext } from "./CurrencyChoice";
 import { type Conversion, dayLabel, entriesOf, type Ready, useToday } from "./data";
+import { type KeepAsk, keepGoals, raise, unlessKept } from "./GoalsKept";
 import { newId } from "./id";
 import { BackLink } from "./nav";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
@@ -20,7 +21,9 @@ interface ConversionDraft {
 }
 
 const addConversion = (json: ConversionDraft & { id: string }) => ok(api.api.conversions.$post({ json }));
-const removeConversion = (id: string) => ok(api.api.conversions[":id"].$delete({ param: { id } }));
+/** Its rate gain leaves savings with it, so it may ask first (SAB-138). */
+const removeConversion = (id: string, ask: KeepAsk) =>
+  keepGoals(ask, (lower) => api.api.conversions[":id"].$delete({ param: { id }, json: { lower } }));
 
 /** The same conversion again, for Undo of a remove: same id, day and places. */
 const putBack = (c: Conversion) =>
@@ -39,12 +42,17 @@ export function conversionActions({ done }: Toaster) {
     add: (c: ConversionDraft, text: string) => {
       const id = newId();
       return addConversion({ id, ...c }).then((saved) =>
-        done(saved, { text, undo: () => removeConversion(id) }),
+        done(saved, {
+          text,
+          undo: async () => (await removeConversion(id, { title: "Undo this change?", yes: "Undo" })).ok,
+        }),
       );
     },
     /** Removes a conversion of this cycle from the list (SAB-94); Undo puts it back. */
     remove: (c: Conversion) =>
-      removeConversion(c.id).then((ok) => done(ok, { text: "Conversion removed", undo: () => putBack(c) })),
+      removeConversion(c.id, { title: "Remove this conversion?", yes: "Remove" }).then(({ ok, lowered }) =>
+        done(ok, { text: "Conversion removed", undo: async () => (await putBack(c)) && raise(lowered) }),
+      ),
   };
 }
 
@@ -250,7 +258,7 @@ function ConversionList({
                 disabled={busy}
                 onClick={async () => {
                   setBusy(true);
-                  await actions.remove(c);
+                  await unlessKept(() => actions.remove(c));
                   setBusy(false);
                   setOpen(null);
                 }}
