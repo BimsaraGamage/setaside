@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
-import ts from "typescript";
+import { transformWithOxc } from "vite";
 
 // Journey: opening the app while a release goes out (SAB-139, spec 11). For a moment some servers still run the
 // old version and answer a file they do not have with the app's page and status 200. A tiny site stands in for
@@ -13,9 +13,10 @@ test.use({ serviceWorkers: "allow" });
 
 type Release = "old" | "new";
 const worker = readFileSync("src/service-worker.js", "utf8");
-const keepFiles = ts.transpile(readFileSync("src/client/keep-files.ts", "utf8"), {
-  target: ts.ScriptTarget.ES2022,
-  module: ts.ModuleKind.ESNext,
+let keepFiles = "";
+test.beforeAll(async () => {
+  const path = "src/client/keep-files.ts";
+  keepFiles = (await transformWithOxc(readFileSync(path, "utf8"), path)).code;
 });
 const html = readFileSync("index.html", "utf8");
 const guard = html.slice(html.indexOf("<script>"), html.indexOf("</script>") + "</script>".length);
