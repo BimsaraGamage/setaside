@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.60](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.59...setaside-v0.1.60) (2026-12-23)
+
+
+### Features
+
+* **goals:** a goal that shows more than savings hold says so, with a one-tap fix ([#231](https://github.com/BimsaraGamage/setaside/issues/231)) ([9477a49](https://github.com/BimsaraGamage/setaside/commit/9477a49159b1a9182d70596143d64e108b4bc349))
+
 ## [0.1.59](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.58...setaside-v0.1.59) (2026-12-23)
 
 
