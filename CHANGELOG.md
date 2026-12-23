@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.73](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.72...setaside-v0.1.73) (2026-12-23)
+
+
+### Bug Fixes
+
+* **app:** one broken screen no longer blanks the app ([#262](https://github.com/BimsaraGamage/setaside/issues/262)) ([27b9cde](https://github.com/BimsaraGamage/setaside/commit/27b9cde675252d74f299eff00c4413c40ba17b7a))
+
 ## [0.1.72](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.71...setaside-v0.1.72) (2026-12-23)
 
 
