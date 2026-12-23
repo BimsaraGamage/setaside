@@ -534,3 +534,119 @@ test("deleting a savings set-aside whose move a goal counts on asks first", asyn
   await expect(page.getByTestId("savings-total")).toHaveText("Rs 60,000");
   await expect(goalRow(page, "Laptop")).toContainText("Rs 60,000 of");
 });
+
+// SAB-138: a dollar change and Undo salary day ask too; money spent from its goal is undone there first.
+
+test("a goal's share moved and spent since: deleting the move opens the goal, where the spend goes first", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  const share = { id: crypto.randomUUID(), plannedMinor: 2_000_000 };
+  const goal = {
+    id: crypto.randomUUID(),
+    name: "Laptop",
+    targetMinor: 20_000_000,
+    byOn: "2999-01-01",
+    share,
+  };
+  expect((await page.request.post("/api/savings-goals", { data: goal })).ok()).toBe(true);
+  const today = new Date().toISOString().slice(0, 10);
+  const move = { id: crypto.randomUUID(), amountMinor: 2_000_000, paidOn: today };
+  expect((await page.request.post(`/api/commitments/${share.id}/payments`, { data: move })).ok()).toBe(true);
+  const spend = {
+    id: crypto.randomUUID(),
+    kind: "goal_spend",
+    goalId: goal.id,
+    amountMinor: 1_500_000,
+    note: "Deposit",
+  };
+  expect((await page.request.post("/api/savings-movements", { data: spend })).ok()).toBe(true);
+
+  // Refused, with the way out; "Close" stays on the move with no error.
+  await page.goto(`/#Payment/${move.id}`);
+  await page.reload();
+  const del = page.getByRole("button", { name: "Delete", exact: true });
+  await del.click();
+  const sheet = page.getByRole("dialog", { name: "Delete this move?" });
+  await expect(sheet).toContainText(
+    "Rs 15,000 of this was already spent from Laptop. Undo that spend first.",
+  );
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(del).toBeEnabled();
+  await expect(page.getByText("Not saved.")).toHaveCount(0);
+
+  // The goal's page: the spend is there, and goes with a tap; its Undo puts it back.
+  await del.click();
+  await sheet.getByRole("link", { name: "Open Laptop" }).click();
+  await expect(sheet).toHaveCount(0);
+  const out = page.getByTestId("goal-out").filter({ hasText: "Rs 15,000" });
+  await expect(out).toHaveAttribute("aria-expanded", "false");
+  await out.click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Spend removed");
+  await expect(out).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(out).toHaveCount(1);
+  await out.click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(out).toHaveCount(0);
+
+  // Now the move goes, in one tap.
+  await page.goto(`/#Payment/${move.id}`);
+  await del.click();
+  await expect(page.getByRole("status")).toContainText("Payment deleted");
+  await page.goto("/#Savings");
+  await expect(page.getByTestId("savings-total")).toHaveText("Rs 0");
+  await expect(goalRow(page, "Laptop")).toContainText("Rs 0 of");
+  await expect(page.getByTestId("goals-over")).toHaveCount(0);
+});
+
+test("Undo salary day asks when a goal counts on the leftover saved that day", async ({ page }) => {
+  await signInFreshToToday(page);
+  const { Laptop } = await savingsAndGoals(page, 1_000_000, { Laptop: 1_000_000 });
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const salaryDay = {
+    cycleId: crypto.randomUUID(),
+    incomeId: crypto.randomUUID(),
+    salaryMinor: 20_000_000,
+    receivedOn: day(0),
+    expectedSalaryOn: day(30),
+    commitments: [],
+    pots: [],
+    goalSends: [],
+    close: {
+      closeId: crypto.randomUUID(),
+      leftoverIncomeId: crypto.randomUUID(),
+      salaryCloseId: crypto.randomUUID(),
+      salaryLeftoverIncomeId: crypto.randomUUID(),
+      unpaid: [],
+      inHandMinor: null,
+      toSavingsMinor: 3_000_000,
+      overspend: null,
+    },
+  };
+  expect((await page.request.post("/api/salary-day", { data: salaryDay })).ok()).toBe(true);
+  await holdsNow(page, Laptop, 3_500_000);
+  await page.goto("/#Plan");
+  await page.reload();
+  const thisCycle = page.getByRole("region", { name: "This cycle" });
+  const undo = thisCycle.getByRole("button", { name: "Undo salary day" });
+  await undo.click();
+  await undo.click();
+  const ask = page.getByRole("dialog", { name: "Undo salary day?" });
+  await expect(ask).toContainText("Rs 25,000 of it is counted in Laptop.");
+  await ask.getByRole("button", { name: "Keep it" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(thisCycle.getByTestId("salary-amount")).toHaveText("Rs 200,000");
+  await expect(page.getByRole("status")).toHaveCount(0);
+
+  await undo.click();
+  await undo.click();
+  await ask.getByRole("button", { name: "Undo, and Laptop goes to Rs 10,000" }).click();
+  await expect(page.getByRole("status")).toContainText("Salary day undone");
+  await expect(thisCycle.getByTestId("salary-amount")).toHaveCount(0);
+  await page.goto("/#Savings");
+  await expect(page.getByTestId("savings-total")).toHaveText("Rs 10,000");
+  await expect(page.getByTestId("goals-over")).toHaveCount(0);
+});

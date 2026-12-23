@@ -95,6 +95,58 @@ test("change dollars: the rate got becomes the counting rate, and this cycle's c
   await expect(page.getByLabel(/LKR for 1 USD/)).toHaveValue("320");
 });
 
+// SAB-138: a rate gain is in savings, so a goal may count on it.
+test("removing a dollar change whose rate gain a goal counts on asks first", async ({ page }) => {
+  await signInFresh(page);
+  await page.getByLabel("Spending currency").selectOption("LKR");
+  await page.getByLabel("Salary currency").selectOption("USD");
+  await page.getByLabel("Usual pay day").selectOption("25");
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByLabel("Amount (LKR)").fill("10000");
+  await page.getByLabel("Amount (USD)").fill("100");
+  await page.getByLabel(/Counting rate/).fill("300");
+  for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByTestId("free-money")).toHaveText("Rs 40,000");
+
+  // A bill needs all $100 at Rs 300; changed at Rs 400, Rs 10,000 is a gain and goes to savings.
+  const dueOn = new Date().toISOString().slice(0, 10);
+  const bill = { id: crypto.randomUUID(), name: "Rent", plannedMinor: 4_000_000, dueOn };
+  expect((await page.request.post("/api/commitments", { data: bill })).ok()).toBe(true);
+  const change = { id: crypto.randomUUID(), givenMinor: 10_000, receivedMinor: 4_000_000, doneOn: dueOn };
+  expect((await page.request.post("/api/conversions", { data: change })).ok()).toBe(true);
+  const goal = {
+    id: crypto.randomUUID(),
+    name: "Laptop",
+    targetMinor: 20_000_000,
+    byOn: "2999-01-01",
+    startMinor: 600_000,
+  };
+  expect((await page.request.post("/api/savings-goals", { data: goal })).ok()).toBe(true);
+
+  await page.goto("/#ChangeDollars");
+  await page.reload();
+  const list = page.getByRole("region", { name: "This cycle's conversions" });
+  const row = list.getByRole("button", { name: /\$100 → Rs 40,000/ });
+  await row.click();
+  await list.getByRole("button", { name: "Remove" }).click();
+  const ask = page.getByRole("dialog", { name: "Remove this conversion?" });
+  await expect(ask).toContainText("Rs 6,000 of it is counted in Laptop.");
+  await ask.getByRole("button", { name: "Keep it" }).click();
+  await expect(ask).toHaveCount(0);
+  await row.click();
+  await list.getByRole("button", { name: "Remove" }).click();
+  await ask.getByRole("button", { name: "Remove, and Laptop goes to Rs 0" }).click();
+  await expect(page.getByRole("status")).toContainText("Conversion removed");
+
+  // One Undo puts the change and the goal back.
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(row).toBeVisible();
+  await page.goto("/#Savings");
+  await expect(page.getByTestId("savings-total")).toHaveText("Rs 10,000");
+  await expect(page.getByTestId("goal")).toContainText("Rs 6,000 of");
+});
+
 test("salary day step 6: a new counting rate counts in the summary and becomes the counting rate", async ({
   page,
 }) => {
