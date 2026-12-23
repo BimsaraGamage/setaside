@@ -11,6 +11,7 @@ import {
   sendShared,
   useBankAsks,
 } from "./BankAsks";
+import { BrokenApp, BrokenScreen, BrokenSheet, Drawn, Guard } from "./Broken";
 import { CardPage, cardActions } from "./Cards";
 import { ChangeDollarsPage, conversionActions } from "./ChangeDollars";
 import { commitmentActions } from "./commitment-actions";
@@ -21,7 +22,7 @@ import { FeedbackHost, openFeedback } from "./Feedback";
 import { FirstUse } from "./FirstUse";
 import { freeMoneyActions, UseFreeMoneyPage } from "./FreeMoney";
 import { GoalPage, GoalSpendPage, goalActions } from "./Goals";
-import { GoalsKept } from "./GoalsKept";
+import { GoalsKept, keepAsIs } from "./GoalsKept";
 import { IncomesPage } from "./Incomes";
 import { BackLink, showSpot } from "./nav";
 import { agoLabel, clearCopy, readCopy } from "./offline-copy";
@@ -99,6 +100,12 @@ export function App() {
     session.refetch();
   };
 
+  const signedIn = (userId: string) => (
+    <Guard fallback={(retry) => <BrokenApp userId={userId} retry={retry} />}>
+      <SignedIn userId={userId} onSignedOut={signedOut} />
+    </Guard>
+  );
+
   const noSession = !session.isPending && !session.data && !session.error;
   useEffect(() => {
     // The server says nobody is signed in (session ended or revoked): the saved copy goes too.
@@ -109,10 +116,10 @@ export function App() {
   if (!session.data) {
     // The sign-in couldn't be checked (no connection): the phone's saved copy, if any (item 23, spec 11).
     const copy = session.error ? readCopy() : null;
-    if (copy) return <SignedIn userId={copy.userId} onSignedOut={signedOut} />;
+    if (copy) return signedIn(copy.userId);
     return <SignIn onSignedIn={() => session.refetch()} />;
   }
-  return <SignedIn userId={session.data.user.id} onSignedOut={signedOut} />;
+  return signedIn(session.data.user.id);
 }
 
 /**
@@ -299,46 +306,37 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
   const edit = (editing: Spend, today: string) => setSheet({ today, editing });
   const { tab, id, extra } = route;
   const isPage = tab in pages;
-  const editing = tab === "Commitment" && id ? ready.commitments.find((c) => c.id === id) : undefined;
-  // "#Pay/<commitment id>" pays it; "#Payment/<payment id>" changes that payment.
-  const payFor =
-    tab === "Pay"
-      ? ready.commitments.find((c) => c.id === id)
-      : tab === "Payment"
-        ? ready.commitments.find((c) => c.payments.some((p) => p.id === id))
+  /** The screen itself, drawn inside its guard (SAB-143): one that fails leaves the tabs and the rest working. */
+  const screen = () => {
+    const editing = tab === "Commitment" && id ? ready.commitments.find((c) => c.id === id) : undefined;
+    // "#Pay/<commitment id>" pays it; "#Payment/<payment id>" changes that payment.
+    const payFor =
+      tab === "Pay"
+        ? ready.commitments.find((c) => c.id === id)
+        : tab === "Payment"
+          ? ready.commitments.find((c) => c.payments.some((p) => p.id === id))
+          : undefined;
+    const payment = tab === "Payment" ? payFor?.payments.find((p) => p.id === id) : undefined;
+    // "#Pot" and "#Pot/new/<starter name>" make a pot; "#Pot/<id>" opens one.
+    const newPot = tab === "Pot" && (!id || id === "new");
+    const pot = tab === "Pot" && !newPot ? ready.pots.find((p) => p.id === id) : undefined;
+    // "#Card" adds a card; "#Card/<id>" opens one (item 18).
+    const card = tab === "Card" && id ? ready.cards.find((k) => k.id === id) : undefined;
+    // "#Place" adds a place; "#Place/<id>" opens one (ticket SAB-50).
+    const place = tab === "Place" && id ? ready.places.find((p) => p.id === id) : undefined;
+    // "#Goal" makes a savings goal; "#Goal/<id>" opens one (SAB-68).
+    const goal =
+      (tab === "Goal" || tab === "GoalSpend" || tab === "UseFreeMoney") && id
+        ? ready.goals.find((g) => g.id === id)
         : undefined;
-  const payment = tab === "Payment" ? payFor?.payments.find((p) => p.id === id) : undefined;
-  // "#Pot" and "#Pot/new/<starter name>" make a pot; "#Pot/<id>" opens one.
-  const newPot = tab === "Pot" && (!id || id === "new");
-  const pot = tab === "Pot" && !newPot ? ready.pots.find((p) => p.id === id) : undefined;
-  // "#Card" adds a card; "#Card/<id>" opens one (item 18).
-  const card = tab === "Card" && id ? ready.cards.find((k) => k.id === id) : undefined;
-  // "#Place" adds a place; "#Place/<id>" opens one (ticket SAB-50).
-  const place = tab === "Place" && id ? ready.places.find((p) => p.id === id) : undefined;
-  // "#Goal" makes a savings goal; "#Goal/<id>" opens one (SAB-68).
-  const goal =
-    (tab === "Goal" || tab === "GoalSpend" || tab === "UseFreeMoney") && id
-      ? ready.goals.find((g) => g.id === id)
-      : undefined;
-  // "#Instalments" makes a plan; "#Instalments/<id>" opens one (item 19).
-  const plan = tab === "Instalments" && id ? ready.plans.find((p) => p.id === id) : undefined;
-  // "#Person/<id>" opens one person entry (item 20).
-  const person = tab === "Person" && id ? ready.people.find((p) => p.id === id) : undefined;
-  // "#SplitBill/<id>" opens one split bill (SAB-100).
-  const bill = tab === "SplitBill" && id ? ready.splits?.find((b) => b.id === id) : undefined;
-  const toast = toaster.toast;
-  return (
-    <>
-      <main className={isPage ? "with-tabs page" : "with-tabs"}>
-        <UpdateBar />
-        {(stale || waiting(unsent.state).length > 0) && (
-          <OfflineBar
-            stale={stale}
-            unsent={waiting(unsent.state).length}
-            signIn={unsent.state.signIn}
-            onRetry={reload}
-          />
-        )}
+    // "#Instalments" makes a plan; "#Instalments/<id>" opens one (item 19).
+    const plan = tab === "Instalments" && id ? ready.plans.find((p) => p.id === id) : undefined;
+    // "#Person/<id>" opens one person entry (item 20).
+    const person = tab === "Person" && id ? ready.people.find((p) => p.id === id) : undefined;
+    // "#SplitBill/<id>" opens one split bill (SAB-100).
+    const bill = tab === "SplitBill" && id ? ready.splits?.find((b) => b.id === id) : undefined;
+    return (
+      <>
         {tab === "Today" && (
           <Today
             data={ready}
@@ -529,11 +527,30 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
           ))}
         {tab === "ChangeDollars" && <ChangeDollarsPage data={ready} actions={conversions} onRate={reload} />}
         {tab === "Settings" && (
-          <Settings userId={userId} settings={data.settings} onChanged={reload} onSignedOut={onSignedOut} />
+          <Settings userId={userId} settings={ready.settings} onChanged={reload} onSignedOut={onSignedOut} />
         )}
         {tab === "Past" && <PastList data={ready} />}
         {tab === "PastCycle" && id && <PastCyclePage key={id} data={ready} id={id} />}
         {tab === "DayCheck" && <DayCheckPage data={ready} day={id} />}
+      </>
+    );
+  };
+  const toast = toaster.toast;
+  return (
+    <>
+      <main className={isPage ? "with-tabs page" : "with-tabs"}>
+        <UpdateBar />
+        {(stale || waiting(unsent.state).length > 0) && (
+          <OfflineBar
+            stale={stale}
+            unsent={waiting(unsent.state).length}
+            signIn={unsent.state.signIn}
+            onRetry={reload}
+          />
+        )}
+        <Guard retryOn={served} fallback={(retry) => <BrokenScreen retry={retry} />}>
+          <Drawn draw={screen} />
+        </Guard>
       </main>
       <nav className="tabs" aria-label="Main" hidden={isPage}>
         {tabs.map((t) => (
@@ -543,39 +560,43 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
         ))}
       </nav>
       {sheet && (
-        <SpendSheet
-          data={ready}
-          today={sheet.today}
-          editing={sheet.editing}
-          prefill={sheet.prefill}
-          actions={spends}
-          offline={offline}
-          onTell={() => {
-            setTell({ today: sheet.today });
-            setSheet(null);
-          }}
-          onClose={() => {
-            setSheet(null);
-            if (sheet.prefill?.id) void bank.reload();
-          }}
-        />
+        <Guard fallback={() => <BrokenSheet onClose={() => setSheet(null)} />}>
+          <SpendSheet
+            data={ready}
+            today={sheet.today}
+            editing={sheet.editing}
+            prefill={sheet.prefill}
+            actions={spends}
+            offline={offline}
+            onTell={() => {
+              setTell({ today: sheet.today });
+              setSheet(null);
+            }}
+            onClose={() => {
+              setSheet(null);
+              if (sheet.prefill?.id) void bank.reload();
+            }}
+          />
+        </Guard>
       )}
       {tell && (
-        <TellIt
-          data={ready}
-          today={tell.today}
-          spends={spends}
-          commitments={commitments}
-          savings={savings}
-          people={people}
-          places={places}
-          pots={pots}
-          onSpendForm={(prefill) => {
-            setSheet({ today: tell.today, prefill });
-            setTell(null);
-          }}
-          onClose={() => setTell(null)}
-        />
+        <Guard fallback={() => <BrokenSheet onClose={() => setTell(null)} />}>
+          <TellIt
+            data={ready}
+            today={tell.today}
+            spends={spends}
+            commitments={commitments}
+            savings={savings}
+            people={people}
+            places={places}
+            pots={pots}
+            onSpendForm={(prefill) => {
+              setSheet({ today: tell.today, prefill });
+              setTell(null);
+            }}
+            onClose={() => setTell(null)}
+          />
+        </Guard>
       )}
       {toast && (
         <div className="toast" role="status">
@@ -599,12 +620,25 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
           )}
         </div>
       )}
-      <GoalsKept />
-      <FeedbackHost
-        today={served ?? null}
-        unsent={waiting(unsent.state).length}
-        onSent={() => toaster.say("Thanks, saved")}
-      />
+      <Guard
+        fallback={(retry) => (
+          <BrokenSheet
+            onClose={() => {
+              keepAsIs();
+              retry();
+            }}
+          />
+        )}
+      >
+        <GoalsKept />
+      </Guard>
+      <Guard fallback={(retry) => <BrokenSheet onClose={retry} feedback={false} />}>
+        <FeedbackHost
+          today={served ?? null}
+          unsent={waiting(unsent.state).length}
+          onSent={() => toaster.say("Thanks, saved")}
+        />
+      </Guard>
     </>
   );
 }

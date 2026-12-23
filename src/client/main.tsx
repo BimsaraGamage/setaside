@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { BrokenApp, Guard } from "./Broken";
 import "./styles.css";
 import { startBack } from "./nav";
 import { startTrail } from "./trail";
@@ -14,7 +15,9 @@ const root = document.getElementById("root");
 if (!root) throw new Error("missing #root");
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <Guard fallback={(retry) => <BrokenApp retry={retry} />}>
+      <App />
+    </Guard>
   </StrictMode>,
 );
 
