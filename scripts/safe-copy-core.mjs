@@ -5,23 +5,45 @@ import { DatabaseSync } from "node:sqlite";
 
 /** D1 refuses a statement over 100,000 bytes; stay well under it. */
 const MAX_STATEMENT = 90_000;
-/** Characters per piece of a long text: at most 4 bytes each, and a quote is written twice. */
-const PIECE = 20_000;
+/** Characters per piece of a long text: at most 4 bytes each, and each byte is two letters when written as hex. */
+const PIECE = 10_000;
 const KEEP_DAYS = 14;
 const KEEP_MONTHS = 12;
 
 const q = (name) => `"${name.replaceAll('"', '""')}"`;
 const bytes = (text) => Buffer.byteLength(text);
 
+/** A text as SQL that has no NUL character in it: SQLite stops reading a statement there. */
+const asHex = (text) => `CAST(X'${Buffer.from(text).toString("hex")}' AS TEXT)`;
+
+/** An export writes a NUL inside a text as it is; one such text would make the whole file unreadable. */
+const withoutNul = (sql) =>
+  sql.includes("\0")
+    ? sql.replace(/"[^"]*"|--[^\n]*|'[^']*(?:''[^']*)*'/g, (part) =>
+        part[0] === "'" && part.includes("\0") ? asHex(part.slice(1, -1).replaceAll("''", "'")) : part,
+      )
+    : sql;
+
+/** What SQLite may be quoted on. Its full words can hold a piece of somebody's text, and they end up in a log. */
+const SAFE_WORDS = [
+  "unrecognized token",
+  "syntax error",
+  "incomplete input",
+  "no such table",
+  "no such column",
+  "already exists",
+  "constraint failed",
+];
+
 /** Opens an export (or any SQL text) in memory. */
 export function open(sql) {
   const db = new DatabaseSync(":memory:", { enableForeignKeyConstraints: false });
   try {
-    db.exec(sql);
+    db.exec(withoutNul(sql));
   } catch (e) {
     db.close();
-    // Only SQLite's own words: a failing statement can hold somebody's data.
-    throw new Error(`the export does not load: ${String(e.message).slice(0, 120)}`);
+    const words = SAFE_WORDS.find((w) => String(e.message).includes(w)) ?? "another error";
+    throw new Error(`the export does not load: ${words} (SQLite ${e.errcode ?? "?"})`);
   }
   return db;
 }
@@ -93,7 +115,7 @@ function literal(value) {
   if (typeof value === "bigint") return String(value);
   // A real number stays one: SQLite would read "5" back as an integer in a column with no type.
   if (typeof value === "number") return Number.isInteger(value) ? value.toExponential() : String(value);
-  if (value.includes("\0")) throw new Error("a text with a NUL character");
+  if (value.includes("\0")) return asHex(value);
   return `'${value.replaceAll("'", "''")}'`;
 }
 

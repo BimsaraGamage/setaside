@@ -41,6 +41,7 @@ const NOTES = [
   "back\\slash",
   "-- not a comment;",
   "",
+  "nul \0 in it",
 ];
 /** As big as a feedback picture may be. */
 const picture = (letter: string) => `data:image/webp;base64,${letter.repeat(400_000)}`;
@@ -84,7 +85,7 @@ function madeUp(): string[] {
     );
   };
   NOTES.forEach((note, i) => {
-    again("spend", { id: text(`spend ${i}`), note: text(note) });
+    again("spend", { id: text(`spend ${i}`), note: text(note).replaceAll("\0", "'||char(0)||'") });
   });
   return out;
 }
@@ -131,6 +132,11 @@ describe("what counts as a whole copy", () => {
     expect(words).toContain("rows point to a row that is not there");
 
     expect(core.checkCopy(core.open(""), migrations)).toEqual(["no table d1_migrations"]);
+    // Its words go in a log: never a piece of somebody's text.
+    for (const sql of ["INSERT INTO spend VALUES ('secret", "secret", "SELECT 1 secret secret"]) {
+      expect(() => core.open(sql)).toThrow(/^the export does not load: [a-z ]+ \(SQLite \d+\)$/);
+      expect(() => core.open(sql)).not.toThrow(/secret/);
+    }
     expect(() => core.open("INSERT INTO spend VALUES ('secret")).toThrow(/does not load/);
   });
 
@@ -164,11 +170,24 @@ describe("putting it back", () => {
     expect(core.differences(db, back)).toEqual(["t: rows differ (1 and 1)"]);
   });
 
+  it("takes texts with a NUL character, also one of nothing else", () => {
+    const db = core.open(`CREATE TABLE "it's" (id text primary key, note text); -- it's
+      INSERT INTO "it's" VALUES ('a','O''Brien\0'';tea'),('b','${"\0".repeat(200_000)}'),('c','සිං\0හල');`);
+    expect(db.prepare(`select note from "it's" where id <> 'b' order by id`).all()).toEqual([
+      { note: "O'Brien\0';tea" },
+      { note: "සිං\0හල" },
+    ]);
+    const sql: string = core.putBackSql(db);
+    expect(sql).not.toContain("\0");
+    for (const line of sql.split(";\n")) expect(Buffer.byteLength(line)).toBeLessThan(100_000);
+    expect(core.differences(db, core.open(sql))).toEqual([]);
+  });
+
   it("says what differs without showing it", () => {
     const [a, b] = [whole(), whole()];
     b.exec("UPDATE spend SET note = 'private words' WHERE id = 'spend 1'; DROP TABLE pot_allocation");
     const found = core.differences(a, b);
-    expect(found).toContain("spend: rows differ (12 and 12)");
+    expect(found).toContain("spend: rows differ (13 and 13)");
     expect(found).toContain("table pot_allocation: not the same shape");
     expect(found.join()).not.toContain("private words");
   });
@@ -376,8 +395,23 @@ describe("the whole way, out and in", { timeout: 240_000 }, () => {
     );
     const ended = new Promise((done) => run.on("close", done));
     while (readdirSync(at("memory")).length === 0) await new Promise((r) => setTimeout(r, 20));
+    // wrangler has a second process that does the work; both must be gone, or it could write after the clean-up.
+    const under = (pid: number): number[] =>
+      readFileSync(`/proc/${pid}/task/${pid}/children`, "utf8")
+        .split(" ")
+        .filter(Boolean)
+        .flatMap((p) => [Number(p), ...under(Number(p))]);
+    let started: number[] = [];
+    while (started.length < 2) {
+      await new Promise((r) => setTimeout(r, 20));
+      started = under(run.pid as number);
+    }
     run.kill("SIGTERM");
     expect(await ended).toBe(143);
+    const alive = started.filter(
+      (p) => existsSync(`/proc/${p}/stat`) && !/\) Z /.test(readFileSync(`/proc/${p}/stat`, "utf8")),
+    );
+    expect(alive).toEqual([]);
     expect(readdirSync(at("memory"))).toEqual([]);
     expect(readFileSync(at("copies/last-error"), "utf8")).toBe("stopped (SIGTERM)\n");
   });

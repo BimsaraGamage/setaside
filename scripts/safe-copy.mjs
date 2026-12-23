@@ -65,10 +65,22 @@ for (const [signal, code] of [
   ["SIGHUP", 129],
 ]) {
   process.on(signal, () => {
-    child?.kill("SIGKILL");
     fail(new Error(`stopped (${signal})`));
-    process.exit(code);
+    if (!child) process.exit(code);
+    // The folder is deleted on exit, so nothing may still be writing in it.
+    child.on("close", () => process.exit(code));
+    setTimeout(() => process.exit(code), 5000);
+    killAll();
   });
+}
+
+/** Stops the command and whatever it started: wrangler runs its real work in a second process. */
+function killAll() {
+  try {
+    if (child?.pid) process.kill(-child.pid, "SIGKILL");
+  } catch {
+    // already gone
+  }
 }
 
 function fail(error) {
@@ -81,13 +93,18 @@ function fail(error) {
   }
 }
 
-/** Runs a command; its output only comes back in the error, without links. Resolves with stdout. */
+/** Runs a command in a process group of its own; its output only comes back in the error, without links. Resolves with stdout. */
 function run(what, cmd, args, { input, env, timeout } = {}) {
   return new Promise((done, bad) => {
-    child = spawn(cmd, args, { cwd: repo, env: env ?? process.env, stdio: ["pipe", "pipe", "pipe"] });
+    child = spawn(cmd, args, {
+      cwd: repo,
+      env: env ?? process.env,
+      stdio: ["pipe", "pipe", "pipe"],
+      detached: true,
+    });
     const out = [];
     let words = "";
-    const timer = timeout && setTimeout(() => child.kill("SIGKILL"), timeout);
+    const timer = timeout && setTimeout(killAll, timeout);
     child.stdout.on("data", (d) => out.push(d));
     child.stderr.on("data", (d) => {
       words = (words + d).slice(-4000);
@@ -96,10 +113,12 @@ function run(what, cmd, args, { input, env, timeout } = {}) {
     child.stdin.end(input);
     child.on("error", (e) => {
       clearTimeout(timer);
+      child = undefined;
       bad(e);
     });
     child.on("close", (code, signal) => {
       clearTimeout(timer);
+      child = undefined;
       if (code === 0) return done(Buffer.concat(out));
       bad(new Error(`${what}: ${words.trim() || (signal ?? `exit ${code}`)}`));
     });
