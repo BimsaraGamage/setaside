@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.62](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.61...setaside-v0.1.62) (2026-12-23)
+
+
+### Features
+
+* **goals:** undo, edits and deletes ask first when a goal counts on the money ([#235](https://github.com/BimsaraGamage/setaside/issues/235)) ([2e30836](https://github.com/BimsaraGamage/setaside/commit/2e30836da069674bbf00c87204c402955c7d8755))
+
 ## [0.1.61](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.60...setaside-v0.1.61) (2026-12-23)
 
 
