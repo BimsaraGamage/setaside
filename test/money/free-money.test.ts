@@ -280,6 +280,51 @@ describe("not enough on the Move page (movableNowMinor)", () => {
     expect(shortMinor(two(0, 100_00, { commitments: [bill(3_600_000)] }), C)).toBe(600_000);
     expect(shortMinor(two(5_000_000, 0, { commitments: [bill(10_00, { currency: D })] }), D)).toBe(10_00);
   });
+
+  it("a dollar share leaves the dollars the rupee set-asides need", () => {
+    const share = bill(250_00, { currency: D, kind: "savings" });
+    // $300 in, $250 share; Rs 60,000 of bills with no rupees need $200: $100 can move.
+    const e = two(0, 300_00, { commitments: [share, bill(6_000_000)] });
+    expect(freeMoney(e)).toBeLessThan(0);
+    expect(movableNowMinor(e, share)).toBe(100_00);
+    // Rupees that cover part of the bills leave more: Rs 30,000 short needs $100.
+    expect(movableNowMinor(two(3_000_000, 300_00, { commitments: [share, bill(6_000_000)] }), share)).toBe(
+      200_00,
+    );
+    // Dollars short too ($200 in), or the bills need every dollar.
+    expect(movableNowMinor(two(0, 200_00, { commitments: [share, bill(3_000_000)] }), share)).toBe(100_00);
+    expect(movableNowMinor(two(0, 200_00, { commitments: [share, bill(9_000_000)] }), share)).toBe(0);
+    // Enough for all of it.
+    expect(movableNowMinor(two(0, 450_00, { commitments: [share, bill(6_000_000)] }), share)).toBe(250_00);
+    // No rate to cover rupees at: none is known to be spare.
+    const noRate = { ...e, countingRate: null, reserveRate: null };
+    expect(movableNowMinor(noRate, share)).toBe(0);
+  });
+
+  it("moving what it says and keeping the rest for later leaves every other set-aside covered", () => {
+    const n = (max: number) => fc.integer({ min: 0, max });
+    fc.assert(
+      fc.property(
+        n(9_000_000),
+        n(500_00),
+        n(9_000_000),
+        n(200_00),
+        n(400_00),
+        (rs, usd, rsBill, usdBill, want) => {
+          const others = [bill(rsBill), bill(usdBill, { currency: D })];
+          const share = bill(want, { currency: D, kind: "savings" });
+          const can = movableNowMinor(two(rs, usd, { commitments: [...others, share] }), share);
+          // Covered: no dollars past the dollars held, and rupees short covered by the rest. Rupees never cover dollars.
+          const covered = (minor: number) => {
+            const e = two(rs, usd, { commitments: [...others, bill(minor, { currency: D })] });
+            return freeIn(e, D) >= 0 && freeMoney(e) >= 0;
+          };
+          if (can > 0) expect(covered(can)).toBe(true);
+          if (can < want) expect(covered(can + 1)).toBe(false);
+        },
+      ),
+    );
+  });
 });
 
 describe("the preview before sending (afterFreeSend)", () => {

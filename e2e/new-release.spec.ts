@@ -5,6 +5,9 @@ import { signInFreshToToday } from "./helpers";
 // answering every API call with a later build than the page's; coming back to the front is the
 // visibilitychange event the phone sends when the app is opened again.
 
+// A request still on its way through the route when a test ends must not fail the run.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 /** Every API answer from now on names a build far in the future. */
 async function newReleaseLive(page: Page) {
   await page.route("**/api/**", async (route) => {
