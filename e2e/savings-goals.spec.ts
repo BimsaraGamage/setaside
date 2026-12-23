@@ -531,7 +531,7 @@ test("changing and deleting an income goals count on: which goal, several, and o
 test("deleting a savings set-aside whose move a goal counts on asks first", async ({ page }) => {
   await signInFreshToToday(page);
   const c = { id: crypto.randomUUID(), kind: "savings", name: "Rainy day", plannedMinor: 1_000_000 };
-  const dueOn = new Date().toISOString().slice(0, 10);
+  const dueOn = new Date().toLocaleDateString("sv");
   expect((await page.request.post("/api/commitments", { data: { ...c, dueOn } })).ok()).toBe(true);
   const move = { id: crypto.randomUUID(), amountMinor: 1_000_000, paidOn: dueOn };
   expect((await page.request.post(`/api/commitments/${c.id}/payments`, { data: move })).ok()).toBe(true);
@@ -565,7 +565,7 @@ test("a goal's share moved and spent since: deleting the move opens the goal, wh
     share,
   };
   expect((await page.request.post("/api/savings-goals", { data: goal })).ok()).toBe(true);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString("sv");
   const move = { id: crypto.randomUUID(), amountMinor: 2_000_000, paidOn: today };
   expect((await page.request.post(`/api/commitments/${share.id}/payments`, { data: move })).ok()).toBe(true);
   const spend = {
@@ -620,7 +620,7 @@ test("a goal's share moved and spent since: deleting the move opens the goal, wh
 test("Undo salary day asks when a goal counts on the leftover saved that day", async ({ page }) => {
   await signInFreshToToday(page);
   const { Laptop } = await savingsAndGoals(page, 1_000_000, { Laptop: 1_000_000 });
-  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString("sv");
   const salaryDay = {
     cycleId: crypto.randomUUID(),
     incomeId: crypto.randomUUID(),
