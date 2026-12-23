@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   addMonths,
@@ -195,8 +195,8 @@ describe("each cycle's payment (spec 9)", () => {
     expect(planDrafts([last], "2026-11-25", "2026-12-25", { pl1: 1_000_000 })).toEqual([]);
   });
 
-  it("whatever is skipped, the plan is always paid in full in the end", () => {
-    fc.assert(
+  it("whatever is skipped, the plan is always paid in full in the end", async () => {
+    await fc.assert(
       fc.property(fc.array(fc.boolean(), { minLength: 1, maxLength: 40 }), (skips) => {
         let p = { ...phone, paymentCount: 5, priceMinor: 4_000_000 };
         for (const skip of skips) {

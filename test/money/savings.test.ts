@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   addDays,
@@ -125,8 +125,8 @@ describe("savings total (spec 5)", () => {
     expect(savingsTotal([], "LKR")).toBe(0);
   });
 
-  it("money only moves: free money plus savings stays the same however income is split", () => {
-    fc.assert(
+  it("money only moves: free money plus savings stays the same however income is split", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 1_000_000_000 }),
         fc.integer({ min: 0, max: 100 }),

@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   type CycleEntries,
@@ -127,9 +127,9 @@ describe("free before goals", () => {
     expect(freeBeforeGoals(two(1_000_000, 300_00, [share(50_00, { currency: D })], null))).toBeNull();
   });
 
-  it("one currency: always free money plus what is still to move; free money and today never change", () => {
+  it("one currency: always free money plus what is still to move; free money and today never change", async () => {
     const amount = fc.integer({ min: 0, max: 20_000_000 });
-    fc.assert(
+    await fc.assert(
       fc.property(amount, amount, amount, amount, (held, rent, planned, paid) => {
         const e = base(held, [bill(rent), share(planned, moved(paid))]);
         const before = structuredClone(e);
@@ -144,10 +144,10 @@ describe("free before goals", () => {
     );
   });
 
-  it("two currencies: never less than free money", () => {
+  it("two currencies: never less than free money", async () => {
     const rupees = fc.integer({ min: 0, max: 20_000_000 });
     const dollars = fc.integer({ min: 0, max: 100_000 });
-    fc.assert(
+    await fc.assert(
       fc.property(rupees, dollars, rupees, dollars, rupees, (lkr, usd, rent, usdShare, lkrShare) => {
         const e = two(lkr, usd, [bill(rent), share(usdShare, { currency: D }), share(lkrShare)]);
         const r = freeBeforeGoals(e);

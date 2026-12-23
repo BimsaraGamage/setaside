@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   type CycleEntries,
@@ -153,8 +153,8 @@ describe("free money with pots adds up (spec 4, random checks)", () => {
       return cycle(pots, spends);
     });
 
-  it("income = free money + money still in pots in use + every spend", () => {
-    fc.assert(
+  it("income = free money + money still in pots in use + every spend", async () => {
+    await fc.assert(
       fc.property(entries, (e) => {
         const pots = e.pots ?? [];
         const stillInPots = pots
@@ -167,8 +167,8 @@ describe("free money with pots adds up (spec 4, random checks)", () => {
     );
   });
 
-  it("spent today against the allowance is never more than today's spends", () => {
-    fc.assert(
+  it("spent today against the allowance is never more than today's spends", async () => {
+    await fc.assert(
       fc.property(entries, (e) => {
         const v = todayView(e, TODAY);
         const all = e.spends.filter((s) => s.spentOn === TODAY).reduce((n, s) => n + s.amountMinor, 0);
@@ -179,8 +179,8 @@ describe("free money with pots adds up (spec 4, random checks)", () => {
     );
   });
 
-  it("stopping a pot never lowers free money", () => {
-    fc.assert(
+  it("stopping a pot never lowers free money", async () => {
+    await fc.assert(
       fc.property(entries, (e) => {
         for (const p of e.pots ?? []) {
           const stopped = { ...e, pots: e.pots?.map((q) => (q.id === p.id ? { ...q, archived: true } : q)) };

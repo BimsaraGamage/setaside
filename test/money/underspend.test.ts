@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   addDays,
@@ -158,8 +158,8 @@ describe("underspend question (spec 7)", () => {
     expect(today.verdict).toEqual({ kind: "tight" });
   });
 
-  it("Spread answers everywhere give the same allowances as no answers (property)", () => {
-    fc.assert(
+  it("Spread answers everywhere give the same allowances as no answers (property)", async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.tuple(fc.integer({ min: 1, max: 9 }), fc.integer({ min: 1, max: 2_000_000 }))),
         (raw) => {
@@ -179,8 +179,8 @@ describe("underspend question (spec 7)", () => {
     );
   });
 
-  it("Add to today gives at most the unspent money more than Spread, and never changes free money (property)", () => {
-    fc.assert(
+  it("Add to today gives at most the unspent money more than Spread, and never changes free money (property)", async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.tuple(fc.integer({ min: 1, max: 9 }), fc.integer({ min: 1, max: 2_000_000 }))),
         fc.integer({ min: 2, max: 9 }),

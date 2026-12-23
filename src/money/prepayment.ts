@@ -31,13 +31,7 @@ export interface PrepaymentInput {
 }
 
 export type PrepaymentProblem =
-  | "name"
-  | "currency"
-  | "amount"
-  | "payback"
-  | "too_much"
-  | "monthly"
-  | "months";
+  "name" | "currency" | "amount" | "payback" | "too_much" | "monthly" | "months";
 
 /** The most months a prepayment can cover (50 years). */
 export const MONTHS_MAX = 600;
