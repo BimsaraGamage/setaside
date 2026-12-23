@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import {
   countedMinor,
   formatMoney,
+  freeBeforeGoals,
   hasNoAmount,
   isSalaryLate,
   nextUp,
@@ -83,6 +84,27 @@ function NextUpRow({
     </a>
   ) : (
     <div className={className}>{inner}</div>
+  );
+}
+
+/**
+ * "Free before goals" (SAB-137), above Free money and quieter than it: what would be free with nothing
+ * put into goals, and that goals still need part of it. Hidden when no goal share is still to move.
+ */
+function BeforeGoalsLine({ data }: { data: Ready }) {
+  const before = freeBeforeGoals(entriesOf(data));
+  if (!before) return null;
+  const need = before.stillToMove.map((s) => formatMoney(s.minor, s.currency)).join(" and ");
+  return (
+    <div className="li" data-testid="free-before-goals">
+      <span className="grow mute">
+        Free before goals
+        <span className="tiny block">Not to spend: goals still need {need}</span>
+      </span>
+      <span className="small mute" data-testid="free-before-goals-amount">
+        {formatMoney(before.freeMinor, data.settings.spendingCurrency)}
+      </span>
+    </div>
   );
 }
 
@@ -231,6 +253,7 @@ export function Today({
               onOpen={() => onEdit(s, today)}
             />
           ))}
+        <BeforeGoalsLine data={data} />
         <div className="li">
           <span className="grow mute">Free money</span>
           <b data-testid="free-money">{money(view.freeMinor)}</b>

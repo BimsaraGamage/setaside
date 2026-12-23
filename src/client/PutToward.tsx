@@ -65,6 +65,9 @@ export function PutTowardWorking({ data, put, currency }: { data: Ready; put: Pu
           </b>
         </div>
       )}
+      {spare > 0 && put.nowMinor === 0 && !put.noRate && (
+        <p className="tiny mute">Too little to be worth a move.</p>
+      )}
       {age && (
         <p className="tiny mute" data-testid="balances-age">
           {age}
@@ -90,12 +93,12 @@ export function GoalPutToward({ data, goalId }: { data: Ready; goalId: string })
         <a key={c.id} className="li tap link" href={`#Pay/${c.id}`} data-testid="goal-put-toward">
           <span className="grow">
             {put.nowMinor > 0
-              ? `You can put ${money(put.nowMinor)} toward this now; everything else stays covered.`
+              ? `You can put ${money(put.nowMinor)} toward this now${put.staysMinor > 0 ? "." : "; everything else stays covered."}`
               : "Nothing can go toward this now: your other set-asides need the money."}
             {put.staysMinor > 0 && (
               <span className="tiny mute block">
                 {put.nowMinor > 0
-                  ? `The other ${money(put.staysMinor)} of this cycle's share stays for later.`
+                  ? `Not enough yet for the other ${money(put.staysMinor)} of this cycle's share.`
                   : `This cycle's share, ${money(put.staysMinor)}, stays for later.`}
               </span>
             )}
@@ -106,7 +109,10 @@ export function GoalPutToward({ data, goalId }: { data: Ready; goalId: string })
     });
 }
 
-/** Today (SAB-129): a line for each goal share that can only partly move now. */
+/**
+ * Today (SAB-129): a line for each goal share that can only partly move now. Money is short then, and
+ * the lines around it say so: it names what is not covered, never "everything else stays covered" (SAB-141).
+ */
 export function TodayPutToward({ data }: { data: Ready }) {
   return openShares(data).map((c) => {
     const put = putTowardNow(data, c);
@@ -115,7 +121,9 @@ export function TodayPutToward({ data }: { data: Ready }) {
       <a key={c.id} className="li tap link" href={`#Pay/${c.id}`} data-testid="today-put-toward">
         <span className="grow">
           You can put {formatMoney(put.nowMinor, c.currency)} toward {c.name} now
-          <span className="tiny mute block">Everything else stays covered.</span>
+          <span className="tiny mute block">
+            Not enough yet for the other {formatMoney(put.staysMinor, c.currency)} of its share.
+          </span>
         </span>
         <span className="small mute">›</span>
       </a>

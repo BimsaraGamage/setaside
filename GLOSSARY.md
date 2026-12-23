@@ -15,6 +15,7 @@ Working terms from charting (2026-11-10), sharpened by tickets 04, 11, 08 and 10
 - **Extra income**: money received mid-cycle that is not the salary (bonus, refund). The user splits it between savings and free money.
 - **Set aside**: to reserve money for a commitment on salary day, before it is due.
 - **Free money**: what is left of the salary after everything essential is set aside; the money for non-essential spending. Shown in the spending currency; free dollars not yet converted count at the counting rate.
+- **Free before goals**: free money plus this cycle's goal shares still to move: what would be free with nothing put into goals. Not money to spend; what is already saved in goals is not in it.
 - **Spend**: one purchase, entered by hand. It reduces free money unless the user assigns it to a pot.
 - **Leftover**: what is unspent when a pay cycle ends: free money, unused pot money, and the money of dropped commitments. On salary day the user splits it between savings, things they pick (a goal, bill or pot) and the new pay cycle.
 - **Overspend**: the amount spent beyond free money when a pay cycle ends. On salary day the user chooses to take it from the new pay cycle or ignore it.

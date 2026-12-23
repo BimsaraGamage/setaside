@@ -5,6 +5,8 @@ import { signInFresh, signInFreshToToday } from "./helpers";
 
 /** Pictures without the toast over them. */
 const NO_TOAST = "[role=status] { visibility: hidden !important; }";
+/** Nor the tabs and the + button, which cover part of a long page. */
+const NO_BARS = `${NO_TOAST} nav, .fab { display: none !important; }`;
 
 const tabs = (page: Page) => page.getByRole("navigation", { name: "Main" });
 
@@ -198,12 +200,19 @@ test("two currencies: a dollar share leaves the dollars the rupee bills need", a
   // The same number on Today and on the goal's page; both open the move with it filled in.
   await page.goto("/#Today");
   await expect(page.getByTestId("today-put-toward")).toContainText("You can put $200 toward Trip now");
+  await expect(page.getByTestId("today-put-toward")).toContainText(
+    "Not enough yet for the other $50 of its share.",
+  );
+  // Free before goals (SAB-137): the $200 the rent does not need, at 300.
+  await expect(page.getByTestId("free-before-goals-amount")).toHaveText("Rs 60,000");
+  await expect(page.getByTestId("free-before-goals")).toContainText("goals still need $250");
   await page.screenshot({ path: info.outputPath("today-put-toward.png"), fullPage: true, style: NO_TOAST });
   await page.goto("/#Savings");
   await page.getByTestId("goal").click();
   const line = page.getByTestId("goal-put-toward");
-  await expect(line).toContainText("You can put $200 toward this now; everything else stays covered.");
-  await expect(line).toContainText("The other $50 of this cycle's share stays for later.");
+  await expect(line).toContainText("You can put $200 toward this now.");
+  await expect(line).toContainText("Not enough yet for the other $50 of this cycle's share.");
+  await expect(line).not.toContainText("stays covered");
   await page.screenshot({ path: info.outputPath("goal-put-toward.png"), fullPage: true, style: NO_TOAST });
   await line.click();
   await expect(page.getByLabel("Amount moved (USD)")).toHaveValue("200");
@@ -222,6 +231,65 @@ async function addPlace(page: Page, name: string, balance: string) {
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("status")).toContainText(`${name} added`);
 }
+
+test("a few cents spare are not offered to a goal while the places fall short", async ({ page }, info) => {
+  // Many steps: three times the usual 30 s.
+  test.slow();
+  await signInFresh(page);
+  await page.getByLabel("Spending currency").selectOption("LKR");
+  await page.getByLabel("Salary currency").selectOption("USD");
+  await page.getByLabel("Usual pay day").selectOption("25");
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByLabel("Amount (LKR)").fill("10000");
+  await page.getByLabel("Amount (USD)").fill("300");
+  await page.getByLabel(/Counting rate/).fill("300");
+  for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Start" }).click();
+  await toSavings(page);
+  await page.getByRole("link", { name: "+ New goal" }).click();
+  await page.getByLabel("What for").fill("Trip");
+  await page.getByRole("radio", { name: "USD" }).click();
+  await page.getByLabel("Target (USD)").fill("1000");
+  await page.getByLabel("Set aside now (USD)").fill("250");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Trip goal saved");
+  await page.getByRole("link", { name: "← Back" }).click();
+  // Rs 89,985 past the rupees held needs $299.95 of the $300: five cents are spare.
+  await addBill(page, "Rent", "99985");
+  await addPlace(page, "Wallet", "10000");
+
+  await page.goto("/#Today");
+  await expect(page.getByTestId("today-cover-LKR")).toContainText("Your places fall short");
+  await expect(page.getByTestId("today-put-toward")).toHaveCount(0);
+  await expect(page.getByText(/stays covered/)).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("few-cents-today.png"), fullPage: true, style: NO_BARS });
+  await page.goto("/#Savings");
+  await page.getByTestId("goal").click();
+  const line = page.getByTestId("goal-put-toward");
+  await expect(line).toContainText("Nothing can go toward this now: your other set-asides need the money.");
+  await page.screenshot({ path: info.outputPath("few-cents-goal.png"), fullPage: true, style: NO_BARS });
+  await line.click();
+  await expect(page.getByTestId("move-now")).toHaveText("$0");
+  await expect(page.getByTestId("stays-to-move")).toHaveText("$250");
+  await expect(page.getByLabel("Amount moved (USD)")).toHaveValue("");
+  await page.getByText("How it was worked out").click();
+  await expect(page.getByTestId("working-left")).toHaveText("$0.05");
+  await expect(page.getByText("Too little to be worth a move.")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("few-cents-move.png"), fullPage: true, style: NO_BARS });
+
+  // One dollar and more is a real offer, beside the same short line.
+  await page.goto("/#Plan");
+  await page.getByRole("link", { name: /Rent/ }).first().click();
+  await page.getByLabel("Amount (LKR)").fill("70000");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Rs 70,000").first()).toBeVisible();
+  await page.goto("/#Today");
+  await expect(page.getByTestId("today-cover-LKR")).toContainText("Your places fall short");
+  await expect(page.getByTestId("today-put-toward")).toContainText("You can put $100 toward Trip now");
+  await expect(page.getByTestId("today-put-toward")).toContainText("Not enough yet for the other $150");
+  await expect(page.getByText(/stays covered/)).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("real-offer-today.png"), fullPage: true, style: NO_BARS });
+});
 
 test("places hold more than counted: sent to a goal in one go, and never counted twice", async ({
   page,

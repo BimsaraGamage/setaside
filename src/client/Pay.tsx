@@ -151,7 +151,11 @@ export function PayPage({
           <div className="li">
             <span className="grow">
               You can move now
-              <span className="tiny mute block">The rest of what you set aside stays covered.</span>
+              <span className="tiny mute block">
+                {movable > 0
+                  ? "The rest of what you set aside stays covered."
+                  : "Your other set-asides need the money."}
+              </span>
             </span>
             <b data-testid="move-now">{formatMoney(movable, cur)}</b>
           </div>

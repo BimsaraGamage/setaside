@@ -44,6 +44,11 @@ test("make a goal with its first share, see it on Today, Savings and the next cy
   await page.getByRole("link", { name: "← Back" }).click();
   await tabs.getByRole("link", { name: "Today" }).click();
   await expect(page.getByTestId("free-money")).toHaveText("Rs 80,000");
+  // Free before goals (SAB-137): the share still to move on top, and that it is not for spending.
+  await expect(page.getByTestId("free-before-goals-amount")).toHaveText("Rs 90,000");
+  await expect(page.getByTestId("free-before-goals")).toContainText(
+    "Not to spend: goals still need Rs 10,000",
+  );
   await expect(page.getByText("Rs 20,000 of Rs 600,000 · Savings")).toBeVisible();
 
   // Plan's next cycle counts the goal's next share under Savings.
@@ -113,6 +118,8 @@ test("move a goal's share to savings: its progress grows and it can no longer be
   await page.getByRole("link", { name: "← Back" }).click();
   await tabs.getByRole("link", { name: "Today" }).click();
   const freeBefore = (await page.getByTestId("free-money").textContent()) ?? "";
+  // The share is moved: nothing goes to goals any more this cycle, so no Free before goals (SAB-137).
+  await expect(page.getByTestId("free-before-goals")).toHaveCount(0);
   await tabs.getByRole("link", { name: "Money" }).click();
   await page.getByRole("link", { name: /^Savings/ }).click();
   await page.getByTestId("goal").click();

@@ -1,5 +1,5 @@
 import { type Currencies, isUsersCurrency, type Minor } from "./amount";
-import { type CommitmentEntry, coveredMinor, inThisCycle, keepRoomMinor } from "./commitment";
+import { type CommitmentEntry, coveredMinor, inThisCycle, keepRoomMinor, setAsideMinor } from "./commitment";
 import { type CycleEntries, type FreeEntries, freeIn, freeMoney, otherCurrency } from "./cycle";
 import type { Day } from "./days";
 import { type PotEntry, potView } from "./pot";
@@ -161,4 +161,36 @@ export function checkFreeSend(
   if (input.amountMinor > ctx.sendableMinor) out.push("too_much");
   if (ctx.roomMinor !== null && input.amountMinor > ctx.roomMinor) out.push("room");
   return out;
+}
+
+/** Free money before goals (`freeBeforeGoals`). */
+export interface FreeBeforeGoals {
+  /** Free money as if this cycle's goal shares needed nothing more, in the spending currency. */
+  freeMinor: Minor;
+  /** What the goal shares still set aside, each currency its own; the spending currency first. */
+  stillToMove: { currency: string; minor: Minor }[];
+}
+
+/**
+ * Free before goals (spec 10, SAB-137): free money plus this cycle's goal shares
+ * still to move. What was already moved to a goal stays out of it, and so does a
+ * savings set-aside of no goal. Not money to spend: goals still need part of it.
+ * Null when no share is still to move, or it changes nothing (dollars with no rate).
+ */
+export function freeBeforeGoals(
+  entries: Omit<FreeEntries, "commitments"> & { commitments: FreeCommitment[]; expectedSalaryOn: Day },
+): FreeBeforeGoals | null {
+  const { commitments, expectedSalaryOn } = entries;
+  const shares = commitments.filter((c) => c.goalId && c.state === "open");
+  const stillToMove = [entries.spendingCurrency, otherCurrency(entries)].flatMap((currency) => {
+    const minor = currency ? setAsideMinor(shares, expectedSalaryOn, currency) : 0;
+    return currency && minor > 0 ? [{ currency, minor }] : [];
+  });
+  if (stillToMove.length === 0) return null;
+  // Finished: what was moved still counts, nothing more is set aside.
+  const settled = commitments.map((c) =>
+    c.goalId && c.state === "open" ? { ...c, state: "finished" as const } : c,
+  );
+  const freeMinor = freeMoney({ ...entries, commitments: settled });
+  return freeMinor > freeMoney(entries) ? { freeMinor, stillToMove } : null;
 }
