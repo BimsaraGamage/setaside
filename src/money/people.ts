@@ -369,10 +369,8 @@ export interface SamePersonAsk<D> {
   other: PersonGroup<D>;
 }
 
-/** One pair of names, whichever way round: what a No is remembered by. */
-export function namePairKey(a: string, b: string): string {
-  return JSON.stringify([a, b].sort());
-}
+/** A No to "is this the same person?": an entry of each of the two, whichever way round. */
+export type NotSame = readonly [string, string];
 
 const capitals = (name: string) => (name === name.toLocaleLowerCase("en") ? 0 : 1);
 
@@ -382,13 +380,16 @@ const capitals = (name: string) => (name === name.toLocaleLowerCase("en") ? 0 : 
  * Each person is in one question at a time. The name with more entries stays; the
  * same number: the one written with capitals, then the one used first.
  */
-export function samePersonAsks<D>(
+export function samePersonAsks<D extends { id: string }>(
   groups: PersonGroup<D>[],
-  saidNo: ReadonlySet<string> = new Set(),
+  saidNo: readonly NotSame[] = [],
 ): SamePersonAsk<D>[] {
   const out: SamePersonAsk<D>[] = [];
   const asked = new Set<string>();
   const size = (g: PersonGroup<D>) => g.open.length + g.finished.length;
+  const has = (g: PersonGroup<D>, id: string) => [...g.open, ...g.finished].some((d) => d.id === id);
+  const not = (a: PersonGroup<D>, b: PersonGroup<D>) =>
+    saidNo.some(([x, y]) => (has(a, x) && has(b, y)) || (has(a, y) && has(b, x)));
   groups.forEach((a, i) => {
     if (asked.has(a.name)) return;
     const b = groups
@@ -397,7 +398,7 @@ export function samePersonAsks<D>(
         (x) =>
           !asked.has(x.name) &&
           a.open.length + x.open.length > 0 &&
-          !saidNo.has(namePairKey(a.name, x.name)) &&
+          !not(a, x) &&
           namesLookAlike(a.name, x.name),
       );
     if (!b) return;

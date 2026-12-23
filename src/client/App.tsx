@@ -485,7 +485,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             />
           )
         )}
-        {tab === "People" && <PeoplePage data={ready} />}
+        {tab === "People" && <PeoplePage data={ready} actions={people} />}
         {tab === "Lend" && <LendPage data={ready} actions={people} />}
         {tab === "Split" && <SplitPage data={ready} actions={split} />}
         {tab === "SplitBill" &&

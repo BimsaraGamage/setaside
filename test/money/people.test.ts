@@ -8,7 +8,6 @@ import {
   checkPersonDebt,
   debtProgress,
   freeMoney,
-  namePairKey,
   namesLookAlike,
   owedTotals,
   PERSON_NAME_MAX,
@@ -373,8 +372,12 @@ describe("one row per person (SAB-149)", () => {
     expect(namesLookAlike(b, a)).toBe(alike);
   });
 
-  const asks = (entries: ReturnType<typeof entry>[], no?: Set<string>) =>
-    samePersonAsks(byPerson(entries), no).map((x) => [x.other.name, x.keep.name]);
+  // Each entry's id is its place in the list: "0", "1", …
+  const asks = (entries: ReturnType<typeof entry>[], no?: [string, string][]) =>
+    samePersonAsks(byPerson(entries.map((d, i) => ({ ...d, id: `${i}` }))), no).map((x) => [
+      x.other.name,
+      x.keep.name,
+    ]);
 
   it("asks about names that look alike; the name used more stays, then the one with capitals", () => {
     expect(asks([entry("dilini p"), entry("Dilini Perera"), entry("Kamal")])).toEqual([
@@ -385,7 +388,8 @@ describe("one row per person (SAB-149)", () => {
 
   it("asks nothing after a No, whichever way round, or when both have nothing open", () => {
     const two = [entry("dilini p"), entry("Dilini Perera")];
-    expect(asks(two, new Set([namePairKey("Dilini Perera", "dilini p")]))).toEqual([]);
+    expect(asks(two, [["0", "1"]])).toEqual([]);
+    expect(asks(two, [["1", "0"]])).toEqual([]);
     expect(asks(two.map((d) => ({ ...d, backMinor: 1_000_000 })))).toEqual([]);
   });
 

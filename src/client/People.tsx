@@ -1,14 +1,20 @@
 import { Fragment, useState } from "react";
 import {
+  byPerson,
   checkGotBackChange,
   checkPayback,
   checkPersonChange,
   checkPersonDebt,
   debtProgress,
   formatMoney,
+  type OwedTotal,
+  owedTotals,
   PERSON_NAME_MAX,
+  type PersonGroup,
   parseAmount,
   paybackFillMinor,
+  type SamePersonAsk,
+  samePersonAsks,
   stillToPayMinor,
   todayView,
 } from "../money";
@@ -26,7 +32,9 @@ import {
 import { type KeepAsk, keepGoals, raise, unlessKept } from "./GoalsKept";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
+import { Money, paperOf } from "./Paper";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
+import { notSame, openedEntry, rememberNotSame, rememberOpened } from "./people-kept";
 import { removeIncome } from "./Savings";
 import { toText } from "./SpendSheet";
 import { partOf } from "./Spends";
@@ -114,6 +122,13 @@ const asChange = (p: Person): PersonChange => ({
   placeId: p.placeId ?? null,
   backBy: p.backBy,
 });
+/** New names for entries, nothing else (SAB-149). */
+const rename = (entries: Pick<Person, "id" | "personName">[]) =>
+  ok(
+    api.api.people.names.$put({
+      json: { names: entries.map(({ id, personName }) => ({ id, personName })) },
+    }),
+  );
 const settle = (id: string, settled: boolean) =>
   ok(api.api.people[":id"].$patch({ param: { id }, json: { settled } }));
 
@@ -184,6 +199,13 @@ export function peopleActions({ done }: Toaster) {
               : `Payback to ${p.personName} set aside`,
           undo: () => removeCommitment(id),
         }),
+      );
+    },
+    /** Two names that are one person (SAB-149): `other`'s entries take the name of `keep`. */
+    join: ({ keep, other }: SamePersonAsk<Person>) => {
+      const old = [...other.open, ...other.finished];
+      return rename(old.map(({ id }) => ({ id, personName: keep.name }))).then((ok) =>
+        done(ok, { text: `${other.name} is now ${keep.name}`, undo: () => rename(old) }),
       );
     },
     settle: (p: Person) =>
@@ -264,59 +286,286 @@ const back = (to: string) => (
   </div>
 );
 
-function PersonRow({ data, p }: { data: Ready; p: Person }) {
+const owes = (d: Pick<OwedTotal, "direction">) => (d.direction === "lent" ? "Owes you" : "You owe");
+const peopleCount = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
+
+/** A person's stamp: the first letter of their name. */
+function Stamp({ name }: { name: string }) {
+  return (
+    <span className="stamp" aria-hidden="true">
+      {[...name.trim()][0]?.toUpperCase() ?? "?"}
+    </span>
+  );
+}
+
+/** One entry on a person's slip. */
+function EntryRow({ data, p, bothWays }: { data: Ready; p: Person; bothWays?: boolean }) {
   const g = debtProgress(p);
   const due = openPaybacks(data, p)[0]?.dueOn;
+  const more = [
+    partOf(data, p.splitId),
+    due && !g.closed ? `pay back ${dayLabel(due)}` : "",
+    p.backBy && !g.closed ? `back by ${dayLabel(p.backBy)}` : "",
+  ].filter(Boolean);
   return (
-    <a className="li tap link" href={`#Person/${p.id}`}>
+    <a
+      className="li tap link"
+      href={`#Person/${p.id}`}
+      data-testid="person-entry"
+      onClick={() => rememberOpened(p.id)}
+    >
       <span className="grow">
-        {p.personName}
-        <span className="tiny mute block">
-          {whatLabel(p)}
-          {partOf(data, p.splitId) ? ` · ${partOf(data, p.splitId)}` : ""}
-          {due ? ` · pay back ${dayLabel(due)}` : ""}
-          {p.backBy && !g.closed ? ` · back by ${dayLabel(p.backBy)}` : ""}
+        {whatLabel(p)}
+        {more.length > 0 && <span className="tiny mute block">{more.join(" · ")}</span>}
+      </span>
+      {g.closed ? (
+        <span className="small mute">
+          {p.settledOn ? "Settled" : "Paid back"} · {formatMoney(p.amountMinor, p.currency)} ›
         </span>
-      </span>
-      <span className="small mute" data-testid={`person-owed-${p.personName}`}>
-        {g.closed
-          ? p.settledOn
-            ? "Settled ›"
-            : "Paid back ›"
-          : `${p.direction === "lent" ? "Owes you" : "You owe"} ${formatMoney(g.owedMinor, p.currency)} ›`}
-      </span>
+      ) : (
+        <span className="small">
+          {bothWays && <span className="tiny mute">{owes(p).toLowerCase()} </span>}
+          <b>{formatMoney(g.owedMinor, p.currency)}</b> ›
+        </span>
+      )}
     </a>
   );
 }
 
-/** People (spec 9, 10): who owes what, each in its own currency; I lent money, I borrowed. */
-export function PeoplePage({ data }: { data: Ready }) {
-  const open = data.people.filter((p) => !debtProgress(p).closed);
-  const closed = data.people.filter((p) => debtProgress(p).closed);
-  // Split bills with someone still owing or owed (SAB-100), newest first.
-  const bills = [...(data.splits ?? [])].reverse().filter((b) => open.some((p) => p.splitId === b.id));
+/** Money both ways in one currency: what is left if both were paid. Only words, nothing is taken off. */
+function bothWaysWords(totals: OwedTotal[]): string[] {
+  return totals.flatMap((t) => {
+    const mine = totals.find((x) => x.direction === "borrowed" && x.currency === t.currency);
+    if (t.direction !== "lent" || !mine) return [];
+    const net = t.owedMinor - mine.owedMinor;
+    if (net === 0) return ["Both ways it is the same amount."];
+    return [
+      `Both ways together: ${net > 0 ? "owes you" : "you owe"} ${formatMoney(Math.abs(net), t.currency)}.`,
+    ];
+  });
+}
+
+/** One person (SAB-149): an envelope with their total; a tap opens the slip with their entries. */
+function PersonEnvelope({
+  data,
+  person: g,
+  opened,
+  onOpen,
+}: {
+  data: Ready;
+  person: PersonGroup<Person>;
+  /** The entry whose person is open. */
+  opened: string | null;
+  onOpen: (id: string | null) => void;
+}) {
+  const all = [...g.open, ...g.finished];
+  const isOpen = all.some((p) => p.id === opened);
+  const settled = g.open.length === 0;
+  // Coming back from a finished entry finds it still unfolded.
+  const [unfolded] = useState(g.finished.some((p) => p.id === opened));
+  const lent = g.open.filter((p) => p.direction === "lent");
+  const borrowed = g.open.filter((p) => p.direction === "borrowed");
+  // With more than one, each entry has its own button on its page.
+  const gotBack = lent.length === 1 ? lent[0] : undefined;
+  const payBack = borrowed.length === 1 ? borrowed[0] : undefined;
+  const payback = payBack && openPaybacks(data, payBack)[0];
+  const keep = (id: string | undefined) => () => rememberOpened(id ?? null);
   return (
     <>
+      <button
+        type="button"
+        className={`env-row paper ${paperOf(g.name)}${settled ? " off" : ""}`}
+        aria-expanded={isOpen}
+        onClick={() => onOpen(isOpen ? null : (all[0]?.id ?? null))}
+      >
+        <Stamp name={g.name} />
+        <span className="grow">
+          {g.name}
+          <span className="tiny block">
+            {all.length === 1 ? "1 entry" : `${all.length} entries`}
+            {!settled && g.finished.length > 0 ? `, ${g.open.length} open` : ""}
+          </span>
+        </span>
+        <span className="person-owed" data-testid={`person-owed-${g.name}`}>
+          {settled
+            ? "Settled"
+            : g.totals.map((t, i) => (
+                <span key={`${t.direction} ${t.currency}`} className="block">
+                  <span className="tiny">{owes(t)}</span>{" "}
+                  <b className={i === 0 ? "lg" : ""}>
+                    <Money>{formatMoney(t.owedMinor, t.currency)}</Money>
+                  </b>
+                </span>
+              ))}
+        </span>
+      </button>
+      {isOpen && (
+        <section className="card in" aria-label={g.name}>
+          {g.open.map((p) => (
+            <EntryRow key={p.id} data={data} p={p} bothWays={lent.length > 0 && borrowed.length > 0} />
+          ))}
+          {bothWaysWords(g.totals).map((w) => (
+            <p key={w} className="small mute">
+              {w}
+            </p>
+          ))}
+          {settled
+            ? g.finished.map((p) => <EntryRow key={p.id} data={data} p={p} />)
+            : g.finished.length > 0 && (
+                <details className="li group" open={unfolded}>
+                  <summary className="small">Finished · {g.finished.length}</summary>
+                  {g.finished.map((p) => (
+                    <EntryRow key={p.id} data={data} p={p} />
+                  ))}
+                </details>
+              )}
+          {(gotBack || payBack) && (
+            <div className="row">
+              {gotBack && (
+                <a
+                  className="btn pri link grow"
+                  href={`#AddIncome/paid_back/${gotBack.id}`}
+                  onClick={keep(gotBack.id)}
+                >
+                  Got it back
+                </a>
+              )}
+              {payBack && (
+                <a
+                  className={`btn link grow${gotBack ? "" : " pri"}`}
+                  href={payback ? `#Commitment/${payback.id}` : `#Person/${payBack.id}`}
+                  onClick={keep(payBack.id)}
+                >
+                  Pay back
+                </a>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
+
+/** What is owed one way, all people: each currency on its own line. */
+function OwedCard({
+  title,
+  open,
+  direction,
+}: {
+  title: string;
+  open: Person[];
+  direction: Person["direction"];
+}) {
+  const own = open.filter((p) => p.direction === direction);
+  const totals = owedTotals(own);
+  const n = new Set(own.map((p) => p.personName)).size;
+  return (
+    <section className="card" aria-label={title}>
+      <span className="small mute block">{title}</span>
+      {totals.map((t) => (
+        <b key={t.currency} className="lg block">
+          <Money>{formatMoney(t.owedMinor, t.currency)}</Money>
+        </b>
+      ))}
+      {n === 0 && <b className="lg block">Nothing</b>}
+      {n > 0 && (
+        <span className="small mute block">
+          {direction === "lent" ? "by" : "to"} {peopleCount(n)}
+        </span>
+      )}
+    </section>
+  );
+}
+
+/**
+ * People (spec 9, 10): one envelope per person with their total (SAB-149), each way and each currency apart;
+ * the ones with nothing open are folded at the end. Asks once about two names that look like one person.
+ */
+export function PeoplePage({ data, actions }: { data: Ready; actions: PeopleActions }) {
+  const groups = byPerson(data.people);
+  const active = groups.filter((g) => g.open.length > 0);
+  const settled = groups.filter((g) => g.open.length === 0);
+  const open = active.flatMap((g) => g.open);
+  const [opened, setOpened] = useState(openedEntry);
+  const [no, setNo] = useState(notSame);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [unfolded] = useState(settled.some((g) => g.finished.some((p) => p.id === opened)));
+  const asks = samePersonAsks(groups, no);
+  // Split bills with someone still owing or owed (SAB-100), newest first.
+  const bills = [...(data.splits ?? [])].reverse().filter((b) => open.some((p) => p.splitId === b.id));
+
+  const onOpen = (id: string | null) => {
+    rememberOpened(id);
+    setOpened(id);
+  };
+  async function join(ask: SamePersonAsk<Person>) {
+    setBusy(true);
+    setFailed(false);
+    setFailed(!(await actions.join(ask)));
+    setBusy(false);
+  }
+  function apart({ keep, other }: SamePersonAsk<Person>) {
+    const first = (g: PersonGroup<Person>) => (g.open[0] ?? g.finished[0])?.id ?? "";
+    rememberNotSame([first(keep), first(other)]);
+    setNo([...no, [first(keep), first(other)]]);
+  }
+
+  const row = (g: PersonGroup<Person>) => {
+    // Under the one that stays, or under the other when that one is folded away.
+    const ask = asks.find((x) => (x.keep.open.length > 0 ? x.keep : x.other) === g);
+    return (
+      <div key={g.name} className="person">
+        <PersonEnvelope data={data} person={g} opened={opened} onOpen={onOpen} />
+        {ask && (
+          <div className="card in ask" data-testid="same-person">
+            <span className="small grow">
+              Is “{(ask.keep === g ? ask.other : ask.keep).name}” the same person?
+            </span>
+            <span className="row">
+              <button type="button" className="btn" disabled={busy} onClick={() => join(ask)}>
+                Yes
+              </button>
+              <button type="button" className="btn" disabled={busy} onClick={() => apart(ask)}>
+                No
+              </button>
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="money-tab stack">
       {back("Money")}
       <h1>People</h1>
-      <section className="card" aria-labelledby="people-open-h">
-        <h3 id="people-open-h">Open</h3>
-        {open.length === 0 && <p className="tiny mute">Nobody owes you and you owe nobody.</p>}
-        {open.map((p) => (
-          <PersonRow key={p.id} data={data} p={p} />
-        ))}
-        <div className="row">
-          <a className="btn link grow" href="#Lend">
-            I lent money
-          </a>
-          <a className="btn link grow" href="#AddIncome/borrowed">
-            I borrowed
-          </a>
+      {open.length > 0 ? (
+        <div className="usual-pots">
+          <OwedCard title="Owed to you" open={open} direction="lent" />
+          <OwedCard title="You owe" open={open} direction="borrowed" />
         </div>
-        <a className="btn link" href="#Split">
+      ) : (
+        <p className="env-none">Nobody owes you and you owe nobody.</p>
+      )}
+      <div className="row people-do">
+        <a className="btn link grow" href="#Lend">
+          I lent money
+        </a>
+        <a className="btn link grow" href="#AddIncome/borrowed">
+          I borrowed
+        </a>
+        <a className="btn link grow" href="#Split">
           Split a bill
         </a>
-      </section>
+      </div>
+      {failed && <p className="error">Not saved. Check the connection and try again.</p>}
+      {active.length > 0 && (
+        <section className="people" aria-label="Open">
+          {active.map(row)}
+        </section>
+      )}
       {bills.length > 0 && (
         <section className="card" aria-labelledby="people-splits-h">
           <h3 id="people-splits-h">Split bills</h3>
@@ -333,15 +582,18 @@ export function PeoplePage({ data }: { data: Ready }) {
           ))}
         </section>
       )}
-      {closed.length > 0 && (
-        <section className="card" aria-labelledby="people-closed-h">
-          <h3 id="people-closed-h">Settled</h3>
-          {[...closed].reverse().map((p) => (
-            <PersonRow key={p.id} data={data} p={p} />
-          ))}
-        </section>
+      {settled.length > 0 && (
+        <details className="li group settled" open={unfolded}>
+          <summary className="row">
+            <span className="grow">All settled</span>
+            <span className="small mute">{peopleCount(settled.length)}</span>
+          </summary>
+          <section className="people" aria-label="Settled">
+            {settled.map(row)}
+          </section>
+        </details>
       )}
-    </>
+    </div>
   );
 }
 
@@ -388,42 +640,47 @@ export function LendPage({ data, actions }: { data: Ready; actions: PeopleAction
   return (
     <>
       {back("People")}
-      <h1>I lent money</h1>
-      <section className="card stack">
-        <label className="field">
-          To whom
-          <input
-            value={name}
-            maxLength={PERSON_NAME_MAX}
-            placeholder="Name"
-            onChange={(e) => setName(e.target.value)}
+      <div className="usual-open">
+        <div className="env-row paper clay">
+          <Stamp name={name.trim() || "+"} />
+          <h1 className="grow">I lent money</h1>
+        </div>
+        <section className="card stack">
+          <label className="field">
+            To whom
+            <input
+              value={name}
+              maxLength={PERSON_NAME_MAX}
+              placeholder="Name"
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+          <CurrencyChoice
+            currencies={currenciesOf(data.settings)}
+            value={cur}
+            onChange={(c) => {
+              setCur(c);
+              setText("");
+            }}
           />
-        </label>
-        <CurrencyChoice
-          currencies={currenciesOf(data.settings)}
-          value={cur}
-          onChange={(c) => {
-            setCur(c);
-            setText("");
-          }}
-        />
-        <AmountField label="Amount" text={text} currency={cur} onChange={setText} />
-        <PlaceChoice label="Paid from" choice={place} />
-        <label className="field">
-          Back by (optional)
-          <input
-            type="date"
-            value={backBy}
-            min={data.cycle.startedOn}
-            onChange={(e) => setBackBy(e.target.value)}
-          />
-          <span className="tiny mute">A reminder shows on Today if it is not back by then.</span>
-        </label>
-        <p className="small" data-testid="lend-after">
-          It comes out of free money now. You can spend today after this:{" "}
-          <b>{formatMoney(after.allowanceMinor, spendCur)}</b>
-        </p>
-      </section>
+          <AmountField label="Amount" text={text} currency={cur} onChange={setText} />
+          <PlaceChoice label="Paid from" choice={place} />
+          <label className="field">
+            Back by (optional)
+            <input
+              type="date"
+              value={backBy}
+              min={data.cycle.startedOn}
+              onChange={(e) => setBackBy(e.target.value)}
+            />
+            <span className="tiny mute">A reminder shows on Today if it is not back by then.</span>
+          </label>
+          <p className="small" data-testid="lend-after">
+            It comes out of free money now. You can spend today after this:{" "}
+            <b>{formatMoney(after.allowanceMinor, spendCur)}</b>
+          </p>
+        </section>
+      </div>
       {failed && <p className="error">Not saved. Check the connection and try again.</p>}
       <button type="button" className="btn pri" disabled={busy || problems.length > 0} onClick={save}>
         Lend
@@ -474,35 +731,49 @@ export function PersonPage({
   return (
     <>
       {back("People")}
-      <h1>{p.personName}</h1>
-      <section className="card stack">
-        <b data-testid="person-owed">
-          {g.closed
-            ? p.settledOn
-              ? `Settled ${dayLabel(p.settledOn)}`
-              : "Paid back in full"
-            : `${p.direction === "lent" ? "Owes you" : "You owe"} ${money(g.owedMinor)}`}
-        </b>
-        <p className="small mute">
-          {whatLabel(p)}: {money(p.amountMinor)} · {p.direction === "lent" ? "got back" : "paid back"}{" "}
-          {money(p.backMinor)}
-        </p>
-        {p.splitId && partOf(data, p.splitId) && (
-          <a className="small link" href={`#SplitBill/${p.splitId}`} data-testid="person-split">
-            {partOf(data, p.splitId)} ›
-          </a>
-        )}
-        {p.direction === "lent" && !g.closed && (
-          <a className="btn pri link" href={`#AddIncome/paid_back/${p.id}`}>
-            Got it back
-          </a>
-        )}
-        {editable && !editing && (
-          <button type="button" className="btn" onClick={() => setEditing(true)}>
-            Edit
-          </button>
-        )}
-      </section>
+      <div className="usual-open money-tab">
+        <div className={`env-row paper ${paperOf(p.personName)}${g.closed ? " off" : ""}`}>
+          <Stamp name={p.personName} />
+          <h1 className="grow">{p.personName}</h1>
+          <span className="person-owed" data-testid="person-owed">
+            {g.closed ? (
+              p.settledOn ? (
+                `Settled ${dayLabel(p.settledOn)}`
+              ) : (
+                "Paid back in full"
+              )
+            ) : (
+              <>
+                <span className="tiny">{owes(p)}</span>{" "}
+                <b className="lg">
+                  <Money>{money(g.owedMinor)}</Money>
+                </b>
+              </>
+            )}
+          </span>
+        </div>
+        <section className="card stack">
+          <p className="small mute">
+            {whatLabel(p)}: {money(p.amountMinor)} · {p.direction === "lent" ? "got back" : "paid back"}{" "}
+            {money(p.backMinor)}
+          </p>
+          {p.splitId && partOf(data, p.splitId) && (
+            <a className="small link" href={`#SplitBill/${p.splitId}`} data-testid="person-split">
+              {partOf(data, p.splitId)} ›
+            </a>
+          )}
+          {p.direction === "lent" && !g.closed && (
+            <a className="btn pri link" href={`#AddIncome/paid_back/${p.id}`}>
+              Got it back
+            </a>
+          )}
+          {editable && !editing && (
+            <button type="button" className="btn" onClick={() => setEditing(true)}>
+              Edit
+            </button>
+          )}
+        </section>
+      </div>
 
       {editing && <EditPerson data={data} person={p} actions={actions} onClose={() => setEditing(false)} />}
 
@@ -897,16 +1168,29 @@ export function SplitBillPage({ data, bill }: { data: Ready; bill: SplitRow }) {
   return (
     <>
       <BackLink parent="People" />
-      <h1>{bill.what}</h1>
-      <section className="card stack">
-        <b data-testid="split-total">
-          {bill.totalMinor === null ? "Split bill" : `Total ${money(bill.totalMinor)}`}
-        </b>
-        <p className="small mute">
-          {dayLabel(bill.madeOn)}
-          {myShareMinor !== null ? ` · my share ${money(myShareMinor)}` : ""}
-        </p>
-      </section>
+      <div className="usual-open money-tab">
+        <div className={`env-row paper ${paperOf(bill.what)}`}>
+          <h1 className="grow">{bill.what}</h1>
+          <span className="person-owed" data-testid="split-total">
+            {bill.totalMinor === null ? (
+              "Split bill"
+            ) : (
+              <>
+                <span className="tiny">Total</span>{" "}
+                <b className="lg">
+                  <Money>{money(bill.totalMinor)}</Money>
+                </b>
+              </>
+            )}
+          </span>
+        </div>
+        <section className="card">
+          <p className="small mute">
+            {dayLabel(bill.madeOn)}
+            {myShareMinor !== null ? ` · my share ${money(myShareMinor)}` : ""}
+          </p>
+        </section>
+      </div>
       <section className="card" aria-labelledby="split-paid-h">
         <h3 id="split-paid-h">Who paid</h3>
         {borrowed.length === 0 ? (
