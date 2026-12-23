@@ -11,6 +11,15 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+    ignore:
+      # Version 2 no longer reads wrangler.jsonc: it needs cloudflare.config.ts and the new `cf` tool, so the
+      # release, feedback and self-hosting steps would all change. Version 1 still gets updates and they come as usual.
+      # Take this out to move, or when version 1 stops getting updates.
+      - dependency-name: "@cloudflare/vite-plugin"
+        update-types: ["version-update:semver-major"]
+      # The types match the Node the app and CI run (.nvmrc). Move both together.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
