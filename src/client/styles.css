@@ -432,9 +432,10 @@ a.btn.add {
 .switch {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  min-width: 3rem;
   min-height: 3rem;
+  /* The tap area reaches into the row's gap and the card's edge, so the words keep their width. */
+  margin: 0 -0.85rem 0 -0.75rem;
+  padding: 0 0.85rem 0 0.75rem;
 }
 /* The spend sheet's Finish later, beside Save (SAB-77). */
 .finish-later {
