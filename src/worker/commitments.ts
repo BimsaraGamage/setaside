@@ -205,7 +205,19 @@ export const commitments = new Hono<SignedIn>()
           ...kept.writes,
         ]);
       } else if (linked && repeat) {
-        await db.batch([db.update(recurringCommitment).set(fields).where(template), update, ...kept.writes]);
+        // Only what changed here: marking this cycle's finished must not take back what was
+        // changed on the Every cycle page (SAB-144).
+        const was = templateOf({ ...old, kind: old.kind as RepeatKind });
+        const changed = Object.fromEntries(
+          Object.entries(fields).filter(([k, v]) => v !== was[k as keyof typeof was]),
+        );
+        await db.batch([
+          update,
+          ...(Object.keys(changed).length
+            ? [db.update(recurringCommitment).set(changed).where(template)]
+            : []),
+          ...kept.writes,
+        ]);
       } else if (linked) {
         await db.batch([db.delete(recurringCommitment).where(template), update, ...kept.writes]);
       } else {
