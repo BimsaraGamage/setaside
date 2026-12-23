@@ -12,22 +12,88 @@ const PAGE = "/";
 const PAGE_WAIT_MS = 3000;
 const kept = new Set(FILES);
 
+// During a release (SAB-139): for a moment some servers still run the old version, and a server answers a file
+// it does not have with the app's page and status 200. So a file is only taken when it is not a page, and a
+// page only when every built file it names can be had; until then it is asked for again.
+/** Waits between tries while installing (nobody waits for it) and while opening (someone does). */
+const INSTALL_WAITS_MS = [1000, 2000, 4000, 8000, 15000];
+const OPEN_WAITS_MS = [300, 700, 1500];
+
+const isPage = (res) => (res.headers.get("content-type") ?? "").includes("text/html");
+const isFile = (res) => res.ok && !isPage(res);
+/** Built files carry a hash of their content in the name: one name is always the same file. */
+const isBuilt = (path) => path.startsWith("/assets/");
+/** The built files a page loads. */
+const named = (html) => [...html.matchAll(/\s(?:src|href)="(\/assets\/[^"?#]+)/g)].map((m) => m[1]);
+
+/** Asks for a file or page until the answer is right; null when it never was. Throws with no connection. */
+async function ask(path, right, waits) {
+  for (const wait of [...waits, null]) {
+    // "reload": never the browser's own saved answer, which may be the wrong one too.
+    const res = await fetch(path, { cache: "reload" });
+    if (await right(res)) return res;
+    if (wait === null) return null;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+}
+
+/** A built file from any release still kept (ignoreVary: module scripts send Origin; the file is the same). */
+async function keptBuilt(path) {
+  for (const key of await caches.keys()) {
+    if (!key.startsWith("setaside-") || key === SHARE_CACHE) continue;
+    const hit = await (await caches.open(key)).match(path, { ignoreVary: true });
+    if (hit && isFile(hit)) return hit;
+  }
+  return null;
+}
+
+/** A built file: the kept copy, else from the server (then kept); null when the server does not have it. */
+async function built(path) {
+  const hit = await keptBuilt(path);
+  if (hit) return hit;
+  const res = await ask(path, isFile, OPEN_WAITS_MS);
+  if (res) await (await caches.open(CACHE)).put(path, res.clone());
+  return res;
+}
+
+/** True when every built file the page names is here. */
+async function isWhole(res, find) {
+  const files = await Promise.all(named(await res.clone().text()).map(find));
+  return files.every(Boolean);
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
+      const mine = async (res) =>
+        res.ok && isPage(res) && named(await res.clone().text()).every((path) => kept.has(path));
+      // All of them first, then kept: a failed install (tried again on the next open) leaves nothing behind.
+      const all = await Promise.all(
+        [PAGE, ...FILES].map(async (path) => {
+          const res = await ask(path, path === PAGE ? mine : isFile, INSTALL_WAITS_MS);
+          if (!res) throw new Error(`not released yet: ${path}`);
+          return [path, res];
+        }),
+      );
       const cache = await caches.open(CACHE);
-      await cache.addAll([PAGE, ...FILES]);
-      await self.skipWaiting();
+      await Promise.all(all.map(([path, res]) => cache.put(path, res)));
     })(),
   );
+});
+
+// Takes over when a loaded page says so (src/client/keep-files.ts), or once no page of the old one is open.
+self.addEventListener("message", (event) => {
+  if (event.data === "take-over") event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      for (const key of await caches.keys()) {
-        if (key.startsWith("setaside-") && key !== CACHE && key !== SHARE_CACHE) await caches.delete(key);
-      }
+      const old = (await caches.keys()).filter(
+        (key) => key.startsWith("setaside-") && key !== CACHE && key !== SHARE_CACHE,
+      );
+      // The release before this one stays: a page of it may be open, or opening right now.
+      for (const key of old.slice(0, -1)) await caches.delete(key);
       await self.clients.claim();
     })(),
   );
@@ -63,16 +129,21 @@ async function takeShare(request) {
   return Response.redirect("/?shared=1", 303);
 }
 
-/** The page: the network first (so a new release shows at once), the kept page when there is none. */
+/**
+ * The page: the network first (so a new release shows at once), with its built files made sure of before it is
+ * shown. The kept page when there is no connection, or when the server does not have those files (yet).
+ */
 async function page(request) {
   const cache = await caches.open(CACHE);
+  const hit = await cache.match(PAGE, { ignoreVary: true });
+  const keptPage = hit && (await isWhole(hit, keptBuilt)) ? hit : null;
   const fresh = fetch(request).then(async (res) => {
-    if (res.ok && (res.headers.get("content-type") ?? "").includes("text/html")) {
-      await cache.put(PAGE, res.clone());
-    }
-    return res;
+    if (!res.ok || !isPage(res)) return res;
+    const whole = await isWhole(res, built).catch(() => false);
+    if (whole) await cache.put(PAGE, res.clone());
+    // Not whole and nothing kept: the page looks after itself (the script in index.html).
+    return whole || !keptPage ? res : keptPage;
   });
-  const keptPage = await cache.match(PAGE, { ignoreVary: true });
   if (!keptPage) return fresh;
   const slow = new Promise((resolve) => setTimeout(() => resolve(keptPage), PAGE_WAIT_MS));
   return Promise.race([fresh.catch(() => keptPage), slow]);
@@ -80,13 +151,16 @@ async function page(request) {
 
 /** Built files never change under one name: kept copy first. Anything else: network first, kept as a fallback. */
 async function file(request, url) {
+  if (isBuilt(url.pathname)) {
+    return (await built(url.pathname)) ?? new Response("Not found", { status: 404 });
+  }
   const cache = await caches.open(CACHE);
-  // ignoreVary: module scripts send Origin and some servers answer "Vary: Origin"; the file is the same.
-  const hit = await cache.match(request, { ignoreVary: true });
+  const found = await cache.match(request, { ignoreVary: true });
+  const hit = found && isFile(found) ? found : null;
   if (hit && kept.has(url.pathname)) return hit;
   try {
     const res = await fetch(request);
-    if (res.ok) await cache.put(request, res.clone());
+    if (isFile(res)) await cache.put(request, res.clone());
     return res;
   } catch (error) {
     if (hit) return hit;
