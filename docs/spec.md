@@ -120,7 +120,7 @@ Take out and Put in are dated today, in the current cycle, with a toast and **Un
 
 **Use free money** (SAB-128). On any day of the cycle, money left after the set-asides can be sent to something the user picks. Opened from Today (under Free money), Savings, or a savings goal (that goal picked). It can go to:
 
-- **savings**, for no goal, or a **savings goal** that is not stopped, at most what is still to save less what its open shares still set aside. It is saved at once ("From free money"). For the goal's status it counts with this cycle's share, never makes it Behind, and the next shares get smaller;
+- **savings**, for no goal, or a **savings goal** that is not stopped, at most what is still to save less what its open shares still set aside. It is saved at once ("From free money"). For the goal's status it counts with this cycle's share: a goal on plan stays on plan, one that is Behind (its share was set below the fair share) is Behind by that much less, and the next shares get smaller;
 - a **pot**: this cycle's amount grows by it (a used-up pot has that much left again);
 - a **bill or a savings set-aside of no goal** still open. Due by the expected salary day: its amount grows, this cycle only. Coming up: that much more is kept for it, at most what is still to pay. Not a card bill (its money is held already), a plan payment or a payback (fixed debts), nor a goal share (send it to the goal).
 

@@ -7,6 +7,7 @@ import {
   commitmentAfterSend,
   commitmentRoomMinor,
   type FreeCommitment,
+  fairShareMinor,
   freeIn,
   freeMoney,
   goalRoomMinor,
@@ -192,6 +193,53 @@ describe("goals", () => {
     expect(goalRoomMinor(g, 2_400_000)).toBe(9_600_000);
     expect(goalRoomMinor({ ...g, stopped: true }, 0)).toBe(0);
     expect(goalRoomMinor({ ...g, movedMinor: 12_000_000 }, 0)).toBe(0);
+  });
+
+  it("a share set below the fair share stays Behind until sends cover the gap, by exactly what is short", () => {
+    // Rs 300,000 by 21 Jun over 7 cycles: fair share Rs 42,858. Only Rs 10,000 is set aside.
+    const laptop = {
+      ...g,
+      targetMinor: 30_000_000,
+      byOn: "2027-06-21",
+      startMinor: 0,
+      stopped: false,
+      movedMinor: 0,
+      shareCount: 1,
+    };
+    const now = [{ plannedMinor: 1_000_000, coveredMinor: 0, open: true }];
+    const cycle = {
+      startedOn: "2026-12-23",
+      usualPayDay: 25,
+      nextSalaryOn: "2026-12-25",
+      today: "2026-12-23",
+    };
+    const after = (sentNowMinor: number) =>
+      goalStatus({ ...laptop, movedMinor: sentNowMinor }, now, { ...cycle, sentNowMinor });
+    expect(after(0)).toEqual({ kind: "behind", shortMinor: 3_285_800 });
+    expect(after(2_000_000)).toEqual({ kind: "behind", shortMinor: 1_285_800 });
+    expect(after(3_285_800)).toEqual({ kind: "on_plan", shareMinor: 4_285_800, cyclesLeft: 7 });
+  });
+
+  it("salary day: a part of the leftover and the share worked out after it are never Behind", () => {
+    const cycle = { startedOn: "2026-12-25", usualPayDay: 25, nextSalaryOn: "2027-01-25" };
+    for (const sentNowMinor of [0, 1, 1_000_000, 4_833_400, 20_000_000]) {
+      const laptop = {
+        ...g,
+        targetMinor: 30_000_000,
+        byOn: "2027-06-21",
+        startMinor: 0,
+        stopped: false,
+        movedMinor: 1_000_000 + sentNowMinor,
+        shareCount: 1,
+      };
+      const share = fairShareMinor(laptop, cycle);
+      const status = goalStatus(
+        { ...laptop, shareCount: 2 },
+        [{ plannedMinor: share, coveredMinor: 0, open: true }],
+        { ...cycle, today: "2026-12-25", sentNowMinor },
+      );
+      expect(status).toEqual({ kind: "on_plan", shareMinor: 4_833_400, cyclesLeft: 6 });
+    }
   });
 
   it("a send on top of the share never makes it Behind, and a smaller share plus a send is on plan", () => {

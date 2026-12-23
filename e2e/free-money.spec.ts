@@ -145,6 +145,8 @@ test("salary day: the leftover sent to a goal and a bill, the rest to the new cy
   await toSavings(page);
   await expect(page.getByTestId("savings-total")).toHaveText("Rs 40,000");
   await expect(page.getByTestId("goal")).toContainText("Rs 20,000 of Rs 300,000");
+  // Its share was worked out after the part sent: on plan, not Behind.
+  await expect(page.getByTestId("goal")).toContainText(/a cycle · \d+ cycles? left/);
   await page.getByRole("link", { name: "← Back" }).click();
   // Every cycle keeps the typed Rs 30,000.
   await tabs(page).getByRole("link", { name: "Plan" }).click();
