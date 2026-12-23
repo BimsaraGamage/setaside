@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useLayoutEffect, useReducer, useState } from "react";
 import { todayIn } from "../money";
 import { api } from "./api";
 import { authClient } from "./auth";
@@ -16,14 +16,14 @@ import { ChangeDollarsPage, conversionActions } from "./ChangeDollars";
 import { commitmentActions } from "./commitment-actions";
 import { DayCheckPage } from "./DayCheck";
 import { type Spend, type Stale, useCurrent } from "./data";
-import { EveryCyclePage, everyCycleActions } from "./EveryCycle";
+import { EveryCyclePage, everyCycleActions, RecurringPage } from "./EveryCycle";
 import { FeedbackHost, openFeedback } from "./Feedback";
 import { FirstUse } from "./FirstUse";
 import { freeMoneyActions, UseFreeMoneyPage } from "./FreeMoney";
 import { GoalPage, GoalSpendPage, goalActions } from "./Goals";
 import { GoalsKept } from "./GoalsKept";
 import { IncomesPage } from "./Incomes";
-import { BackLink } from "./nav";
+import { BackLink, showSpot } from "./nav";
 import { agoLabel, clearCopy, readCopy } from "./offline-copy";
 import { PastCyclePage, PastList } from "./Past";
 import { PayPage } from "./Pay";
@@ -274,6 +274,8 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
+  // The screen just opened is drawn: to its top, or back to where he left it (SAB-145).
+  useLayoutEffect(showSpot, [route]);
 
   if (!data) {
     return (
@@ -309,6 +311,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
   // "#Pot" and "#Pot/new/<starter name>" make a pot; "#Pot/<id>" opens one.
   const newPot = tab === "Pot" && (!id || id === "new");
   const pot = tab === "Pot" && !newPot ? ready.pots.find((p) => p.id === id) : undefined;
+  const recurring = tab === "EveryCycle" ? ready.recurring.find((r) => r.id === id) : undefined;
   // "#Card" adds a card; "#Card/<id>" opens one (item 18).
   const card = tab === "Card" && id ? ready.cards.find((k) => k.id === id) : undefined;
   // "#Place" adds a place; "#Place/<id>" opens one (ticket SAB-50).
@@ -405,7 +408,17 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
               <p className="mute">This pot is no longer here.</p>
             </>
           ))}
-        {tab === "EveryCycle" && <EveryCyclePage data={ready} actions={everyCycle} />}
+        {tab === "EveryCycle" && !id && <EveryCyclePage data={ready} actions={everyCycle} />}
+        {tab === "EveryCycle" &&
+          id &&
+          (recurring ? (
+            <RecurringPage key={id} editing={recurring} actions={everyCycle} />
+          ) : (
+            <>
+              <BackLink parent="EveryCycle" />
+              <p className="mute">This one is no longer on Every cycle.</p>
+            </>
+          ))}
         {tab === "SalaryDay" && <SalaryDayPage key={ready.cycle.id} data={ready} actions={salaryDay} />}
         {tab === "Money" && <Money data={ready} />}
         {tab === "Spends" && <SpendsPage data={ready} onOpen={edit} byPot={id === "pots"} />}

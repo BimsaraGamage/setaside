@@ -153,6 +153,14 @@ h3 + .li {
   display: flex;
   gap: 0.75rem;
 }
+/* A choice group has no box of the browser's own (a card's box comes from .card), and may shrink to its card,
+   so its row wraps on phones. */
+fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
 .field {
   display: grid;
   gap: 0.35rem;
@@ -387,6 +395,10 @@ a.btn.link {
   display: inline-flex;
   align-items: center;
 }
+/* Pages lay their parts out in a grid, which would stretch Back to the full width. */
+a.btn.back {
+  justify-self: start;
+}
 main.page {
   padding-bottom: calc(2rem + env(safe-area-inset-bottom));
 }
@@ -423,6 +435,19 @@ a.btn.add {
   width: 1.4rem;
   height: 1.4rem;
   accent-color: var(--ink);
+}
+/* The switch at the end of an Every cycle row (SAB-144): a full-size tap area beside the row's link. */
+.li.check > a {
+  align-self: center;
+  overflow-wrap: anywhere;
+}
+.switch {
+  display: flex;
+  align-items: center;
+  min-height: 3rem;
+  /* The tap area reaches into the row's gap and the card's edge, so the words keep their width. */
+  margin: 0 -0.85rem 0 -0.75rem;
+  padding: 0 0.85rem 0 0.75rem;
 }
 /* The spend sheet's Finish later, beside Save (SAB-77). */
 .finish-later {
@@ -532,17 +557,6 @@ header.top {
 a.btn.link.grow,
 .sheet a.btn.link {
   justify-content: center;
-}
-fieldset.card {
-  margin: 0;
-  min-width: 0;
-}
-/* A choice group (fieldset) sits flush in its card and may shrink to it, so its row wraps on phones. */
-fieldset.stack {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
 }
 .row.wrap {
   flex-wrap: wrap;

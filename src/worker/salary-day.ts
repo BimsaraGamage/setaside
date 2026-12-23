@@ -8,11 +8,13 @@ import {
   type ClosingEntries,
   checkCycleClose,
   checkExpectedSalaryDay,
+  checkRecurring,
   checkSalaryAmount,
   checkSalaryDay,
   commitmentRoomMinor,
   goalRoomMinor,
   isComingUp,
+  isUsersCurrency,
   keptCarriedMinor,
   leftoverOf,
   paidItOn,
@@ -207,7 +209,33 @@ export async function entriesOf(c: { var: SignedIn["Variables"] }) {
   return entriesFrom(r, now);
 }
 
-const changeRecurring = z.object({ active: z.boolean() });
+/** Every cycle page: the switch, or a template's own name, amount and day (SAB-144). */
+const changeRecurring = z
+  .object({ active: z.boolean(), name, usualAmountMinor: z.number().int(), usualDay: z.number().int() })
+  .partial()
+  .refine((b) => Object.keys(b).length > 0);
+
+/** Undo of Remove: the template again, with the id it had. */
+const recurringAgain = z.object({
+  id: z.uuid(),
+  name,
+  kind: z.enum(["bill", "savings", "card_bill"]),
+  currency: z.string(),
+  usualAmountMinor: z.number().int(),
+  usualDay: z.number().int(),
+  active: z.boolean(),
+  cardId: z.uuid().nullable(),
+});
+
+/**
+ * Takes template `?2` out of Undo salary day's record (SAB-144): a removed one stays removed
+ * when salary day is undone, instead of coming back as it was before salary day changed it.
+ */
+const FORGET_IN_UNDO = `update cycle_close set undo = json_set(undo, '$.templates',
+    (select json_group_array(json(value)) from json_each(cycle_close.undo, '$.templates')
+      where json_extract(value, '$.id') <> ?2))
+  where user_id = ?1 and json_type(undo, '$.templates') = 'array'
+    and exists (select 1 from json_each(cycle_close.undo, '$.templates') where json_extract(value, '$.id') = ?2)`;
 
 /** Tables whose rows count as "something new entered" for Undo salary day. */
 type Stamped =
@@ -302,7 +330,7 @@ interface SavedRow {
  * cycle's coming-up ones) and pot amounts in one write; the old cycle ends and
  * is locked. Steps 2 and 3 (item 12) close the old cycle in the same write:
  * its unpaid commitments are paid, carried or dropped, and its leftover goes to
- * savings and the new cycle as the new cycle's `leftover` income. Also the Every cycle page's paused switch.
+ * savings and the new cycle as the new cycle's `leftover` income. Also the Every cycle page's switch, changes and Remove.
  */
 export const salaryDay = new Hono<SignedIn>()
   .post("/salary-day", json(salaryDayBody), async (c) => {
@@ -858,14 +886,63 @@ export const salaryDay = new Hono<SignedIn>()
       .where(and(mine(cycle), eq(cycle.id, now.cycle.id)));
     return c.json({ ok: true as const });
   })
-  /** Every cycle page: pause a recurring commitment, or switch it back on (spec 3, 10). */
+  /**
+   * Every cycle page: pause a recurring commitment or switch it back on, or change its name, amount
+   * and day (spec 3, 10). Commitments already made from it stay as they are.
+   */
   .patch("/recurring-commitments/:id", json(changeRecurring), async (c) => {
     const { db, mine } = c.var;
-    const done = await db
-      .update(recurringCommitment)
-      .set(c.req.valid("json"))
-      .where(and(mine(recurringCommitment), eq(recurringCommitment.id, c.req.param("id"))))
-      .returning({ id: recurringCommitment.id });
-    if (!done.length) return c.json({ error: "not_found" as const }, 404);
+    const b = c.req.valid("json");
+    const row = and(mine(recurringCommitment), eq(recurringCommitment.id, c.req.param("id")));
+    const old = await db.query.recurringCommitment.findFirst({ where: row });
+    if (!old) return c.json({ error: "not_found" as const }, 404);
+    // The switch alone checks nothing else: an old template can always be paused.
+    const { active: _, ...fields } = b;
+    const problems = Object.keys(fields).length ? checkRecurring({ ...old, ...fields }) : [];
+    if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
+    await db.update(recurringCommitment).set(b).where(row);
+    return c.json({ ok: true as const });
+  })
+  /** Every cycle page, Undo of Remove (SAB-144): the template again; its commitments still name its id. */
+  .post("/recurring-commitments", json(recurringAgain), async (c) => {
+    const { db, mine, userId } = c.var;
+    const b = c.req.valid("json");
+    const now = await current(c);
+    if (!now) return c.json({ error: "not_set_up" as const }, 404);
+    const problems: string[] = checkRecurring(b);
+    if (!isUsersCurrency(b.currency, now.currencies)) problems.push("currency");
+    // A card bill's card: one of the user's, in its currency; nothing else has one.
+    const theCard = b.cardId
+      ? await db.query.card.findFirst({
+          where: and(mine(card), eq(card.id, b.cardId)),
+          columns: { currency: true },
+        })
+      : undefined;
+    if (b.kind === "card_bill" ? theCard?.currency !== b.currency : b.cardId !== null) problems.push("card");
+    if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
+    try {
+      await db.insert(recurringCommitment).values({ ...b, userId });
+    } catch {
+      // The id is already in use.
+      return c.json({ error: "conflict" as const }, 409);
+    }
+    return c.json({ ok: true as const }, 201);
+  })
+  /**
+   * Every cycle page, Remove (SAB-144): it stops repeating. This cycle's commitment and past ones stay
+   * as they are, and Undo salary day does not bring it back.
+   */
+  .delete("/recurring-commitments/:id", async (c) => {
+    const { db, mine } = c.var;
+    const id = c.req.param("id");
+    const found = await db.query.recurringCommitment.findFirst({
+      where: and(mine(recurringCommitment), eq(recurringCommitment.id, id)),
+      columns: { id: true },
+    });
+    if (!found) return c.json({ error: "not_found" as const }, 404);
+    await writeBatch(c, [
+      [DELETE_TEMPLATE, id],
+      [FORGET_IN_UNDO, id],
+    ]);
     return c.json({ ok: true as const });
   });

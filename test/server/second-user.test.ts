@@ -469,6 +469,26 @@ const probes: Record<string, Probe> = {
     path: `/api/recurring-commitments/${firstRow(o, "recurring_commitment")}`,
     init: { body: JSON.stringify({ active: false }) },
   }),
+  // Aimed at the first user's template: must not remove it.
+  "DELETE /api/recurring-commitments/:id": (o) => ({
+    path: `/api/recurring-commitments/${firstRow(o, "recurring_commitment")}`,
+  }),
+  // The first user's template id: must not write over it.
+  "POST /api/recurring-commitments": (o) => ({
+    path: "/api/recurring-commitments",
+    init: {
+      body: JSON.stringify({
+        id: firstRow(o, "recurring_commitment"),
+        name: "x",
+        kind: "bill",
+        currency: "LKR",
+        usualAmountMinor: 1,
+        usualDay: 1,
+        active: false,
+        cardId: null,
+      }),
+    },
+  }),
   // Aimed at the first user's cycle: must not undo their salary day.
   "POST /api/salary-day/undo": (o) => ({
     path: "/api/salary-day/undo",

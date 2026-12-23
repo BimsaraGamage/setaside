@@ -212,3 +212,53 @@ test("a doubled Every cycle one: warned on step 4, unticked and removed, it is g
   await expect(page.getByRole("heading", { name: "Every cycle" })).toBeVisible();
   await expect(page.getByText("Rs 20,000 on the")).toHaveCount(1);
 });
+
+// Ticket SAB-144: an old paused one, whose commitment is long gone, could not be changed or removed.
+test("Every cycle: a paused one is changed and removed, each with Undo; this cycle's bill stays", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Plan" }).click();
+  await page.getByRole("link", { name: "+ Add" }).click();
+  await page.getByLabel("Name").fill("Old gym");
+  await page.getByLabel("Amount (LKR)").fill("3000");
+  await page.getByRole("checkbox", { name: /Every cycle/ }).check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Commitment saved");
+  await page.getByRole("link", { name: "Every cycle" }).click();
+  await page.getByRole("checkbox", { name: "Old gym every cycle" }).click();
+  await expect(page.getByText(/Rs 3,000 on the .* · paused/)).toBeVisible();
+
+  // Change its name, amount and day; Undo puts them back.
+  await page.getByRole("link", { name: /Old gym/ }).click();
+  await expect(page.getByRole("heading", { name: "Old gym" })).toBeVisible();
+  await page.getByLabel("Day of the month").fill("32");
+  await expect(page.getByText("From 1 to 31.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  await page.getByLabel("Day of the month").fill("5");
+  await page.getByLabel("Name").fill("New gym");
+  await page.getByLabel("Usual amount (LKR)").fill("4500");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("heading", { name: "Every cycle" })).toBeVisible();
+  await expect(page.getByText("Rs 4,500 on the 5th of each month · paused")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText(/Rs 3,000 on the .* · paused/)).toBeVisible();
+
+  // Remove it; Undo brings it back, still paused; then remove it for good.
+  const remove = async () => {
+    await page.getByRole("link", { name: /Old gym/ }).click();
+    await page.getByRole("button", { name: "Remove" }).click();
+    await expect(page.getByRole("status")).toContainText("Old gym removed from Every cycle");
+    await expect(page.getByRole("link", { name: /Old gym/ })).toHaveCount(0);
+  };
+  await remove();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("checkbox", { name: "Old gym every cycle" })).not.toBeChecked();
+  await remove();
+
+  // This cycle's bill is still there with its amount, and no longer repeats.
+  await page.getByRole("link", { name: "← Back" }).click();
+  await page.getByRole("link", { name: /Old gym/ }).click();
+  await expect(page.getByLabel("Amount (LKR)")).toHaveValue(/3,?000/);
+  await expect(page.getByRole("checkbox", { name: /Every cycle/ })).not.toBeChecked();
+});
