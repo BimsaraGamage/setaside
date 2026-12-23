@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useLayoutEffect, useReducer, useState } from "react";
 import { todayIn } from "../money";
 import { api } from "./api";
 import { authClient } from "./auth";
@@ -23,7 +23,7 @@ import { freeMoneyActions, UseFreeMoneyPage } from "./FreeMoney";
 import { GoalPage, GoalSpendPage, goalActions } from "./Goals";
 import { GoalsKept } from "./GoalsKept";
 import { IncomesPage } from "./Incomes";
-import { BackLink } from "./nav";
+import { BackLink, showSpot } from "./nav";
 import { agoLabel, clearCopy, readCopy } from "./offline-copy";
 import { PastCyclePage, PastList } from "./Past";
 import { PayPage } from "./Pay";
@@ -274,6 +274,8 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
+  // The screen just opened is drawn: to its top, or back to where he left it (SAB-145).
+  useLayoutEffect(showSpot, [route]);
 
   if (!data) {
     return (
