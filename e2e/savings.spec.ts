@@ -116,7 +116,7 @@ test("add extra income split to savings, put in, take out, a savings set-aside m
   await page.getByLabel("Amount (LKR)").fill("1");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("status")).toContainText("Commitment saved");
-  await page.getByRole("link", { name: new RegExp(`${name} Savings Rs 1$`) }).click();
+  await page.getByRole("link", { name: new RegExp(`${name} [A-Z][a-z]{2} Savings Rs 1$`) }).click();
   await page.getByRole("link", { name: "Move", exact: true }).click();
   await expect(page.getByRole("heading", { name: `Move to savings · ${name}` })).toBeVisible();
   await page.getByRole("button", { name: "Move", exact: true }).click();

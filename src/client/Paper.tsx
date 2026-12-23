@@ -1,4 +1,5 @@
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
+import { dayLabel } from "./data";
 
 /**
  * The parts of the Envelopes look that need more than a class (SAB-157). The rest is in `styles.css`: a paper
@@ -58,6 +59,42 @@ export function Postmark({ day, word }: { day: ReactNode; word: string }) {
       <b>{day}</b>
       <span>{word}</span>
     </span>
+  );
+}
+
+/**
+ * An envelope of a pile for something due on a day: the day on its postmark, then the name with its note, and the
+ * amount. `off` is only its outline: not set aside now, or finished. Without `href` it is the opened thing's own.
+ */
+export function DayRow({
+  day,
+  name,
+  note,
+  amount,
+  off,
+  href,
+}: {
+  day: string;
+  name: string;
+  note?: string;
+  amount: string;
+  off?: boolean;
+  href?: string;
+}) {
+  const [weekday, date, month = ""] = dayLabel(day).split(" ");
+  const Tag = href ? "a" : ("div" as "a");
+  return (
+    <Tag className={`env-row paper ${paperOf(name)}${off ? " off" : ""}${href ? " link" : ""}`} href={href}>
+      <Postmark day={date} word={month} />
+      <span className="grow">
+        <b>{name}</b>
+        <span className="tiny block">{weekday}</span>
+        {note && <span className="tiny mute block">{note}</span>}
+      </span>
+      <b>
+        <Money>{amount}</Money>
+      </b>
+    </Tag>
   );
 }
 
