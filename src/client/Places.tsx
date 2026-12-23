@@ -466,7 +466,7 @@ function CoverCard({ totals, two }: { totals: PlaceTotal[]; two: boolean }) {
                   {t.afterMinor >= 0
                     ? "Your places cover everything set aside and your savings."
                     : before !== null && before >= 0 && s.savingsMinor > 0
-                      ? `Covers what is set aside, but ${money(-t.afterMinor)} of savings is not in your places.`
+                      ? `Covers what is set aside, but is ${money(-t.afterMinor)} short once savings count.`
                       : `${money(-(before ?? t.afterMinor))} short of what is set aside, before savings.`}
                 </p>
               </>
