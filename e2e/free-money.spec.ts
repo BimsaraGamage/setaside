@@ -5,8 +5,8 @@ import { signInFresh, signInFreshToToday } from "./helpers";
 
 /** Pictures without the toast over them. */
 const NO_TOAST = "[role=status] { visibility: hidden !important; }";
-/** Nor the tabs and the + button, which cover part of a long page. */
-const NO_BARS = `${NO_TOAST} nav, .fab { display: none !important; }`;
+/** Nor the tabs, which cover part of a long page. */
+const NO_BARS = `${NO_TOAST} nav { display: none !important; }`;
 
 const tabs = (page: Page) => page.getByRole("navigation", { name: "Main" });
 

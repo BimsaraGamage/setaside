@@ -12,7 +12,7 @@ test("tell it in plain words: one line, two lines, change, and what it can't do"
   );
   await signInToToday(page);
 
-  // From the + sheet.
+  // From the spend sheet.
   await page.getByRole("button", { name: "Add a spend" }).click();
   await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Tell it" }).click();
   const tell = page.getByRole("dialog", { name: "Tell it" });

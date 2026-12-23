@@ -36,7 +36,7 @@ test("pay a commitment in parts, mark it finished, reopen it", async ({ page }) 
   await page.getByRole("link", { name: "← Back" }).click();
   await main.getByRole("link", { name: "Today" }).click();
   const nextUp = page.getByRole("region", { name: "Next up · already set aside" });
-  const upRow = nextUp.locator(".li", { hasText: name });
+  const upRow = nextUp.locator(".env-row", { hasText: name });
   await expect(upRow).toContainText("Paid Rs 100 of Rs 300");
   await expect(upRow).toContainText(/Rs 200$/);
 
@@ -103,7 +103,7 @@ test("deleting the payment of a finished commitment opens it again", async ({ pa
   await page.getByRole("link", { name: "← Back" }).click();
   await main.getByRole("link", { name: "Today" }).click();
   const nextUp = page.getByRole("region", { name: "Next up · already set aside" });
-  await expect(nextUp.locator(".li", { hasText: name })).toContainText(/Rs 120$/);
+  await expect(nextUp.locator(".env-row", { hasText: name })).toContainText(/Rs 120$/);
 
   // Undo puts the payment back and finishes it again.
   await page.getByRole("button", { name: "Undo" }).click();

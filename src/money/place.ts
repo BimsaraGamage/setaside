@@ -165,42 +165,6 @@ export function setAsideTotal(p: SetAsideParts): Minor {
   return p.billsMinor + p.potsMinor + p.cardsMinor + p.savingsMinor;
 }
 
-export type CoverPart = "bills" | "pots" | "cards" | "savings" | "left";
-
-export interface CoverBar {
-  /** Set-aside parts in order, then what is left; each share of the bar, adding up to one. Empty parts left out. */
-  segments: { part: CoverPart; minor: Minor; share: number }[];
-  /** Where the places end on the bar: 1 when they cover it all, less when short. */
-  placesShare: number;
-}
-
-/**
- * The cover bar on Today (spec 10, SAB-114): one currency's places drawn
- * against everything set aside. The bar is as long as the bigger of the two;
- * pieces below zero (a pot spent past its amount, a place below zero) draw
- * nothing. Null while a place has no balance, or when there is nothing to draw.
- */
-export function coverBar(t: PlaceTotal): CoverBar | null {
-  if (t.afterMinor === null) return null;
-  const s = t.setAside;
-  const pieces: [CoverPart, Minor][] = [
-    ["bills", s.billsMinor],
-    ["pots", s.potsMinor],
-    ["cards", s.cardsMinor],
-    ["savings", s.savingsMinor],
-  ];
-  const held = Math.max(0, t.totalMinor);
-  const drawn = pieces.filter(([, m]) => m > 0);
-  const setAside = drawn.reduce((sum, [, m]) => sum + m, 0);
-  if (held > setAside) drawn.push(["left", held - setAside]);
-  const scale = Math.max(held, setAside);
-  if (scale === 0) return null;
-  return {
-    segments: drawn.map(([part, minor]) => ({ part, minor, share: minor / scale })),
-    placesShare: held / scale,
-  };
-}
-
 /**
  * The part of free money held in one currency (spec 6, 8): what can be spent
  * out of that currency's places. With one currency it is free money. With two,

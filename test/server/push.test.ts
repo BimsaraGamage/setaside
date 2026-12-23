@@ -223,7 +223,9 @@ describe("the reminder cron (item 26, spec 12)", () => {
     const svc = pushService();
     await sendReminders(env, EVENING, svc.fetcher);
     await sendReminders(env, EVENING, svc.fetcher);
-    expect(to(svc.sent, u.device).map((s) => s.message.body)).toEqual(["Any spends today? Add them with +"]);
+    expect(to(svc.sent, u.device).map((s) => s.message.body)).toEqual([
+      "Any spends today? Add them on Today",
+    ]);
     const spent = await cycleWithBills({ spendToday: true });
     await sendReminders(env, EVENING, svc.fetcher);
     expect(to(svc.sent, spent.device)).toEqual([]);
@@ -269,7 +271,7 @@ describe("the reminder cron (item 26, spec 12)", () => {
     await sendReminders(env, EVENING, svc.fetcher);
     await sendReminders(env, EVENING, svc.fetcher);
     expect(to(svc.sent, u.device).map((s) => s.message.body)).toEqual([
-      "In hand is low: Rs 800 · alert below Rs 1,000 · Any spends today? Add them with +",
+      "In hand is low: Rs 800 · alert below Rs 1,000 · Any spends today? Add them on Today",
     ]);
   });
 

@@ -4,6 +4,7 @@ import { currencyContext } from "./CurrencyChoice";
 import { dayLabel, type Ready, type Spend, useToday } from "./data";
 import { MoneyIncomeRow } from "./Incomes";
 import { BackLink } from "./nav";
+import { Money as Amount } from "./Paper";
 import { MoneyPeople } from "./People";
 import { MoneyPlacesRow } from "./Places";
 import { MoneyPlans } from "./Plans";
@@ -60,7 +61,13 @@ export function SpendRow({
         {tags.length > 0 && <span className="tiny mute block">{tags.join(" · ")}</span>}
       </span>
       <span className="when">
-        <b>{hasNoAmount(spend) ? "No amount" : formatMoney(spend.amountMinor, spend.currency)}</b>
+        <b>
+          {hasNoAmount(spend) ? (
+            "No amount"
+          ) : (
+            <Amount>{formatMoney(spend.amountMinor, spend.currency)}</Amount>
+          )}
+        </b>
         {when && <span className="tiny mute block">{when}</span>}
       </span>
     </button>
