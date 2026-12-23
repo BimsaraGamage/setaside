@@ -482,6 +482,76 @@ describe("Every cycle (spec 3, 10)", () => {
     );
   });
 
+  const paths = (r: string) => `/api/recurring-commitments/${r}`;
+
+  it("its name, amount and day change; this cycle's bill stays, and finishing it keeps them (SAB-144)", async () => {
+    const { cookie } = await setUp();
+    const [k, r] = [id(), id()];
+    const bill = { id: k, name: "Rent", plannedMinor: 100_000, dueOn: today(), recurringId: r };
+    await send("POST", "/api/commitments", bill, cookie);
+    const change = { name: " Room ", usualAmountMinor: 120_000, usualDay: 31 };
+    expect((await send("PATCH", paths(r), change, cookie)).status).toBe(200);
+    let cur = await currentOf(cookie);
+    expect(cur.recurring).toEqual([
+      expect.objectContaining({ name: "Room", usualAmountMinor: 120_000, usualDay: 31, active: true }),
+    ]);
+    expect(cur.commitments[0]).toMatchObject({ name: "Rent", plannedMinor: 100_000, recurringId: r });
+
+    // Finished, or only renamed: the usual amount and day stay as changed.
+    await send("PATCH", `/api/commitments/${k}`, { state: "finished" }, cookie);
+    await send("PATCH", `/api/commitments/${k}`, { name: "Flat", plannedMinor: 100_000 }, cookie);
+    cur = await currentOf(cookie);
+    expect(cur.recurring[0]).toMatchObject({ name: "Flat", usualAmountMinor: 120_000, usualDay: 31 });
+
+    const problems = async (b: unknown) => {
+      const res = await send("PATCH", paths(r), b, cookie);
+      expect(res.status).toBe(400);
+      return (await res.json<{ problems?: string[] }>()).problems;
+    };
+    expect(await problems({ name: " ", usualAmountMinor: 0, usualDay: 32 })).toEqual([
+      "name",
+      "amount",
+      "day",
+    ]);
+    await problems({});
+    expect((await currentOf(cookie)).recurring).toEqual(cur.recurring);
+  });
+
+  it("a removed one is gone, this cycle's bill stays and no longer repeats; Undo links it again (SAB-144)", async () => {
+    const { cookie } = await setUp();
+    const [k, r] = [id(), id()];
+    const bill = { id: k, name: "Rent", plannedMinor: 100_000, dueOn: today(), recurringId: r };
+    await send("POST", "/api/commitments", bill, cookie);
+    await send("PATCH", paths(r), { active: false }, cookie);
+    const before = await currentOf(cookie);
+
+    expect((await send("DELETE", paths(r), undefined, cookie)).status).toBe(200);
+    let cur = await currentOf(cookie);
+    expect(cur.recurring).toEqual([]);
+    expect(cur.commitments).toEqual([{ ...before.commitments[0], recurringId: null }]);
+    expect((await send("DELETE", paths(r), undefined, cookie)).status).toBe(404);
+
+    // Undo: the same one, still paused, and this cycle's bill is its again.
+    expect((await send("POST", "/api/recurring-commitments", before.recurring[0], cookie)).status).toBe(201);
+    cur = await currentOf(cookie);
+    expect(cur.recurring).toEqual(before.recurring);
+    expect(cur.commitments).toEqual(before.commitments);
+    const twice = await send("POST", "/api/recurring-commitments", before.recurring[0], cookie);
+    expect(twice.status).toBe(409);
+
+    // Not one that could never have been there.
+    const odd = { ...before.recurring[0], id: id(), currency: "EUR", cardId: id() };
+    const res = await send("POST", "/api/recurring-commitments", odd, cookie);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ problems: ["currency", "card"] });
+
+    // Removed for good, the bill can be switched to repeat again.
+    await send("DELETE", paths(r), undefined, cookie);
+    const again = { everyCycle: true, recurringId: id() };
+    expect((await send("PATCH", `/api/commitments/${k}`, again, cookie)).status).toBe(200);
+    expect((await currentOf(cookie)).recurring.map((x) => x.id)).toEqual([again.recurringId]);
+  });
+
   it("salary day keeps the confirmed amount and day as the last ones; off stops it repeating", async () => {
     const { cookie } = await setUp();
     const rent = id();
@@ -722,6 +792,22 @@ describe("undo salary day (item 13, spec 2)", () => {
     expect(day.status).toBe(200);
     expect(await undoOffered(cookie)).toBe(true);
     expect((await undo(b.cycleId, cookie)).status).toBe(200);
+  });
+
+  it("still works after one is removed on Every cycle, and leaves it removed (SAB-144)", async () => {
+    const { cookie, id: userId, b, before } = await bigSalaryDay();
+    // Water was changed by salary day; Gas made by it. Club, which it deleted, still comes back.
+    const { recurring } = await currentOf(cookie);
+    const [water, gas] = ["Water", "Gas"].map((n) => recurring.find((r) => r.name === n)?.id ?? "");
+    expect((await send("DELETE", `/api/recurring-commitments/${water}`, undefined, cookie)).status).toBe(200);
+    expect((await send("DELETE", `/api/recurring-commitments/${gas}`, undefined, cookie)).status).toBe(200);
+    expect(await undoOffered(cookie)).toBe(true);
+    expect((await undo(b.cycleId, cookie)).status).toBe(200);
+    const after = await outside(userId);
+    expect(after.templates).toEqual(before.templates.filter((t) => t.name === "Club"));
+    expect(after.cycles).toEqual(before.cycles);
+    expect(after.pots).toEqual(before.pots);
+    expect(after.payments).toEqual(before.payments);
   });
 
   it("undoes only the cycle it names: a second tap does not undo the one before", async () => {

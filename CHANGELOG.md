@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.71](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.70...setaside-v0.1.71) (2026-12-23)
+
+
+### Bug Fixes
+
+* **every-cycle:** an old paused bill can be changed and removed ([#252](https://github.com/BimsaraGamage/setaside/issues/252)) ([348631d](https://github.com/BimsaraGamage/setaside/commit/348631d3c747aac0604e53519cc0deaa47d0a2ce))
+
 ## [0.1.70](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.69...setaside-v0.1.70) (2026-12-23)
 
 
