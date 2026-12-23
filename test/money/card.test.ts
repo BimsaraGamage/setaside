@@ -307,6 +307,8 @@ describe("Every cycle day words (SAB-107)", () => {
   it("names the day, and the month's last day past the 28th", () => {
     expect(usualDayWords(15)).toBe("on the 15th of each month");
     expect(usualDayWords(1)).toBe("on the 1st of each month");
+    expect(usualDayWords(3)).toBe("on the 3rd of each month");
+    expect(usualDayWords(12)).toBe("on the 12th of each month");
     expect(usualDayWords(22)).toBe("on the 22nd of each month");
     expect(usualDayWords(31)).toBe("on the 31st of each month, or the month's last day when it is shorter");
     expect(usualDayWords(Number.NaN)).toBe("on its day of the month");
