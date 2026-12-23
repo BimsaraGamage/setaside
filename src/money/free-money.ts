@@ -38,12 +38,24 @@ export function sendableMinor(entries: FreeEntries, cur: string): Minor {
   return Math.max(0, free - minorAtLeast(-own, rate, cur, entries.spendingCurrency));
 }
 
-/** How far the set-asides in one currency are past the money there is for them; 0 when all are covered. */
-export function shortMinor(entries: FreeEntries, cur: string): Minor {
-  const own = freeIn(entries, cur);
-  if (own >= 0) return 0;
-  // Rupees short are covered from the free dollars first (spec 8).
-  return cur === entries.spendingCurrency ? Math.min(-own, Math.max(0, -freeMoney(entries))) : -own;
+/**
+ * How far the set-asides are past the money there is for them, in one currency; 0
+ * when all are covered. Dollars also cover the rupees short (spec 8), so dollars
+ * are short by what those need past the free dollars; null when there is no rate
+ * to work that out at.
+ */
+export function shortMinor(entries: FreeEntries, cur: string): Minor | null {
+  const own = freeIn(entries, entries.spendingCurrency);
+  if (cur === entries.spendingCurrency) {
+    return own >= 0 ? 0 : Math.min(-own, Math.max(0, -freeMoney(entries)));
+  }
+  let needed = 0;
+  if (own < 0) {
+    const rate = entries.reserveRate ?? entries.countingRate;
+    if (!rate) return null;
+    needed = minorAtLeast(-own, rate, cur, entries.spendingCurrency);
+  }
+  return Math.max(0, needed - freeIn(entries, cur));
 }
 
 /**
@@ -54,6 +66,7 @@ export function shortMinor(entries: FreeEntries, cur: string): Minor {
 export function movableNowMinor(entries: FreeEntries, c: CommitmentEntry): Minor {
   const still = stillToPayMinor(c);
   const short = shortMinor(entries, c.currency);
+  if (short === null) return 0;
   if (!entries.expectedSalaryOn || inThisCycle(c.dueOn, entries.expectedSalaryOn)) {
     return Math.max(0, still - short);
   }

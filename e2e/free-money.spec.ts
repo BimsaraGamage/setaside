@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { signInFreshToToday } from "./helpers";
+import { signInFresh, signInFreshToToday } from "./helpers";
 
 // Use free money (SAB-128, spec 5 and 6). Fresh demo users of their own: free money starts at Rs 90,000.
 
@@ -152,4 +152,38 @@ test("salary day: the leftover sent to a goal and a bill, the rest to the new cy
   await tabs(page).getByRole("link", { name: "Plan" }).click();
   await page.getByRole("link", { name: "Every cycle" }).click();
   await expect(page.getByText("Rs 30,000 on the")).toBeVisible();
+});
+
+test("two currencies: a dollar share leaves the dollars the rupee bills need", async ({ page }, info) => {
+  await signInFresh(page);
+  await page.getByLabel("Spending currency").selectOption("LKR");
+  await page.getByLabel("Salary currency").selectOption("USD");
+  await page.getByLabel("Usual pay day").selectOption("25");
+  await page.getByRole("button", { name: "Next" }).click();
+  // Rs 10,000 and $300 held, Rs 300 a dollar; no bills, no pots.
+  await page.getByLabel("Amount (LKR)").fill("10000");
+  await page.getByLabel("Amount (USD)").fill("300");
+  await page.getByLabel(/Counting rate/).fill("300");
+  for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByTestId("free-money")).toHaveText("Rs 100,000");
+
+  // A dollar goal with a $250 share, then a rent of Rs 40,000: Rs 30,000 short, which needs $100.
+  await toSavings(page);
+  await page.getByRole("link", { name: "+ New goal" }).click();
+  await page.getByLabel("What for").fill("Trip");
+  await page.getByRole("radio", { name: "USD" }).click();
+  await page.getByLabel("Target (USD)").fill("1000");
+  await page.getByLabel("Set aside now (USD)").fill("250");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Trip goal saved");
+  await page.getByRole("link", { name: "← Back" }).click();
+  await addBill(page, "Rent", "40000");
+
+  await page.getByRole("link", { name: /Trip \$0 of \$1,000/ }).click();
+  await page.getByRole("link", { name: "Move", exact: true }).click();
+  await expect(page.getByTestId("move-now")).toHaveText("$200");
+  await expect(page.getByTestId("stays-to-move")).toHaveText("$50");
+  await expect(page.getByLabel("Amount moved (USD)")).toHaveValue("200");
+  await page.screenshot({ path: info.outputPath("move-dollars.png"), fullPage: true });
 });
