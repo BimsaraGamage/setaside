@@ -301,9 +301,11 @@ Bank loans and card instalment plans are one kind.
 
 Phone first. Visual style is build work; the layouts below are fixed. Throwaway drafts of every screen were made during planning.
 
+**The look: Envelopes** (SAB-156, SAB-157). Lilac paper, and money in coloured paper envelopes: a note in an envelope stands higher the fuller it is, and the amount is always in words too. A dark one follows the phone's setting. One typeface, Bricolage Grotesque, served by the app and kept on the phone with its other files, so it is there offline (its licence is beside it in `src/client/fonts/`). The parts every screen is made of: the envelope, the postmark and the small currency sign (`src/client/Paper.tsx`); the paper slip `.card`, the dashed row `.li`, the pile of envelopes `.pile`, and the colours, all in `src/client/styles.css`. A thing's paper colour comes from its name, so it is the same on every screen. Text reads at 4.5:1 or better on every paper; nothing is cut at 320 px wide.
+
 ### Getting around
 
-**Bottom tabs**, always visible on tab screens: **Today · Plan · Money · Past · Settings**. A page opened from a tab covers the tab bar and has a ← back button. The **+** spend button is on Today only. Rows on Today are not links, except today's spends, which open the spend sheet to change or delete them. A tab or page opens at its top; going back to one, by ← back or the browser's own Back, returns to where it was left (SAB-145).
+**Bottom tabs**, always visible on tab screens: **Today · Plan · Money · Past · Settings**. Each has a small drawing over its word. A page opened from a tab covers the tab bar and has a ← back button. The **+** spend button is on Today only. Rows on Today are not links, except today's spends, which open the spend sheet to change or delete them. A tab or page opens at its top; going back to one, by ← back or the browser's own Back, returns to where it was left (SAB-145).
 
 ### Today
 

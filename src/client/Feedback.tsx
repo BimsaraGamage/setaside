@@ -81,7 +81,8 @@ async function takeScreenshot(): Promise<string | null> {
       scale: Math.min(window.devicePixelRatio || 1, 1.5),
       backgroundColor: getComputedStyle(document.body).backgroundColor,
       exclude: ["[data-feedback]"],
-      embedFonts: false,
+      // The app's own font: without it the picture's words are wider or narrower than on the screen.
+      embedFonts: true,
     });
     return await encodePicture(canvas);
   } catch {

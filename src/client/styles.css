@@ -1,28 +1,61 @@
-/* Colours from the accepted screen drafts (tickets 06 and 20). */
+/* The Envelopes look (SAB-156, SAB-157): lilac paper, coloured envelopes, one typeface. */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("./fonts/bricolage-grotesque.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+  /* All but its ‹ and ›, too small to be the arrows the rows and day buttons use them as. */
+  unicode-range: U+0-2038, U+203B-FFFF;
+}
 :root {
-  --bg: #f4f2ee;
-  --card: #fff;
-  --ink: #1d1b18;
-  --mute: #6f6a62;
-  --line: #e4e0d8;
-  --ok: #1f7a4d;
-  --bad: #b3261e;
-  --acc: #2e5bd8;
-  --chip: #efece6;
+  --bg: #ece7ee;
+  --card: #fffdfb;
+  --ink: #2a1730;
+  --mute: #6b5870;
+  --line: #d9cfdc;
+  --ok: #1d6b45;
+  --ok-soft: #d3ecd9;
+  --bad: #a82222;
+  --bad-soft: #fae0dd;
+  --acc: #5b2a6b;
+  --on-acc: #fff;
+  --chip: #ece7ee;
+  /* The papers an envelope can be; ink on them is the same in light and dark. */
+  --rose: #eda59f;
+  --sky: #9fc3ea;
+  --leaf: #a6cfa0;
+  --sun: #f3c562;
+  --clay: #dcb193;
+  --plum: #5b2a6b;
+  --paper-ink: #2a1730;
+  --off: #6b5870;
   color-scheme: light dark;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  accent-color: var(--acc);
+  font-family: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #141311;
-    --card: #1f1d1a;
-    --ink: #f1eee8;
-    --mute: #a19a8f;
-    --line: #33302b;
-    --ok: #4fc28a;
-    --bad: #ff7a70;
-    --acc: #7da0ff;
-    --chip: #2a2824;
+    --bg: #1b1020;
+    --card: #2c1d32;
+    --ink: #f3eaf5;
+    --mute: #b5a2ba;
+    --line: #46334d;
+    --ok: #7ed3a4;
+    --ok-soft: #1f3d30;
+    --bad: #ff9b8f;
+    --bad-soft: #4d2329;
+    --acc: #e2b7f0;
+    --on-acc: #2a1730;
+    --chip: #3d2b44;
+    --rose: #d98f8a;
+    --sky: #87add6;
+    --leaf: #8fba8a;
+    --sun: #dfb04d;
+    --clay: #c69b7d;
+    --plum: #7a4190;
+    --off: #b5a2ba;
   }
 }
 * {
@@ -40,17 +73,27 @@ main {
 }
 h1 {
   margin: 0 0 0.5rem;
+  font-size: 1.75rem;
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
 }
 h2 {
   font-size: 1rem;
   margin: 2rem 0 0.5rem;
 }
 h3 {
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--mute);
+  font-size: 1rem;
+  font-weight: 700;
   margin: 0 0 0.25rem;
+}
+/* A long name goes to the next line, never past the edge. */
+h1,
+h2,
+h3,
+p,
+.li > .grow {
+  overflow-wrap: anywhere;
 }
 p {
   margin: 0 0 1rem;
@@ -62,7 +105,7 @@ p {
   font-size: 0.9rem;
 }
 .tiny {
-  font-size: 0.8rem;
+  font-size: 0.84rem;
 }
 .error {
   color: var(--bad);
@@ -71,22 +114,28 @@ p {
 
 .btn {
   font: inherit;
-  font-weight: 600;
+  font-weight: 650;
   min-height: 3rem;
   padding: 0 1rem;
-  border-radius: 0.75rem;
-  border: 1px solid var(--line);
-  background: var(--card);
+  border-radius: 0.625rem;
+  border: 1.5px solid var(--ink);
+  background: transparent;
   color: var(--ink);
   cursor: pointer;
+}
+.btn:active {
+  transform: translateY(1px);
+}
+:focus-visible {
+  outline: 3px solid var(--acc);
+  outline-offset: 2px;
 }
 .btn.pri {
   background: var(--acc);
   border-color: var(--acc);
-  color: #fff;
+  color: var(--on-acc);
 }
 .btn.ghost {
-  background: transparent;
   min-height: 2.5rem;
 }
 .btn:disabled {
@@ -109,12 +158,14 @@ p {
   text-align: center;
 }
 
+/* A paper slip. */
 .card {
   background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 1rem;
+  border-radius: 0.25rem;
   padding: 0.75rem 1rem;
+  box-shadow: 0 1px 2px rgb(42 23 48 / 0.12);
 }
+/* A dashed row. */
 .li {
   display: flex;
   align-items: center;
@@ -123,7 +174,7 @@ p {
   min-height: 3rem;
   padding: 0.5rem 0;
   border: 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px dashed var(--line);
   background: none;
   color: inherit;
   font: inherit;
@@ -144,6 +195,9 @@ h3 + .li {
 }
 .grow {
   flex: 1;
+}
+.li > .grow {
+  min-width: 0;
 }
 
 .bad {
@@ -175,8 +229,8 @@ textarea {
   font: inherit;
   min-height: 3rem;
   padding: 0 0.75rem;
-  border-radius: 0.75rem;
-  border: 1px solid var(--line);
+  border-radius: 0.625rem;
+  border: 1.5px solid var(--mute);
   background: var(--card);
   color: var(--ink);
   min-width: 0;
@@ -196,9 +250,9 @@ textarea {
 .offline-bar {
   margin: 0;
   padding: 0.5rem 0.75rem;
-  border-radius: 0.75rem;
-  background: var(--chip);
-  color: var(--mute);
+  border-radius: 0.25rem;
+  background: var(--card);
+  color: var(--ink);
   font-weight: 600;
 }
 
@@ -207,24 +261,25 @@ main.with-tabs {
   display: grid;
   gap: 1rem;
   align-content: start;
-  padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom));
 }
 main.with-tabs h1,
 main.with-tabs p {
   margin: 0;
 }
 .top h1 {
-  font-size: 1.25rem;
+  font-size: 1.3rem;
 }
 .main .big {
-  font-size: 2.5rem;
-  font-weight: 700;
+  font-size: 3rem;
+  font-weight: 780;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
   margin: 0.25rem 0 0.5rem;
-  font-variant-numeric: tabular-nums;
 }
 .date {
   display: grid;
-  min-width: 6.5rem;
+  min-width: 5.5rem;
 }
 .tabs {
   position: fixed;
@@ -238,15 +293,29 @@ main.with-tabs p {
 .tabs a {
   flex: 1;
   max-width: 6.4rem;
-  text-align: center;
-  padding: 0.9rem 0.25rem;
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  padding: 0.6rem 0.25rem 0.55rem;
   color: var(--mute);
   text-decoration: none;
-  font-size: 0.85rem;
+  font-size: 0.78rem;
   font-weight: 600;
+}
+/* Line drawings: the tab bar's, and Back's arrow. */
+.icon {
+  width: 1.4rem;
+  height: 1.4rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .tabs a[aria-current="page"] {
   color: var(--acc);
+  font-weight: 750;
 }
 .card > .li:first-child {
   border-top: 0;
@@ -274,13 +343,13 @@ main.with-tabs > * {
 .fab {
   position: fixed;
   right: max(1rem, calc(50vw - 15rem));
-  bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  bottom: calc(5rem + env(safe-area-inset-bottom));
   width: 3.5rem;
   height: 3.5rem;
   border-radius: 50%;
   border: 0;
-  background: var(--acc);
-  color: #fff;
+  background: var(--sun);
+  color: var(--paper-ink);
   font-size: 2rem;
   line-height: 1;
   cursor: pointer;
@@ -292,7 +361,7 @@ main.with-tabs > * {
   position: fixed;
   inset: 0;
   z-index: 10;
-  background: rgb(0 0 0 / 0.4);
+  background: rgb(27 16 32 / 0.55);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -307,7 +376,7 @@ main.with-tabs > * {
   max-height: 100dvh;
   overflow-y: auto;
   background: var(--card);
-  border-radius: 1rem 1rem 0 0;
+  border-radius: 0.875rem 0.875rem 0 0;
   padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
   display: grid;
   /* One column no wider than the sheet: nothing inside can push it into a sideways scroll (SAB-124). */
@@ -336,10 +405,11 @@ main.with-tabs > * {
   font-weight: 600;
 }
 .amount {
-  font-size: 2.25rem;
-  font-weight: 700;
+  font-size: 2.5rem;
+  font-weight: 780;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
   text-align: center;
-  font-variant-numeric: tabular-nums;
 }
 .sheet p {
   margin: 0;
@@ -377,13 +447,12 @@ main.with-tabs > * {
   align-items: center;
   gap: 0.75rem;
   padding: 0.5rem 0.5rem 0.5rem 1rem;
-  border-radius: 0.75rem;
+  border-radius: 0.625rem;
   background: var(--ink);
   color: var(--bg);
 }
 .toast .btn {
   min-height: 2.5rem;
-  background: transparent;
   color: var(--bg);
   border-color: transparent;
 }
@@ -398,6 +467,13 @@ a.btn.link {
 /* Pages lay their parts out in a grid, which would stretch Back to the full width. */
 a.btn.back {
   justify-self: start;
+  gap: 0.35rem;
+  min-height: 3rem;
+  padding: 0 0.75rem 0 0;
+  border: 0;
+}
+.back .icon {
+  margin-left: -0.35rem;
 }
 main.page {
   padding-bottom: calc(2rem + env(safe-area-inset-bottom));
@@ -410,8 +486,9 @@ main.page {
 .block {
   display: block;
 }
-.li.coming {
-  opacity: 0.7;
+.li.coming,
+.li.done {
+  color: var(--mute);
 }
 a.btn.add {
   justify-content: center;
@@ -434,7 +511,7 @@ a.btn.add {
   min-height: 0;
   width: 1.4rem;
   height: 1.4rem;
-  accent-color: var(--ink);
+  accent-color: var(--acc);
 }
 /* The spend sheet's Finish later, beside Save (SAB-77). */
 .finish-later {
@@ -463,9 +540,6 @@ a.btn.add {
 .save-hint {
   margin: 0;
   text-align: right;
-}
-.li.done {
-  opacity: 0.7;
 }
 
 /* Pots (item 7). */
@@ -516,9 +590,11 @@ a.btn.add {
   white-space: nowrap;
 }
 .verdict.ok {
+  background: var(--ok-soft);
   color: var(--ok);
 }
 .verdict.bad {
+  background: var(--bad-soft);
   color: var(--bad);
 }
 /* Past cycle's Locked chip: a one-line pill beside the dates, never stretched. */
@@ -598,9 +674,8 @@ textarea {
   align-items: center;
   gap: 0.5rem;
   padding: 0.75rem;
-  border-radius: 0.75rem;
+  border-radius: 0.625rem;
   background: var(--card);
-  border: 1px solid var(--line);
   box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.2);
 }
 .feedback-pick > span {
@@ -708,7 +783,7 @@ a.card.cover {
 }
 .day-strip {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 0.25rem;
   margin-top: 0.5rem;
 }
@@ -719,8 +794,13 @@ a.card.cover {
   padding: 0.35rem 0;
   border-radius: 0.6rem;
   color: inherit;
+  align-content: space-between;
+  text-align: center;
   text-decoration: none;
-  white-space: nowrap;
+}
+/* The day over its number, all seven alike. */
+.day-dot .tiny {
+  width: min-content;
 }
 .day-dot.on {
   background: var(--chip);
@@ -763,4 +843,199 @@ a.card.cover {
 }
 .day-summary h2 {
   margin: 0.25rem 0;
+}
+
+/* Envelopes (SAB-157): coloured paper. Everything on it reads in its own ink, light or dark. */
+.paper {
+  --c: var(--sky);
+  --ink: var(--paper-ink);
+  --mute: var(--paper-ink);
+  --ok: #0c3f27;
+  --bad: #740d0d;
+  --line: rgb(42 23 48 / 0.35);
+  --card: transparent;
+  --acc: #5b2a6b;
+  --on-acc: #fff;
+}
+.paper,
+a.paper {
+  color: var(--ink);
+}
+.paper.rose {
+  --c: var(--rose);
+}
+.paper.leaf {
+  --c: var(--leaf);
+}
+.paper.sun {
+  --c: var(--sun);
+}
+.paper.clay {
+  --c: var(--clay);
+}
+.paper.plum {
+  --c: var(--plum);
+  --ink: #fff;
+  --mute: #f0e2f5;
+  --ok: #b5ecce;
+  --bad: #ffcfc9;
+  --line: rgb(255 255 255 / 0.4);
+  --acc: var(--sun);
+  --on-acc: var(--paper-ink);
+}
+
+/* An envelope and its note (`Envelope`). The note's words take the room they need; under them the note goes on
+   into the pocket, whose top edge dips in the middle. */
+.env {
+  --range: 2.25rem;
+  --back: 1.25rem;
+  --dip: 1.5rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  filter: drop-shadow(0 1px 2px rgb(42 23 48 / 0.2));
+}
+.env.tall {
+  --range: 4.5rem;
+  --back: 3.5rem;
+}
+.env.hero {
+  --range: 0rem;
+  --back: 3.75rem;
+}
+.env::before {
+  content: "";
+  position: absolute;
+  inset: var(--back) 0 0;
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, var(--c) 78%, #1b0820);
+}
+.env-note {
+  --ink: var(--paper-ink);
+  --mute: #6b5870;
+  --ok: #1d6b45;
+  --ok-soft: #d3ecd9;
+  --bad: #a82222;
+  --bad-soft: #fae0dd;
+  --chip: #ece7ee;
+  --line: #d9cfdc;
+  --acc: #5b2a6b;
+  --on-acc: #fff;
+  position: relative;
+  margin: calc((1 - var(--up)) * var(--range)) 0.75rem 0;
+  padding: 0.6rem 0.75rem calc(0.5rem + var(--up) * var(--range) + var(--dip));
+  border-radius: 0.25rem 0.25rem 0 0;
+  background: #fffdf6;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.env.hero .env-note {
+  margin-inline: 1rem;
+  padding: 1.1rem 1.25rem calc(0.75rem + var(--dip));
+}
+.env-pocket {
+  position: relative;
+  flex: 1;
+  margin-top: calc(var(--dip) * -1);
+  padding: calc(var(--dip) + 0.6rem) 0.875rem 0.8rem;
+  border-radius: 0 0 0.625rem 0.625rem;
+  background: var(--c);
+  clip-path: polygon(0 0, 50% var(--dip), 100% 0, 100% 100%, 0 100%);
+  overflow-wrap: anywhere;
+}
+
+/* A pile of envelopes, one over the edge of the next: a row each. */
+.env-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 5rem;
+  margin: 0 0 -0.75rem;
+  padding: 0.7rem 0.875rem 1.45rem;
+  border: 0;
+  border-radius: 0.75rem 0.75rem 0 0;
+  background: var(--c);
+  box-shadow: 0 -1px 3px rgb(42 23 48 / 0.25);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+.env-row > .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.env-row:last-child {
+  min-height: 4.25rem;
+  margin-bottom: 0;
+  padding-bottom: 0.7rem;
+  border-radius: 0.75rem;
+}
+.env-row:focus-visible {
+  outline-color: var(--ink);
+  outline-offset: -5px;
+}
+/* Paused or put away: only its outline. */
+.env-row.off {
+  --ink: var(--off);
+  --mute: var(--off);
+  --bad: var(--off);
+  --ok: var(--off);
+  border: 1.5px dashed var(--off);
+  background: var(--bg);
+  box-shadow: none;
+}
+.postmark {
+  display: grid;
+  place-content: center;
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  outline: 1px solid currentColor;
+  outline-offset: -5px;
+  transform: rotate(-9deg);
+  text-align: center;
+  font-size: 0.62rem;
+  line-height: 1;
+}
+.postmark b {
+  font-size: 1rem;
+}
+.money {
+  white-space: nowrap;
+}
+/* A long amount in a narrow note goes on to the next line. */
+.env-note .money {
+  white-space: normal;
+}
+.money .sign {
+  font-size: 0.72em;
+  font-weight: 500;
+}
+/* The big number of a screen, a card or an envelope. */
+.lg {
+  font-size: 1.3rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+/* The smallest phones: the day gives way, so the name beside it keeps whole words. */
+@media (max-width: 350px) {
+  .li > .date {
+    width: 4rem;
+    min-width: 0;
+    white-space: normal;
+  }
+  .env:not(.hero) > .env-note {
+    margin-inline: 0.5rem;
+    padding-inline: 0.5rem;
+  }
+  .day-strip {
+    gap: 0.1rem;
+  }
+  .day-dot .tiny {
+    font-size: 0.72rem;
+  }
 }
