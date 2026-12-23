@@ -142,12 +142,12 @@ export function Today({
   cycle: cycleActions,
   zone,
   reminders,
-  offlineSince = null,
+  staleSince = null,
   children,
 }: {
   data: Ready;
   /** The saved copy is shown: when it was saved (spec 11). */
-  offlineSince?: number | null;
+  staleSince?: number | null;
   /** Cards about unsent items (item 24): needs a look, spends moved. */
   children?: ReactNode;
   onAdd: (today: string) => void;
@@ -215,9 +215,9 @@ export function Today({
         <p className="big" data-testid="allowance">
           {money(view.allowanceMinor)}
         </p>
-        {offlineSince !== null && (
+        {staleSince !== null && (
           <p className="tiny mute" data-testid="last-updated">
-            Last updated {agoLabel(offlineSince)}
+            Last updated {agoLabel(staleSince)}
           </p>
         )}
         <VerdictChip verdict={view.verdict} currency={view.currency} />
