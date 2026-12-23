@@ -82,6 +82,10 @@ const asks = async (cookie: string) => {
   return (await res.json<{ asks: BankAsk[] }>()).asks;
 };
 
+/** What was kept, without random ids and clock times: those can hold the card's digits by chance. */
+const wordsOf = (kept: unknown) =>
+  JSON.stringify(kept).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|\b\d{13}\b/g, "");
+
 const PURCHASE = "Purchase at TEA HUT for LKR 450.00 on card ending #4321";
 
 describe("bank messages to add (SAB-119)", () => {
@@ -109,7 +113,7 @@ describe("bank messages to add (SAB-119)", () => {
 
     // The message itself is never kept: no column holds its words or the card's digits.
     const row = await env.DB.prepare("select * from day_event where user_id = ?").bind(u.id).first();
-    expect(JSON.stringify(row)).not.toMatch(/4321|Purchase|TEA HUT/);
+    expect(wordsOf(row)).not.toMatch(/4321|Purchase|TEA HUT/);
     expect(row).toMatchObject({ ref, sender: "LOTUSBANK", asks: 1, kind: "Bank message" });
 
     // The forwarder retries: the same message again asks nothing new.
@@ -291,7 +295,7 @@ describe("bank messages to add (SAB-119)", () => {
     const message = askMessage(ask as BankAsk);
     expect(message).toMatchObject({ url: `/?ask=${ask?.eventId}`, tag: `ask-${ask?.eventId}` });
     expect(message.title).toMatch(/Tea Hut\?$/);
-    expect(JSON.stringify(message)).not.toMatch(/4321/);
+    expect(wordsOf(message)).not.toMatch(/4321/);
   });
 
   it("without the agent key: refused", async () => {
@@ -338,7 +342,7 @@ describe("a bank message shared from the phone (SAB-118)", () => {
     expect(body.ask.spend.id).toBe(await spendIdOf(ref, u.id));
     const row = await env.DB.prepare("select * from day_event where user_id = ?").bind(u.id).first();
     expect(row).toMatchObject({ ref, kind: "Bank message", sender: "Shared", asks: 1 });
-    expect(JSON.stringify(row)).not.toMatch(/4321|Purchase|TEA HUT/);
+    expect(wordsOf(row)).not.toMatch(/4321|Purchase|TEA HUT/);
     // Left open, it waits on Today like any other.
     expect((await asks(u.cookie)).map((a) => a.eventId)).toEqual([body.ask.eventId]);
   });

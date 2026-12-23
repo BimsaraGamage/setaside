@@ -3,7 +3,6 @@ import {
   checkPayment,
   coveredMinor,
   formatMoney,
-  movableNowMinor,
   otherCurrency,
   parseAmount,
   paymentCovers,
@@ -16,6 +15,8 @@ import { type Commitment, dayLabel, entriesOf, type Payment, type Ready, useToda
 import { newId } from "./id";
 import { lastPlace, placesFor, rememberPlace } from "./last-place";
 import { BackLink, moveOn } from "./nav";
+import { PutTowardWorking, putTowardNow } from "./PutToward";
+import type { SavingsActions } from "./Savings";
 import { toText } from "./SpendSheet";
 
 /** "Paid Rs 700 more than planned", "Rs 500 less than planned", or "As planned". */
@@ -38,12 +39,15 @@ export function PayPage({
   commitment: c,
   editing,
   actions,
+  savings,
   offline = false,
 }: {
   data: Ready;
   commitment: Commitment;
   editing?: Payment;
   actions: CommitmentActions;
+  /** Counts money the places hold past what the app counts (SAB-129). */
+  savings: SavingsActions;
   /** The server can't be reached: a saved payment waits for a connection (spec 11). */
   offline?: boolean;
 }) {
@@ -62,13 +66,15 @@ export function PayPage({
   const cardBill = c.kind === "card_bill";
   const other = two === null || saving || cardBill ? null : cur === spendCur ? two : spendCur;
   // A move with the set-asides past the money there is (SAB-128): what can move now with the rest covered.
-  const movable = saving && !editing ? movableNowMinor(entriesOf(data), c) : still;
+  const put = saving && !editing ? putTowardNow(data, c) : null;
+  const movable = put?.nowMinor ?? still;
   const short = movable < still;
   const [payCur, setPayCur] = useState(editing?.currency ?? cur);
-  const [text, setText] = useState(() => {
-    if (editing) return toText(editing.amountMinor, editing.currency);
-    return movable > 0 ? toText(movable, cur) : "";
-  });
+  // Null: not typed yet, so it follows what can move now.
+  const [typed, setText] = useState<string | null>(
+    editing ? toText(editing.amountMinor, editing.currency) : null,
+  );
+  const text = typed ?? (movable > 0 ? toText(movable, cur) : "");
   const [paidOn, setPaidOn] = useState(editing?.paidOn ?? today);
   const [finishChoice, setFinishChoice] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -137,7 +143,7 @@ export function PayPage({
           </>
         )}
       </p>
-      {short && (
+      {put && short && (
         <section className="card stack" data-testid="not-enough">
           <b>Not enough to move all of it yet</b>
           <div className="li">
@@ -154,6 +160,30 @@ export function PayPage({
             </span>
             <b data-testid="stays-to-move">{formatMoney(still - movable, cur)}</b>
           </div>
+          <PutTowardWorking data={data} put={put} currency={cur} />
+          {put.countMinor > 0 && (
+            <div className="stack" data-testid="count-not-entered">
+              <p className="small">
+                Your places hold money the app does not count yet: income not entered? Count{" "}
+                {formatMoney(put.countMinor, cur)} of it, and more of this can move now.
+              </p>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy || offline}
+                onClick={async () => {
+                  setBusy(true);
+                  setFailed(false);
+                  const counted = await savings.countNotEntered(put.countMinor, cur);
+                  setBusy(false);
+                  if (counted) setText(null);
+                  else setFailed(true);
+                }}
+              >
+                Count {formatMoney(put.countMinor, cur)}
+              </button>
+            </div>
+          )}
         </section>
       )}
       <section className="card stack">

@@ -8,10 +8,15 @@ import {
   freeMoney,
   goalRoomMinor,
   inThisCycle,
+  NOT_ENTERED_NOTE,
+  notCountedMinor,
   parseAmount,
   sendableMinor,
+  sendableWithMinor,
   stillToPayMinor,
+  toCountMinor,
   todayView,
+  withCounted,
 } from "../money";
 import { api } from "./api";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
@@ -20,6 +25,8 @@ import { dayLabel, entriesOf, type Goal, type Ready, useToday } from "./data";
 import { goalEntry } from "./Goals";
 import { newId } from "./id";
 import { BackLink, goBack } from "./nav";
+import { placesOf } from "./Places";
+import { balancesAge, FREE_MONEY_IS } from "./PutToward";
 import { toText } from "./SpendSheet";
 import type { Toaster } from "./toast";
 
@@ -43,9 +50,16 @@ export function roomOf(data: Ready, g: Goal): number {
   );
 }
 
-/** Whether any free money can be sent now, in one currency or in any. */
+/** Money the places hold past what the app counts, which a send can count with it (SAB-129). */
+const notCountedNow = (data: Ready, currency: string) => notCountedMinor(placesOf(data).totals, currency);
+
+/** The most that can be sent now in one currency: what is free, and what the places hold past it. */
+const mostNow = (data: Ready, currency: string) =>
+  sendableWithMinor(entriesOf(data), currency, notCountedNow(data, currency));
+
+/** Whether any money can be sent now, in one currency or in any. */
 export const canSend = (data: Ready, currency?: string) =>
-  (currency ? [currency] : currenciesOf(data.settings)).some((c) => sendableMinor(entriesOf(data), c) > 0);
+  (currency ? [currency] : currenciesOf(data.settings)).some((c) => mostNow(data, c) > 0);
 
 /** What free money in this currency can go to: savings, goals, pots, commitments still to pay or move. */
 function thingsFor(data: Ready, cur: string): Thing[] {
@@ -90,11 +104,11 @@ function thingsFor(data: Ready, cur: string): Thing[] {
 /** Sends free money to a thing; a toast with Undo (SAB-128). */
 export function freeMoneyActions({ done }: Toaster) {
   return {
-    send: async (t: Thing, currency: string, amountMinor: number, freeMinor: number) => {
+    send: async (t: Thing, currency: string, amountMinor: number, freeMinor: number, countMinor = 0) => {
       const id = newId();
       const { to } = t;
       const res = await api.api["free-money"]
-        .$post({ json: { id, to, targetId: t.id, currency, amountMinor, freeMinor } })
+        .$post({ json: { id, to, targetId: t.id, currency, amountMinor, freeMinor, countMinor } })
         .catch(() => null);
       const body = res?.ok ? ((await res.json()) as { backMinor?: number; nowMinor?: number }) : null;
       return done(body !== null, {
@@ -105,6 +119,7 @@ export function freeMoneyActions({ done }: Toaster) {
                 api.api["free-money"].undo.$post({
                   json: {
                     to,
+                    id,
                     targetId: t.id,
                     nowMinor: body?.nowMinor ?? 0,
                     backMinor: body?.backMinor ?? 0,
@@ -128,37 +143,50 @@ export type FreeMoneyActions = ReturnType<typeof freeMoneyActions>;
 export function UseFreeMoneyPage({
   data,
   start,
+  startCurrency,
   actions,
 }: {
   data: Ready;
   /** The goal it was opened from. */
   start?: Goal;
+  /** The currency it was opened for, from Where my money is (SAB-129). */
+  startCurrency?: string;
   actions: FreeMoneyActions;
 }) {
   const spendCur = data.settings.spendingCurrency;
   const list = currenciesOf(data.settings);
   const today = useToday(data.settings.homeTimeZone);
-  const entries = entriesOf(data);
+  const before = entriesOf(data);
   const [cur, setCur] = useState(
-    () => start?.currency ?? list.find((c) => sendableMinor(entries, c) > 0) ?? spendCur,
+    () =>
+      start?.currency ??
+      list.find((c) => c === startCurrency) ??
+      list.find((c) => sendableMinor(before, c) > 0) ??
+      list.find((c) => mostNow(data, c) > 0) ??
+      spendCur,
   );
   const [picked, setPicked] = useState<string | null>(start?.id ?? null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const free = sendableMinor(entries, cur);
+  const free = sendableMinor(before, cur);
+  const notCounted = notCountedNow(data, cur);
+  const can = mostNow(data, cur);
   const things = thingsFor(data, cur);
   const keyOf = (t: Thing) => t.id ?? t.to;
   const thing = things.find((t) => keyOf(t) === picked);
   const amountMinor = parseAmount(text, cur) ?? 0;
-  const most = Math.min(free, thing?.roomMinor ?? free);
+  const most = Math.min(can, thing?.roomMinor ?? can);
+  // Only what free money lacks is counted, with the send (SAB-129).
+  const countMinor = amountMinor > 0 && amountMinor <= can ? toCountMinor(before, cur, amountMinor) : 0;
+  const entries = withCounted(before, cur, countMinor, today);
   const problems = checkFreeSend(
     { currency: cur, amountMinor },
-    { ...currencyContext(data), sendableMinor: free, roomMinor: thing?.roomMinor ?? null },
+    { ...currencyContext(data), sendableMinor: can, roomMinor: thing?.roomMinor ?? null },
   );
   const good = thing !== undefined && problems.length === 0;
-  const now = todayView(entries, today);
+  const now = todayView(before, today);
   const after =
     thing && good
       ? todayView(
@@ -171,7 +199,7 @@ export function UseFreeMoneyPage({
     if (!thing) return;
     setBusy(true);
     setFailed(false);
-    const sent = await actions.send(thing, cur, amountMinor, freeMoney(entries));
+    const sent = await actions.send(thing, cur, amountMinor, freeMoney(before), countMinor);
     setBusy(false);
     if (sent) goBack("Today");
     else setFailed(true);
@@ -183,9 +211,7 @@ export function UseFreeMoneyPage({
         <BackLink parent="Today" />
       </div>
       <h1>Use free money</h1>
-      <p className="small mute">
-        Free money is what is left after your set-asides. Send some of it to something you choose.
-      </p>
+      <p className="small mute">{FREE_MONEY_IS} Send some of it to something you choose.</p>
       <section className="card stack">
         <CurrencyChoice
           currencies={list}
@@ -200,13 +226,33 @@ export function UseFreeMoneyPage({
           <span className="grow">Free now</span>
           <b data-testid="free-now">{formatMoney(free, cur)}</b>
         </div>
-        {free === 0 && (
+        {notCounted > 0 && (
+          <>
+            <div className="li">
+              <span className="grow">
+                In your places, not counted yet
+                <span className="tiny mute block">Income not entered? {balancesAge(data)}</span>
+              </span>
+              <b data-testid="not-counted">{formatMoney(notCounted, cur)}</b>
+            </div>
+            <div className="li">
+              <span className="grow">
+                You can send up to
+                {can < free + notCounted && (
+                  <span className="tiny mute block">Your set-asides are short: they get theirs first.</span>
+                )}
+              </span>
+              <b data-testid="can-send">{formatMoney(can, cur)}</b>
+            </div>
+          </>
+        )}
+        {can === 0 && (
           <p className="small" data-testid="nothing-free">
             Nothing is free in {cur} right now: your set-asides need all of it.
           </p>
         )}
       </section>
-      {free > 0 && (
+      {can > 0 && (
         <>
           <section className="card stack" role="radiogroup" aria-label="Send it to">
             <h3>Send it to</h3>
@@ -242,10 +288,20 @@ export function UseFreeMoneyPage({
               </button>
             )}
             {problems.includes("too_much") && (
-              <p className="small bad">More than is free ({formatMoney(free, cur)}).</p>
+              <p className="small bad">
+                {can > free
+                  ? `More than you can send (${formatMoney(can, cur)}).`
+                  : `More than is free (${formatMoney(free, cur)}).`}
+              </p>
             )}
             {problems.includes("room") && (
               <p className="small bad">More than it can take ({formatMoney(thing?.roomMinor ?? 0, cur)}).</p>
+            )}
+            {countMinor > 0 && (
+              <p className="small" data-testid="counts-too">
+                Counts {formatMoney(countMinor, cur)} from your places as "{NOT_ENTERED_NOTE}" at the same
+                time. When you enter that income later, say it is this money.
+              </p>
             )}
             <div className="li">
               <span className="grow">Free money after this</span>

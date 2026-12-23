@@ -252,3 +252,105 @@ describe("salary day: the leftover sent to things (step 3)", () => {
     expect(await problemsOf(salaryDay({ commitments: [coming] }))).toEqual(["commitment.0.extra"]);
   });
 });
+
+describe("money the places hold past what is counted, sent in one go (SAB-129)", () => {
+  type WithIncomes = {
+    incomes: { id: string; kind: string; amountMinor: number; note: string | null; placeId: string | null }[];
+  };
+  const incomesOf = async (cookie: string) =>
+    ((await currentOf(cookie)) as unknown as WithIncomes).incomes.filter((i) => i.kind === "extra");
+
+  it("to a goal: counted as extra income with it, free money ends at zero, one Undo takes both back", async () => {
+    const { cookie, id: userId } = await setUp();
+    const goalId = await addGoal(userId, 50_000_000);
+    // Rs 90,000 free; Rs 100,000 sent, so Rs 10,000 of it was not entered.
+    const a = await give(cookie, "goal", goalId, 10_000_000, { countMinor: 1_000_000 });
+    expect(a.status).toBe(201);
+    expect(await incomesOf(cookie)).toEqual([
+      expect.objectContaining({
+        id: a.b.id,
+        amountMinor: 1_000_000,
+        note: "Money not entered",
+        placeId: null,
+      }),
+    ]);
+    expect(await freeOf(cookie)).toBe(0);
+    expect((await send("DELETE", `/api/savings-movements/${a.b.id}`, undefined, cookie)).status).toBe(200);
+    expect(await incomesOf(cookie)).toEqual([]);
+    expect(await freeOf(cookie)).toBe(9_000_000);
+  });
+
+  it("to a pot and a bill: Undo takes the counted money back too", async () => {
+    const { cookie } = await setUp();
+    const pot = await addPot(cookie, 1_000_000); // Rs 80,000 free
+    const rent = await addBill(cookie, 1_000_000, later(5)); // Rs 70,000 free
+    for (const [to, target] of [
+      ["pot", pot],
+      ["commitment", rent],
+    ] as const) {
+      const a = await give(cookie, to, target, 7_500_000, { countMinor: 500_000 });
+      expect(a.status).toBe(201);
+      expect(await freeOf(cookie)).toBe(0);
+      const { nowMinor, backMinor } = a.body;
+      const u = { to, targetId: target, id: a.b.id, nowMinor, backMinor };
+      expect((await send("POST", "/api/free-money/undo", u, cookie)).status).toBe(200);
+      expect(await incomesOf(cookie)).toEqual([]);
+      expect(await freeOf(cookie)).toBe(7_000_000);
+    }
+  });
+
+  it("counts exactly what free money lacks, or nothing is saved", async () => {
+    const { cookie } = await setUp();
+    expect((await give(cookie, "savings", null, 10_000_000, { countMinor: 999_900 })).status).toBe(400);
+    expect((await give(cookie, "savings", null, 10_000_000, { countMinor: 1_000_100 })).status).toBe(409);
+    expect((await give(cookie, "savings", null, 5_000_000, { countMinor: 100 })).status).toBe(409);
+    expect((await give(cookie, "savings", null, 10_000_000, { countMinor: -1 })).status).toBe(400);
+    expect(await incomesOf(cookie)).toEqual([]);
+    expect(await freeOf(cookie)).toBe(9_000_000);
+  });
+
+  it("the same send twice counts once; counted money made a real income stays on Undo", async () => {
+    const { cookie } = await setUp();
+    const a = await give(cookie, "savings", null, 10_000_000, { countMinor: 1_000_000 });
+    expect((await send("POST", "/api/free-money", a.b, cookie)).status).toBe(400);
+    expect(await incomesOf(cookie)).toHaveLength(1);
+    const real = {
+      kind: "extra",
+      amountMinor: 1_000_000,
+      toSavingsMinor: 0,
+      currency: "LKR",
+      note: "Refund",
+    };
+    expect((await send("PATCH", `/api/incomes/${a.b.id}`, real, cookie)).status).toBe(200);
+    expect((await send("DELETE", `/api/savings-movements/${a.b.id}`, undefined, cookie)).status).toBe(200);
+    expect(await incomesOf(cookie)).toEqual([expect.objectContaining({ note: "Refund" })]);
+  });
+
+  it("an income entered later that is the money counted already never counts twice", async () => {
+    const { cookie } = await setUp();
+    const a = await give(cookie, "savings", null, 10_000_000, { countMinor: 1_000_000 });
+    const enter = (amountMinor: number, note: string, counted: boolean) =>
+      send(
+        "POST",
+        "/api/incomes",
+        { id: crypto.randomUUID(), kind: "extra", amountMinor, toSavingsMinor: 0, note, counted },
+        cookie,
+      );
+    expect((await enter(400_000, "Refund", true)).status).toBe(201);
+    expect(await freeOf(cookie)).toBe(0);
+    expect((await incomesOf(cookie)).map((i) => [i.note, i.amountMinor]).sort()).toEqual([
+      ["Money not entered", 600_000],
+      ["Refund", 400_000],
+    ]);
+    // More than what is left of it: the rest is new.
+    expect((await enter(700_000, "Bonus", true)).status).toBe(201);
+    expect(await freeOf(cookie)).toBe(100_000);
+    expect((await incomesOf(cookie)).map((i) => i.note).sort()).toEqual(["Bonus", "Refund"]);
+    // Not that money: it is all new.
+    expect((await enter(50_000, "Gift", false)).status).toBe(201);
+    expect(await freeOf(cookie)).toBe(150_000);
+    // Undo of the send leaves the real incomes.
+    expect((await send("DELETE", `/api/savings-movements/${a.b.id}`, undefined, cookie)).status).toBe(200);
+    expect((await incomesOf(cookie)).map((i) => i.note).sort()).toEqual(["Bonus", "Gift", "Refund"]);
+  });
+});

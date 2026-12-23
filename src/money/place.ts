@@ -268,6 +268,17 @@ function moveReserved(totals: PlaceTotal[], entries: CycleEntries): void {
   if (rupees.differenceMinor !== null) rupees.differenceMinor -= into;
 }
 
+/**
+ * Money one currency's places hold past what the app counts (spec 5, SAB-129):
+ * income that may not be entered yet. Zero while any place in use, of either
+ * currency, has no balance, or while the other currency's places hold less than
+ * counted: that money may be dollars changed into rupees and not entered.
+ */
+export function notCountedMinor(totals: PlaceTotal[], currency: string): Minor {
+  if (totals.some((t) => t.differenceMinor === null || t.differenceMinor < 0)) return 0;
+  return totals.find((t) => t.currency === currency)?.differenceMinor ?? 0;
+}
+
 /** One place in use, as Where my money is shows it (spec 6). */
 export interface PlaceLine<P> {
   place: P;

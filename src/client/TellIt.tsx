@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import {
   formatMoney,
+  notEnteredIncomes,
   paymentCovers,
   readTold,
   readToldBank,
@@ -158,8 +159,11 @@ export function TellIt({
     setRead({ state: "unread", amount: r.amount });
   };
 
+  /** Money counted already that an income may be (SAB-129): its card asks. */
+  const countedFor = (e: Told) => (e.kind === "income" ? notEnteredIncomes(data.incomes, e.currency) : []);
+
   /** Saves one entry through the same actions as its own form; true when it saved. */
-  const save = async (e: Told): Promise<boolean> => {
+  const save = async (e: Told, isCounted = false): Promise<boolean> => {
     const minor = e.amountMinor ?? 0;
     switch (e.kind) {
       case "spend": {
@@ -198,9 +202,10 @@ export function TellIt({
           minor,
           0,
           e.currency,
-          e.placeId ?? lastPlace(data.places, e.currency, "in"),
+          isCounted ? null : (e.placeId ?? lastPlace(data.places, e.currency, "in")),
           e.note,
           e.on,
+          isCounted ? countedFor(e) : [],
         );
       case "lent":
       case "borrowed":
@@ -245,13 +250,13 @@ export function TellIt({
     }
   };
 
-  const saveAt = async (indexes: number[]) => {
+  const saveAt = async (indexes: number[], isCounted = false) => {
     if (read.state !== "cards") return;
     setBusy(true);
     const done = new Set(saved);
     for (const i of indexes) {
       const e = read.entries[i];
-      if (e && !done.has(i) && (await save(e))) done.add(i);
+      if (e && !done.has(i) && (await save(e, isCounted))) done.add(i);
     }
     setSaved(done);
     setBusy(false);
@@ -448,19 +453,35 @@ export function TellIt({
         {read.state === "cards" &&
           read.entries.map((e, i) => {
             const { title, detail } = lines(e);
+            const countedMinor = countedFor(e).reduce((n, x) => n + x.amountMinor, 0);
             return (
               <div key={i} className="card tell" aria-label={title}>
                 <div className="row">
                   <strong className="grow">{title}</strong>
                 </div>
                 <p className="small mute">{detail.join(" · ")}</p>
+                {countedMinor > 0 && !saved.has(i) && (
+                  <p className="small">
+                    Is this the {formatMoney(countedMinor, e.currency)} counted already as money not entered?
+                  </p>
+                )}
                 {saved.has(i) ? (
                   <p className="small">Saved</p>
                 ) : (
                   <div className="row">
                     {canSave(e) && (
                       <button type="button" className="btn pri" disabled={busy} onClick={() => saveAt([i])}>
-                        Save
+                        {countedMinor > 0 ? "No, new money: save" : "Save"}
+                      </button>
+                    )}
+                    {countedMinor > 0 && (
+                      <button
+                        type="button"
+                        className="btn pri"
+                        disabled={busy}
+                        onClick={() => saveAt([i], true)}
+                      >
+                        Yes, the same: save
                       </button>
                     )}
                     <button type="button" className="btn" disabled={busy} onClick={() => change(e)}>
@@ -471,11 +492,15 @@ export function TellIt({
               </div>
             );
           })}
-        {read.state === "cards" && open.length > 1 && open.every((i) => canSave(read.entries[i] as Told)) && (
-          <button type="button" className="btn pri grow" disabled={busy} onClick={() => saveAt(open)}>
-            {open.length === 2 ? "Save both" : `Save all ${open.length}`}
-          </button>
-        )}
+        {read.state === "cards" &&
+          open.length > 1 &&
+          open.every(
+            (i) => canSave(read.entries[i] as Told) && !countedFor(read.entries[i] as Told).length,
+          ) && (
+            <button type="button" className="btn pri grow" disabled={busy} onClick={() => saveAt(open)}>
+              {open.length === 2 ? "Save both" : `Save all ${open.length}`}
+            </button>
+          )}
       </section>
     </div>
   );

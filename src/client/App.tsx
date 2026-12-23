@@ -346,6 +346,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
               commitment={payFor}
               editing={payment}
               actions={commitments}
+              savings={savings}
               offline={offlineSince !== null}
             />
           ) : (
@@ -376,7 +377,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
         {tab === "Spends" && <SpendsPage data={ready} onOpen={edit} byPot={id === "pots"} />}
         {tab === "Savings" && <SavingsPage data={ready} />}
         {tab === "UseFreeMoney" && (
-          <UseFreeMoneyPage key={id ?? "any"} data={ready} start={goal} actions={free} />
+          <UseFreeMoneyPage key={id ?? "any"} data={ready} start={goal} startCurrency={id} actions={free} />
         )}
         {tab === "SavingsMove" && (
           <SavingsMovePage

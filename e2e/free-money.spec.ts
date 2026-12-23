@@ -3,6 +3,9 @@ import { signInFresh, signInFreshToToday } from "./helpers";
 
 // Use free money (SAB-128, spec 5 and 6). Fresh demo users of their own: free money starts at Rs 90,000.
 
+/** Pictures without the toast over them. */
+const NO_TOAST = "[role=status] { visibility: hidden !important; }";
+
 const tabs = (page: Page) => page.getByRole("navigation", { name: "Main" });
 
 async function toSavings(page: Page) {
@@ -185,5 +188,108 @@ test("two currencies: a dollar share leaves the dollars the rupee bills need", a
   await expect(page.getByTestId("move-now")).toHaveText("$200");
   await expect(page.getByTestId("stays-to-move")).toHaveText("$50");
   await expect(page.getByLabel("Amount moved (USD)")).toHaveValue("200");
-  await page.screenshot({ path: info.outputPath("move-dollars.png"), fullPage: true });
+  // How it was worked out, step by step (SAB-129).
+  await page.getByText("How it was worked out").click();
+  await expect(page.getByTestId("working-held")).toContainText("$300");
+  await expect(page.getByTestId("working-otherShort")).toContainText("−$100");
+  await expect(page.getByTestId("working-left")).toHaveText("$200");
+  await page.screenshot({ path: info.outputPath("move-dollars.png"), fullPage: true, style: NO_TOAST });
+
+  // The same number on Today and on the goal's page; both open the move with it filled in.
+  await page.goto("/#Today");
+  await expect(page.getByTestId("today-put-toward")).toContainText("You can put $200 toward Trip now");
+  await page.screenshot({ path: info.outputPath("today-put-toward.png"), fullPage: true, style: NO_TOAST });
+  await page.goto("/#Savings");
+  await page.getByTestId("goal").click();
+  const line = page.getByTestId("goal-put-toward");
+  await expect(line).toContainText("You can put $200 toward this now; everything else stays covered.");
+  await expect(line).toContainText("The other $50 of this cycle's share stays for later.");
+  await page.screenshot({ path: info.outputPath("goal-put-toward.png"), fullPage: true, style: NO_TOAST });
+  await line.click();
+  await expect(page.getByLabel("Amount moved (USD)")).toHaveValue("200");
+  await page.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Moved to savings");
+  await page.goto("/#Today");
+  await expect(page.getByTestId("today-put-toward")).toHaveCount(0);
+});
+
+/** A place holding this much. Ends on Where my money is. */
+async function addPlace(page: Page, name: string, balance: string) {
+  await page.goto("/#Places");
+  await page.getByRole("link", { name: /\+ Add (a|another) place/ }).click();
+  await page.getByLabel("Name").fill(name);
+  await page.getByLabel(/^It holds now/).fill(balance);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText(`${name} added`);
+}
+
+test("places hold more than counted: sent to a goal in one go, and never counted twice", async ({
+  page,
+}, info) => {
+  await signInFreshToToday(page);
+  await addGoal(page, "0");
+  // Rs 90,000 counted, Rs 100,000 in the bank.
+  await addPlace(page, "Bank", "100000");
+  await expect(page.getByTestId("places-difference-LKR")).toContainText("Rs 10,000 more than the app counts");
+  await page.getByRole("link", { name: /^Send it to a goal/ }).click();
+  await expect(page.getByTestId("free-now")).toHaveText("Rs 90,000");
+  await expect(page.getByTestId("not-counted")).toHaveText("Rs 10,000");
+  await expect(page.getByTestId("can-send")).toHaveText("Rs 100,000");
+  await page.getByRole("radio", { name: /Laptop/ }).check();
+  const amount = page.getByLabel("Amount (LKR)");
+  await amount.fill("90000");
+  await expect(page.getByTestId("counts-too")).toHaveCount(0);
+  await amount.fill("100001");
+  await expect(page.getByText("More than you can send (Rs 100,000).")).toBeVisible();
+  await amount.fill("96000");
+  await expect(page.getByTestId("counts-too")).toContainText("Counts Rs 6,000 from your places");
+  await expect(page.getByTestId("free-after")).toHaveText("Rs 0");
+  await page.screenshot({ path: info.outputPath("send-not-counted.png"), fullPage: true, style: NO_TOAST });
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("status")).toContainText("Rs 96,000 sent to Laptop");
+  await page.goto("/#Today");
+  await expect(page.getByTestId("free-money")).toHaveText("Rs 0");
+
+  // The income turns up later: it is the money counted already, so free money stays.
+  await page.goto("/#AddIncome");
+  await page.getByLabel("Amount (LKR)").fill("6000");
+  await page.getByLabel("From whom or what (optional)").fill("Refund");
+  const add = page.getByRole("button", { name: "Add income" });
+  await expect(page.getByTestId("counted-already")).toContainText("Is this the Rs 6,000 counted already?");
+  await expect(add).toBeDisabled();
+  await page.getByRole("radio", { name: "Yes, the same money" }).check();
+  await page.screenshot({ path: info.outputPath("counted-already.png"), fullPage: true, style: NO_TOAST });
+  await add.click();
+  await expect(page.getByRole("status")).toContainText("Income added");
+  await page.goto("/#Incomes");
+  await expect(page.getByText("Refund")).toBeVisible();
+  await expect(page.getByText("Money not entered")).toHaveCount(0);
+  // Undo puts the counted money back.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Money not entered")).toBeVisible();
+  await expect(page.getByText("Refund")).toHaveCount(0);
+  await page.goto("/#Today");
+  await expect(page.getByTestId("free-money")).toHaveText("Rs 0");
+});
+
+test("a share that can't all move: count what the places hold past the app, then move more", async ({
+  page,
+}, info) => {
+  await signInFreshToToday(page);
+  await addGoal(page, "60000");
+  await page.getByRole("link", { name: "← Back" }).click();
+  await addBill(page, "Rent", "50000");
+  await addPlace(page, "Bank", "105000");
+  await page.goto("/#Savings");
+  await page.getByTestId("goal").click();
+  await page.getByTestId("goal-put-toward").click();
+  await expect(page.getByTestId("move-now")).toHaveText("Rs 40,000");
+  await page.getByText("How it was worked out").click();
+  await expect(page.getByTestId("balances-age")).toContainText("Your place's balance was set");
+  await page.screenshot({ path: info.outputPath("count-then-move.png"), fullPage: true, style: NO_TOAST });
+  await page.getByRole("button", { name: "Count Rs 15,000" }).click();
+  await expect(page.getByTestId("move-now")).toHaveText("Rs 55,000");
+  await expect(page.getByLabel("Amount moved (LKR)")).toHaveValue("55000");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByTestId("move-now")).toHaveText("Rs 40,000");
 });

@@ -1,4 +1,5 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, type SQL, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { Hono } from "hono";
 import * as z from "zod";
 import {
@@ -8,11 +9,14 @@ import {
   freeMoney,
   goalRoomMinor,
   inThisCycle,
+  NOT_ENTERED_NOTE,
   potAfterSend,
   sendableMinor,
   stillToPayMinor,
+  toCountMinor,
+  withCounted,
 } from "../money";
-import { commitment, potAllocation, savingsMovement } from "./db/schema";
+import { commitment, income, potAllocation, savingsMovement } from "./db/schema";
 import { json } from "./json";
 import { ENTRIES_READS, type EntriesRows, entriesFrom } from "./salary-day-read";
 import { GOAL_SAVED, type GoalSavedRow, goalSavedOf } from "./savings-goals";
@@ -33,15 +37,29 @@ const send = z.object({
    * a try sent twice never raises a pot or commitment twice.
    */
   freeMinor: z.number().int(),
+  /**
+   * Money the places hold past what the app counts, counted as extra income with the
+   * send (SAB-129): exactly what free money lacks for it. Like Add income, the places
+   * are the user's word: the phone offers it only from their balances.
+   */
+  countMinor: z.number().int().min(0).default(0),
 });
 
 const undo = z.object({
   to: z.enum(["commitment", "pot"]),
   targetId: z.uuid(),
+  /** The send's id: money counted with it goes too. */
+  id: z.uuid().nullish(),
   /** The amount the send left it at, and the one it had before. */
   nowMinor: z.number().int(),
   backMinor: z.number().int().min(0),
 });
+
+/** Money counted with a send (SAB-129), by the send's id; no longer it once the user made it a real income. */
+export const countedWith = (mineOnly: SQL | undefined, id: string) =>
+  and(mineOnly, eq(income.id, id), eq(income.note, NOT_ENTERED_NOTE));
+
+type AmountWrite = BatchItem<"sqlite"> & PromiseLike<{ id: string }[]> & { _: { result: { id: string }[] } };
 
 /** The goal's target and whether it is stopped, for its room; `?2` is its id. */
 const GOAL = `select target_minor as targetMinor, stopped from savings_goal where user_id = ?1 and id = ?2`;
@@ -68,7 +86,8 @@ export const freeMoneyRoutes = new Hono<SignedIn>()
       goals: [GOAL, goalId],
     });
     if (!now) return c.json({ error: "not_set_up" as const }, 404);
-    const entries = entriesFrom(rows as EntriesRows, now);
+    const before = entriesFrom(rows as EntriesRows, now);
+    const entries = withCounted(before, b.currency, b.countMinor, now.today);
     const goal = goalSavedOf(saved);
     const goalRow = goals[0];
     const pot = b.to === "pot" ? entries.pots.find((p) => p.id === b.targetId && !p.archived) : undefined;
@@ -93,11 +112,43 @@ export const freeMoneyRoutes = new Hono<SignedIn>()
       roomMinor,
     });
     if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
-    if (freeMoney(entries) !== b.freeMinor) return c.json({ error: "conflict" as const }, 409);
+    if (b.countMinor > 0 && b.countMinor !== toCountMinor(before, b.currency, b.amountMinor)) {
+      return c.json({ error: "conflict" as const }, 409);
+    }
+    if (freeMoney(before) !== b.freeMinor) return c.json({ error: "conflict" as const }, 409);
+
+    // The counted money has the send's id, so its Undo finds it.
+    const counting =
+      b.countMinor > 0
+        ? db.insert(income).values({
+            id: b.id,
+            userId,
+            cycleId: now.cycle.id,
+            kind: "extra",
+            currency: b.currency,
+            amountMinor: b.countMinor,
+            receivedOn: now.today,
+            note: NOT_ENTERED_NOTE,
+          })
+        : null;
+    /** The send and the money it counts: both or neither. */
+    const change = async (write: AmountWrite): Promise<boolean> => {
+      if (!counting) return (await write).length > 0;
+      try {
+        const [rows] = await db.batch([write, counting]);
+        if (rows.length > 0) return true;
+      } catch {
+        // The id is already in use.
+        return false;
+      }
+      // The amount changed at the same moment: nothing was sent, so nothing is counted.
+      await db.delete(income).where(and(mine(income), eq(income.id, b.id)));
+      return false;
+    };
 
     if (pot) {
       const nowMinor = potAfterSend(pot, entries.spends, b.amountMinor);
-      const done = await db
+      const write = db
         .update(potAllocation)
         .set({ amountMinor: nowMinor })
         .where(
@@ -109,13 +160,13 @@ export const freeMoneyRoutes = new Hono<SignedIn>()
           ),
         )
         .returning({ id: potAllocation.id });
-      if (!done.length) return c.json({ error: "conflict" as const }, 409);
+      if (!(await change(write))) return c.json({ error: "conflict" as const }, 409);
       return c.json({ ok: true as const, backMinor: pot.amountMinor, nowMinor }, 201);
     }
     if (bill) {
       const after = commitmentAfterSend(bill, b.amountMinor, now.cycle.expectedSalaryOn);
       const kept = !inThisCycle(bill.dueOn, now.cycle.expectedSalaryOn);
-      const done = await db
+      const write = db
         .update(commitment)
         .set(kept ? { keptMinor: after.keptMinor } : { plannedMinor: after.plannedMinor })
         .where(
@@ -127,7 +178,7 @@ export const freeMoneyRoutes = new Hono<SignedIn>()
           ),
         )
         .returning({ id: commitment.id });
-      if (!done.length) return c.json({ error: "conflict" as const }, 409);
+      if (!(await change(write))) return c.json({ error: "conflict" as const }, 409);
       return c.json(
         {
           ok: true as const,
@@ -138,7 +189,7 @@ export const freeMoneyRoutes = new Hono<SignedIn>()
       );
     }
     try {
-      await db.insert(savingsMovement).values({
+      const saving = db.insert(savingsMovement).values({
         id: b.id,
         userId,
         cycleId: now.cycle.id,
@@ -148,6 +199,8 @@ export const freeMoneyRoutes = new Hono<SignedIn>()
         movedOn: now.today,
         goalId,
       });
+      if (counting) await db.batch([saving, counting]);
+      else await saving;
     } catch {
       // The id is already in use.
       return c.json({ error: "conflict" as const }, 409);
@@ -164,13 +217,14 @@ export const freeMoneyRoutes = new Hono<SignedIn>()
     );
     if (!now) return c.json({ error: "not_found" as const }, 404);
     const entries = entriesFrom(rows as EntriesRows, now);
+    const uncount = db.delete(income).where(countedWith(mine(income), b.id ?? ""));
     if (b.to === "pot") {
       const pot = entries.pots.find((p) => p.id === b.targetId);
       if (!pot) return c.json({ error: "not_found" as const }, 404);
       if (pot.amountMinor !== b.nowMinor || b.backMinor >= b.nowMinor) {
         return c.json({ error: "conflict" as const }, 409);
       }
-      await db
+      const back = db
         .update(potAllocation)
         .set({ amountMinor: b.backMinor })
         .where(
@@ -181,6 +235,7 @@ export const freeMoneyRoutes = new Hono<SignedIn>()
             eq(potAllocation.amountMinor, b.nowMinor),
           ),
         );
+      await db.batch([back, uncount]);
       return c.json({ ok: true as const });
     }
     const bill = entries.commitments.find((k) => k.id === b.targetId);
@@ -193,9 +248,10 @@ export const freeMoneyRoutes = new Hono<SignedIn>()
     if (bill.state !== "open" || has !== b.nowMinor || b.backMinor >= b.nowMinor || b.backMinor < least) {
       return c.json({ error: "conflict" as const }, 409);
     }
-    await db
+    const back = db
       .update(commitment)
       .set(kept ? { keptMinor: b.backMinor } : { plannedMinor: b.backMinor })
       .where(and(mine(commitment), eq(commitment.id, bill.id), sql`${column} = ${b.nowMinor}`));
+    await db.batch([back, uncount]);
     return c.json({ ok: true as const });
   });

@@ -22,6 +22,7 @@ export * from "./plain-words";
 export * from "./plan";
 export * from "./pot";
 export * from "./prepayment";
+export * from "./put-toward";
 export * from "./rate";
 export * from "./reminder-words";
 export * from "./reminders";

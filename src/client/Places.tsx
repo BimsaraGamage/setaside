@@ -6,6 +6,7 @@ import {
   coverBar,
   formatMoney,
   isAlertBelow,
+  notCountedMinor,
   PLACE_NAME_MAX,
   PLACES_MAX,
   type PlaceKind,
@@ -15,6 +16,7 @@ import {
   parseAmount,
   placeBalanceMinor,
   placesView,
+  sendableWithMinor,
   todayIn,
 } from "../money";
 import { api } from "./api";
@@ -348,6 +350,11 @@ export function PlacesPage({ data, actions }: { data: Ready; actions: PlaceActio
           )}
           {view.totals.map((t) => {
             const d = differenceLine(t);
+            const extra = sendableWithMinor(
+              entriesOf(data),
+              t.currency,
+              notCountedMinor(view.totals, t.currency),
+            );
             return (
               <p
                 key={t.currency}
@@ -355,6 +362,11 @@ export function PlacesPage({ data, actions }: { data: Ready; actions: PlaceActio
                 data-testid={`places-difference-${t.currency}`}
               >
                 {d.text}
+                {extra > 0 && (t.differenceMinor ?? 0) > 0 && (
+                  <a className="link block" href={`#UseFreeMoney/${t.currency}`}>
+                    Send it to a goal, bill, pot or savings ›
+                  </a>
+                )}
               </p>
             );
           })}
