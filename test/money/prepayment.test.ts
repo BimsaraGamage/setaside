@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   type CycleEntries,
@@ -83,8 +83,8 @@ describe("paying it back (spec 5)", () => {
     expect(paybackDueMinor({ ...gym, paidBackMinor: 5_000_000 }, 1_000_000)).toBe(0);
   });
 
-  it("a payback skipped (dropped or finished short) is planned in a later cycle: the total is always paid back", () => {
-    fc.assert(
+  it("a payback skipped (dropped or finished short) is planned in a later cycle: the total is always paid back", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 10_000_000 }),
         fc.integer({ min: 1, max: 10_000_000 }),

@@ -67,14 +67,7 @@ export interface PersonDebtInput {
 }
 
 export type PersonDebtProblem =
-  | "name"
-  | "direction"
-  | "currency"
-  | "amount"
-  | "to_savings"
-  | "payback_amount"
-  | "payback_on"
-  | "back_by";
+  "name" | "direction" | "currency" | "amount" | "to_savings" | "payback_amount" | "payback_on" | "back_by";
 
 const whole = (n: number) => Number.isSafeInteger(n) && n > 0;
 

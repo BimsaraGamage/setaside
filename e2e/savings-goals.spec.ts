@@ -199,7 +199,15 @@ async function goalsShowTooMuch(page: Page, heldMinor: number, goals: Record<str
   const sql = Object.entries(goals).map(
     ([name, minor]) => `update savings_goal set start_minor = ${minor} where id = '${ids[name]}'`,
   );
-  execFileSync("npx", ["wrangler", "d1", "execute", "DB", "--local", "--command", sql.join("; ")]);
+  // The app may be writing to the same local database at that moment: then try again.
+  for (let tries = 1; ; tries++) {
+    try {
+      execFileSync("npx", ["wrangler", "d1", "execute", "DB", "--local", "--command", sql.join("; ")]);
+      break;
+    } catch (e) {
+      if (tries === 5 || !String(e).includes("SQLITE_BUSY")) throw e;
+    }
+  }
   await page.goto("/#Savings");
   await page.reload();
 }
