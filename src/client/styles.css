@@ -1034,6 +1034,70 @@ a.paper {
   font-weight: 750;
   letter-spacing: -0.02em;
 }
+
+/* Savings and goals (SAB-159): an envelope a goal, its note as high as what is saved. */
+.savings-top,
+.goal-front {
+  align-items: center;
+}
+/* A long total goes under the heading. */
+.savings-top {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.savings-do {
+  gap: 0.5rem;
+}
+.savings-do .btn {
+  min-width: max-content;
+  padding-inline: 0.4rem;
+  white-space: nowrap;
+}
+a.btn.link.wide {
+  justify-content: center;
+}
+.goals {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* A tall envelope leaves room for a full note above itself. */
+  gap: 0.75rem;
+}
+.goals h2 {
+  margin: 0.5rem 0 0;
+}
+.goal-front > .grow {
+  min-width: 0;
+}
+.pc {
+  flex: none;
+  font-size: 1.6rem;
+  font-weight: 780;
+  letter-spacing: -0.02em;
+}
+/* A slip half in the envelope above it: put it right after an `Envelope`. */
+.env + .tuck {
+  margin: -0.5rem 0.75rem 0;
+  padding: 1.1rem 0.75rem 0.7rem;
+  border-radius: 0 0 0.375rem 0.375rem;
+  background: var(--card);
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgb(42 23 48 / 0.2);
+}
+.env:has(+ .tuck) {
+  z-index: 1;
+}
+/* No goal yet: an envelope that is only its outline. */
+.env-none {
+  padding: 1.25rem 1rem;
+  border: 1.5px dashed var(--off);
+  border-radius: 0.625rem;
+  color: var(--mute);
+}
+/* A slip that is there only when something is on it. */
+.if-any:empty {
+  display: none;
+}
+
 /* The smallest phones: the day gives way, so the name beside it keeps whole words. */
 @media (max-width: 350px) {
   .li > .date {

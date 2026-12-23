@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   addDays,
   checkGoalSpend,
@@ -37,6 +37,7 @@ import { canSend, roomOf } from "./FreeMoney";
 import { type KeepAsk, keepGoals, raise, unlessKept } from "./GoalsKept";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
+import { Envelope, Money, paperOf } from "./Paper";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
 import { GoalPutToward } from "./PutToward";
 import { toText } from "./SpendSheet";
@@ -279,18 +280,77 @@ export function goalShareNote(data: Pick<Ready, "goals"> & GoalData, c: Commitme
   return g ? progressText(goalSavedMinor(goalEntry(data, g)), g) : undefined;
 }
 
-function Bar({ saved, g }: { saved: number; g: Goal }) {
+/** How far it is, in whole percent: 100% only when all of it is there. */
+export function Percent({ label, minor, ofMinor }: { label: string; minor: number; ofMinor: number }) {
+  const now = Math.min(ofMinor, Math.max(0, minor));
   return (
-    <span
-      className="bar"
+    <b
+      className="pc"
       role="meter"
-      aria-label={`${g.name} saved`}
+      aria-label={label}
       aria-valuemin={0}
-      aria-valuemax={g.targetMinor}
-      aria-valuenow={Math.min(g.targetMinor, saved)}
+      aria-valuemax={ofMinor}
+      aria-valuenow={now}
     >
-      <span style={{ width: `${Math.min(1, saved / g.targetMinor) * 100}%` }} />
-    </span>
+      {Math.floor((now / ofMinor) * 100)}%
+    </b>
+  );
+}
+
+/**
+ * A goal as an envelope (spec 10, SAB-159): the note says what is saved and stands higher the more it is; the
+ * envelope says the rest. Behind is on a slip tucked under it. In the list it opens the goal; on the goal's own
+ * page (`own`) the name is the heading above it.
+ */
+function GoalEnvelope({ data, g, own }: { data: Ready; g: Goal; own?: ReactNode }) {
+  const status = statusOf(data, g, useToday(data.settings.homeTimeZone));
+  const entry = goalEntry(data, g);
+  const saved = goalSavedMinor(entry);
+  const spent = (entry.spentMinor ?? 0) > 0;
+  const behind = status.kind === "behind";
+  const said = statusText(status, g.currency);
+  const page = own !== undefined;
+  return (
+    <div data-testid={page ? undefined : "goal"}>
+      <Envelope
+        paper={paperOf(g.name)}
+        up={saved / g.targetMinor}
+        size="tall"
+        href={page ? undefined : `#Goal/${g.id}`}
+        note={
+          <p data-testid={page ? "goal-progress" : undefined}>
+            <b className="lg">
+              <Money>{formatMoney(saved, g.currency)}</Money>
+            </b>{" "}
+            of <Money>{formatMoney(g.targetMinor, g.currency)}</Money>
+          </p>
+        }
+      >
+        <div className="row goal-front">
+          <div className="grow">
+            {!page && <b className="lg block">{g.name}</b>}
+            <p>
+              By {dayLabel(g.byOn, false)} {g.byOn.slice(0, 4)}
+            </p>
+            {!behind && (
+              <p className="small" data-testid={page ? "goal-status" : undefined}>
+                {said}
+              </p>
+            )}
+            {!page && spent && (
+              <p className="small">{formatMoney(goalUnspentMinor(entry), g.currency)} left</p>
+            )}
+            {own}
+          </div>
+          <Percent label={`${g.name} saved`} minor={saved} ofMinor={g.targetMinor} />
+        </div>
+      </Envelope>
+      {behind && (
+        <p className="tuck small bad" data-testid={page ? "goal-status" : undefined}>
+          {said}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -385,7 +445,7 @@ function GoalsOverFix({ data, actions, goalId }: { data: Ready; actions: GoalAct
     if (rows.length === 0) return null;
     const money = (n: number) => formatMoney(n, o.currency);
     return (
-      <div key={o.currency} className="stack" role="alert" data-testid="goals-over">
+      <div key={o.currency} className="card stack" role="alert" data-testid="goals-over">
         <p className="small bad">{overText(o, goalId ? "This goal" : (rows[0]?.g.name ?? ""))}</p>
         {rows.map((r) => (
           <div key={r.g.id} className="stack">
@@ -443,43 +503,23 @@ export function TodayGoalsOver({ data }: { data: Ready }) {
   });
 }
 
-/** Money › Savings: the Goals list (+ New goal), each with progress, a bar, the by date and its status. */
-export function GoalsCard({ data, actions }: { data: Ready; actions: GoalActions }) {
-  const today = useToday(data.settings.homeTimeZone);
+/** Money › Savings: the goals, an envelope each. + New goal is with the buttons above them. */
+export function GoalsList({ data, actions }: { data: Ready; actions: GoalActions }) {
   return (
-    <section className="card" aria-labelledby="goals-h">
-      <div className="row">
-        <h3 id="goals-h" className="grow">
-          Goals
-        </h3>
-        <a className="btn ghost link" href="#Goal">
-          + New goal
-        </a>
+    <section className="goals" aria-labelledby="goals-h">
+      <div>
+        <h2 id="goals-h">Goals</h2>
+        {data.goals.length > 0 && <p className="tiny mute">The higher the note, the closer the goal.</p>}
       </div>
       {data.goals.length === 0 && (
-        <p className="tiny mute">Save up for something by a day: each salary day sets aside a fair share.</p>
+        <p className="small env-none">
+          Save up for something by a day: each salary day sets aside a fair share.
+        </p>
       )}
       <GoalsOverFix data={data} actions={actions} />
-      {data.goals.map((g) => {
-        const entry = goalEntry(data, g);
-        const saved = goalSavedMinor(entry);
-        return (
-          <a key={g.id} className="stack link tap" href={`#Goal/${g.id}`} data-testid="goal">
-            <div className="li">
-              <span className="grow">
-                {g.name}
-                <span className="tiny mute block">
-                  By {dayLabel(g.byOn)} · {statusText(statusOf(data, g, today), g.currency)}
-                  {(entry.spentMinor ?? 0) > 0 &&
-                    ` · ${formatMoney(goalUnspentMinor(entry), g.currency)} left`}
-                </span>
-              </span>
-              <b className="small">{progressText(saved, g)}</b>
-            </div>
-            <Bar saved={saved} g={g} />
-          </a>
-        );
-      })}
+      {data.goals.map((g) => (
+        <GoalEnvelope key={g.id} data={data} g={g} />
+      ))}
     </section>
   );
 }
@@ -548,9 +588,13 @@ function GoalOut({
       </span>
       <span className="grow">{l.text}</span>
       {l.amountMinor > 0 ? (
-        <b className="small">+{formatMoney(l.amountMinor, currency)}</b>
+        <b>
+          +<Money>{formatMoney(l.amountMinor, currency)}</Money>
+        </b>
       ) : (
-        <b className="small bad">−{formatMoney(-l.amountMinor, currency)}</b>
+        <b className="bad">
+          −<Money>{formatMoney(-l.amountMinor, currency)}</Money>
+        </b>
       )}
     </>
   );
@@ -768,7 +812,6 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
 
   const g = editing;
   const entry = goalEntry(data, g);
-  const saved = goalSavedMinor(entry);
   // A part of money out of savings that was this goal's (SAB-134) is saved under the movement's own id.
   // Savings that are gone (SAB-136) lowered it; nothing was taken out of it.
   const moveOf = (id: string) => data.savings.find((l) => l.id === id && l.kind !== "gone");
@@ -805,7 +848,6 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
               : "Taken out",
       })),
   ].sort((a, b) => (a.on < b.on ? 1 : a.on > b.on ? -1 : 0));
-  const status = statusOf(data, g, today);
   const changed =
     fields.name !== g.name || targetMinor !== g.targetMinor || byOn !== g.byOn || startMinor !== g.startMinor;
   const shares = [
@@ -822,60 +864,71 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
     <>
       {back}
       <h1>{g.name}</h1>
-      <section className="card stack">
-        <p className="big" data-testid="goal-progress">
-          {progressText(saved, g)}
-        </p>
-        <Bar saved={saved} g={g} />
-        <p className="small" data-testid="goal-status">
-          By {dayLabel(g.byOn)} · {statusText(status, g.currency)}
-        </p>
-        {g.startMinor > 0 && (
-          <p className="tiny mute">{formatMoney(g.startMinor, g.currency)} already saved when made</p>
-        )}
-        {takenOut > 0 && (
-          <p className="tiny mute" data-testid="goal-taken-out">
-            {formatMoney(takenOut, g.currency)} taken out of it
-          </p>
-        )}
-        <GoalsOverFix data={data} actions={actions} goalId={g.id} />
+      <GoalEnvelope
+        data={data}
+        g={g}
+        own={
+          <>
+            {g.startMinor > 0 && (
+              <p className="small">{formatMoney(g.startMinor, g.currency)} already saved when made</p>
+            )}
+            {takenOut > 0 && (
+              <p className="small" data-testid="goal-taken-out">
+                {formatMoney(takenOut, g.currency)} taken out of it
+              </p>
+            )}
+          </>
+        }
+      />
+      <GoalsOverFix data={data} actions={actions} goalId={g.id} />
+      <div className="card if-any">
         <GoalPutToward data={data} goalId={g.id} />
-        {left > 0 && (
-          <a className="btn link" href={`#GoalSpend/${g.id}`}>
-            Spend from this goal
-          </a>
-        )}
-        {canSend(data, g.currency) && roomOf(data, g) > 0 && (
-          <a className="btn link" href={`#UseFreeMoney/${g.id}`}>
-            Send free money to this goal
-          </a>
-        )}
-      </section>
+      </div>
+      {left > 0 && (
+        <a className="btn link wide" href={`#GoalSpend/${g.id}`}>
+          Spend from this goal
+        </a>
+      )}
+      {canSend(data, g.currency) && roomOf(data, g) > 0 && (
+        <a className="btn link wide" href={`#UseFreeMoney/${g.id}`}>
+          Send free money to this goal
+        </a>
+      )}
       <section className="card" aria-labelledby="goal-money-h">
         <h3 id="goal-money-h">Saved · Spent · Left</h3>
         <div className="li" data-testid="goal-saved">
           <span className="grow">Saved</span>
-          <b className="small">{formatMoney(g.startMinor + entry.movedMinor, g.currency)}</b>
+          <b>
+            <Money>{formatMoney(g.startMinor + entry.movedMinor, g.currency)}</Money>
+          </b>
         </div>
         {takenOut > 0 && (
           <div className="li" data-testid="goal-total-taken-out">
             <span className="grow">Taken out</span>
-            <b className="small">{formatMoney(takenOut, g.currency)}</b>
+            <b>
+              <Money>{formatMoney(takenOut, g.currency)}</Money>
+            </b>
           </div>
         )}
         {lowered > 0 && (
           <div className="li" data-testid="goal-lowered">
             <span className="grow">No longer in savings</span>
-            <b className="small">{formatMoney(lowered, g.currency)}</b>
+            <b>
+              <Money>{formatMoney(lowered, g.currency)}</Money>
+            </b>
           </div>
         )}
         <div className="li" data-testid="goal-spent">
           <span className="grow">Spent</span>
-          <b className="small">{formatMoney(spent, g.currency)}</b>
+          <b>
+            <Money>{formatMoney(spent, g.currency)}</Money>
+          </b>
         </div>
         <div className="li" data-testid="goal-left">
           <span className="grow">Left</span>
-          <b className="small">{formatMoney(left, g.currency)}</b>
+          <b>
+            <Money>{formatMoney(left, g.currency)}</Money>
+          </b>
         </div>
         {outs.map((l) => {
           const line = data.savings.find((x) => x.id === l.id);
@@ -906,7 +959,9 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
                     : "Dropped"}
               <span className="tiny mute block">of {formatMoney(s.plannedMinor, g.currency)}</span>
             </span>
-            <b className="small">{formatMoney(s.coveredMinor, g.currency)}</b>
+            <b>
+              <Money>{formatMoney(s.coveredMinor, g.currency)}</Money>
+            </b>
           </div>
         ))}
       </section>
@@ -1009,10 +1064,25 @@ export function GoalSpendPage({ data, goal, actions }: { data: Ready; goal: Goal
         <BackLink parent={`Goal/${goal.id}`} />
       </div>
       <h1>Spend from {goal.name}</h1>
-      <section className="card stack">
-        <p className="small" data-testid="goal-spend-left">
-          {formatMoney(left, cur)} left in this goal
+      {/* The note sinks by what is typed. */}
+      <Envelope
+        paper={paperOf(goal.name)}
+        up={(left - (amountMinor > 0 ? amountMinor : 0)) / goal.targetMinor}
+        note={
+          <p data-testid="goal-spend-left">
+            <b className="lg">
+              <Money>{formatMoney(left, cur)}</Money>
+            </b>{" "}
+            left in this goal
+          </p>
+        }
+      >
+        <p className="small">
+          Straight out of savings: what you can spend today stays the same. It still counts as saved toward
+          the goal.
         </p>
+      </Envelope>
+      <section className="card stack">
         <AmountInput label="Amount" text={text} currency={cur} onChange={setText} />
         <label className="field">
           What for
@@ -1036,10 +1106,6 @@ export function GoalSpendPage({ data, goal, actions }: { data: Ready; goal: Goal
               {SPEND_PROBLEM[p]}
             </p>
           ))}
-        <p className="tiny mute">
-          Straight out of savings: what you can spend today stays the same. It still counts as saved toward
-          the goal.
-        </p>
       </section>
       {failed && <p className="error">Not saved. Check the connection and try again.</p>}
       <button type="button" className="btn pri" disabled={busy || problems.length > 0} onClick={save}>
