@@ -1,4 +1,4 @@
-import type { Minor } from "./amount";
+import { type Minor, unitMinor } from "./amount";
 import { type CommitmentEntry, setAsideMinor, stillToPayMinor } from "./commitment";
 import { otherCurrency } from "./cycle";
 import {
@@ -21,7 +21,10 @@ export type PutPart = "held" | "savings" | "cards" | "pots" | "bills" | "otherSh
 export interface PutToward {
   /** Still to move or pay on it. */
   stillMinor: Minor;
-  /** What can go toward it now with everything else still covered. */
+  /**
+   * What can go toward it now with everything else still covered. Zero when that is
+   * less than one whole unit and would not finish it: too small to be worth a move (SAB-141).
+   */
   nowMinor: Minor;
   /** What stays for later. */
   staysMinor: Minor;
@@ -99,7 +102,8 @@ export function putToward(held: HeldEntries, c: CommitmentEntry, totals: PlaceTo
   }
   const spare = steps.reduce((sum, s) => sum + s.minor, 0);
   const stillMinor = stillToPayMinor(c);
-  const nowMinor = noRate ? 0 : Math.min(stillMinor, Math.max(0, spare));
+  const canMinor = noRate ? 0 : Math.min(stillMinor, Math.max(0, spare));
+  const nowMinor = canMinor < unitMinor(cur) && canMinor < stillMinor ? 0 : canMinor;
   const placesHold = inPlaces(cur);
   const past = placesHold === null ? null : placesHold - (counted.get(cur) ?? 0);
   return {
