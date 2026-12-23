@@ -120,3 +120,44 @@ for (const width of [320, 411]) {
     await page.screenshot({ path: `test-results/add-a-spend-${width}.png` });
   });
 }
+
+// SAB-162: however many pots there are and however long a name, the number pad and Save are on the screen at
+// once on the smallest phone, and the sheet is never wider than it.
+test("many pots leave the number pad and Save on a small screen", async ({ page }) => {
+  await signInFreshToToday(page);
+  const pots = ["Donaudampfschifffahrtsgesellschaftskasse", ..."abcdefghijkl"].map((n) => `${n} pot`);
+  for (const name of pots) {
+    const res = await page.request.post("/api/pots", {
+      data: {
+        id: crypto.randomUUID(),
+        allocationId: crypto.randomUUID(),
+        name,
+        usualAmountMinor: 100_00,
+        amountMinor: 100_00,
+      },
+    });
+    expect(res.ok()).toBe(true);
+  }
+  await page.reload();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.getByRole("button", { name: "Add a spend" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add a spend" });
+  const inScreen = async () => {
+    for (const name of ["1", "Delete digit", "Save", "Close"]) {
+      await expect(sheet.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
+    }
+    for (const part of [sheet, sheet.locator(".spend-top")]) {
+      expect(await part.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    }
+  };
+  await inScreen();
+  const key = sheet.getByRole("button", { name: "5", exact: true });
+  const top = (await key.boundingBox())?.y;
+  // The last pot is reached by sliding the line of pots; the pad stays where it was.
+  const last = sheet.getByRole("group", { name: "Spend from" }).getByRole("button").last();
+  await last.click();
+  await expect(last).toHaveAttribute("aria-pressed", "true");
+  await key.click();
+  expect((await key.boundingBox())?.y).toBe(top);
+  await expect(sheet.getByTestId("sheet-left")).toContainText("Rs 95 left in it");
+});
