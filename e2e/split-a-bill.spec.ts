@@ -15,6 +15,8 @@ test("split a bill three ways from Add a spend, then one person pays back", asyn
     .getByRole("link", { name: "Split with others" })
     .click();
   await expect(page.getByRole("heading", { name: "Split a bill" })).toBeVisible();
+  // The choice of who paid has no box of its own round it (SAB-145).
+  await expect(page.getByRole("group", { name: "Paid by" })).toHaveCSS("border-top-width", "0px");
   await page.getByLabel("What").fill("Drinks night food");
   await page.getByLabel("Total (LKR)").fill("9000");
   await page.getByLabel("Person 1", { exact: true }).fill("Janith");

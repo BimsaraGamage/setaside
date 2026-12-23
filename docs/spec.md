@@ -303,7 +303,7 @@ Phone first. Visual style is build work; the layouts below are fixed. Throwaway 
 
 ### Getting around
 
-**Bottom tabs**, always visible on tab screens: **Today · Plan · Money · Past · Settings**. A page opened from a tab covers the tab bar and has a ← back button. The **+** spend button is on Today only. Rows on Today are not links, except today's spends, which open the spend sheet to change or delete them.
+**Bottom tabs**, always visible on tab screens: **Today · Plan · Money · Past · Settings**. A page opened from a tab covers the tab bar and has a ← back button. The **+** spend button is on Today only. Rows on Today are not links, except today's spends, which open the spend sheet to change or delete them. A tab or page opens at its top; going back to one, by ← back or the browser's own Back, returns to where it was left (SAB-145).
 
 ### Today
 
