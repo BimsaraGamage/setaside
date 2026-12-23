@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.70](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.69...setaside-v0.1.70) (2026-12-23)
+
+
+### Bug Fixes
+
+* **screens:** a tab opens at its top, Back fits its words, no stray box ([#250](https://github.com/BimsaraGamage/setaside/issues/250)) ([3df9263](https://github.com/BimsaraGamage/setaside/commit/3df9263490cd4234eda7d39b632571ded394993d))
+
 ## [0.1.69](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.68...setaside-v0.1.69) (2026-12-23)
 
 
