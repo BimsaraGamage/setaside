@@ -24,6 +24,7 @@ import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice"
 import { dayLabel, entriesOf, type Place, type Ready } from "./data";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
+import { Money } from "./Paper";
 import type { SavingsActions } from "./Savings";
 import { SavingsMissing } from "./SavingsMissing";
 import { toText } from "./SpendSheet";
@@ -176,14 +177,15 @@ function setOn(place: Place, timeZone: string): string | null {
 export function MoneyPlacesRow({ data }: { data: Ready }) {
   const view = placesOf(data);
   return (
-    <a className="li tap link" href="#Places">
+    <a className="env-row paper sky link" href="#Places">
       <span className="grow">Where my money is</span>
-      <span className="small mute" data-testid="money-places">
-        {view.lines.length
-          ? `${formatMoney(view.totalCountedMinor, data.settings.spendingCurrency)} `
-          : "Add a place "}
-        ›
-      </span>
+      <b className={view.lines.length ? "lg" : "small"} data-testid="money-places">
+        {view.lines.length ? (
+          <Money>{formatMoney(view.totalCountedMinor, data.settings.spendingCurrency)}</Money>
+        ) : (
+          "Add a place"
+        )}
+      </b>
     </a>
   );
 }

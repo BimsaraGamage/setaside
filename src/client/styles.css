@@ -814,10 +814,11 @@ a.card.cover {
 /* The day over its number, all seven alike. */
 .day-dot .tiny {
   width: min-content;
+  overflow-wrap: normal;
 }
 .day-dot.on {
-  background: var(--chip);
-  font-weight: 600;
+  background: rgb(255 255 255 / 0.18);
+  font-weight: 650;
 }
 .day-event {
   align-items: flex-start;
@@ -841,12 +842,14 @@ a.card.cover {
 }
 .day-actions {
   margin-top: 0.35rem;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 .day-actions .btn {
   font-size: 0.9rem;
-  min-height: 2rem;
+  min-height: 2.75rem;
   padding: 0.2rem 0.75rem;
+  white-space: nowrap;
 }
 .day-check-row {
   margin-bottom: 0.75rem;
@@ -855,7 +858,12 @@ a.card.cover {
   border-top: 0;
 }
 .day-summary h2 {
-  margin: 0.25rem 0;
+  margin: 0 0 0.25rem;
+  font-size: 1.6rem;
+  letter-spacing: -0.02em;
+}
+.day-summary p {
+  margin: 0;
 }
 
 /* Envelopes (SAB-157): coloured paper. Everything on it reads in its own ink, light or dark. */
@@ -1096,6 +1104,65 @@ a.btn.link.wide {
 /* A slip that is there only when something is on it. */
 .if-any:empty {
   display: none;
+}
+
+/* Money and its pages (SAB-163). */
+/* The big amount on a hero's note: --chars is how long it is, so a long one gets smaller, not broken in two. */
+.sum {
+  container-type: inline-size;
+}
+.sum > b {
+  font-size: clamp(1.1rem, calc(165cqi / var(--chars)), 3rem);
+  font-weight: 780;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+.sum .sign {
+  font-size: 0.5em;
+  letter-spacing: 0;
+}
+.env-pocket > p:last-child {
+  margin-bottom: 0;
+}
+.env-pocket > h3 {
+  margin: 0;
+}
+/* A long amount goes under its name rather than squeeze it into bits of words. */
+.money-tab .env-row {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.money-tab .env-row > .grow {
+  flex-basis: 6.5rem;
+  font-weight: 650;
+}
+.money-tab .env-row .tiny {
+  font-weight: 400;
+}
+.money-tab .env-row > b {
+  margin-left: auto;
+}
+.money-tab h3 {
+  margin: 0.75rem 0 0.5rem;
+}
+/* The slip of rows under an envelope: a pot's spends. */
+.env + .tuck.slip {
+  padding-bottom: 0.25rem;
+  font-weight: 400;
+}
+.tuck.slip > .li:first-child {
+  border-top: 0;
+}
+/* What a tapped row can do: the words, then its buttons. */
+.row-do {
+  justify-content: flex-end;
+  padding-bottom: 0.75rem;
+}
+.row-do > .tiny {
+  flex-basis: 100%;
+}
+p.li {
+  margin: 0;
 }
 
 /* The smallest phones: the day gives way, so the name beside it keeps whole words. */

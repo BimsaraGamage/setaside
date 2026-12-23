@@ -25,6 +25,7 @@ import { dayLabel, entriesOf, type Goal, type Ready, useToday } from "./data";
 import { goalEntry } from "./Goals";
 import { newId } from "./id";
 import { BackLink, goBack } from "./nav";
+import { Envelope, Money, Sum } from "./Paper";
 import { placesOf } from "./Places";
 import { balancesAge, FREE_MONEY_IS } from "./PutToward";
 import { undoMove } from "./Savings";
@@ -213,20 +214,25 @@ export function UseFreeMoneyPage({
       </div>
       <h1>Use free money</h1>
       <p className="small mute">{FREE_MONEY_IS} Send some of it to something you choose.</p>
-      <section className="card stack">
-        <CurrencyChoice
-          currencies={list}
-          value={cur}
-          onChange={(c) => {
-            setCur(c);
-            setPicked(null);
-            setText("");
-          }}
-        />
-        <div className="li">
-          <span className="grow">Free now</span>
-          <b data-testid="free-now">{formatMoney(free, cur)}</b>
-        </div>
+      <CurrencyChoice
+        currencies={list}
+        value={cur}
+        onChange={(c) => {
+          setCur(c);
+          setPicked(null);
+          setText("");
+        }}
+      />
+      <Envelope
+        paper="plum"
+        size="hero"
+        note={
+          <>
+            <h3>Free now</h3>
+            <Sum data-testid="free-now">{formatMoney(free, cur)}</Sum>
+          </>
+        }
+      >
         {notCounted > 0 && (
           <>
             <div className="li">
@@ -234,7 +240,9 @@ export function UseFreeMoneyPage({
                 In your places, not counted yet
                 <span className="tiny mute block">Income not entered? {balancesAge(data)}</span>
               </span>
-              <b data-testid="not-counted">{formatMoney(notCounted, cur)}</b>
+              <b data-testid="not-counted">
+                <Money>{formatMoney(notCounted, cur)}</Money>
+              </b>
             </div>
             <div className="li">
               <span className="grow">
@@ -243,7 +251,9 @@ export function UseFreeMoneyPage({
                   <span className="tiny mute block">Your set-asides are short: they get theirs first.</span>
                 )}
               </span>
-              <b data-testid="can-send">{formatMoney(can, cur)}</b>
+              <b data-testid="can-send">
+                <Money>{formatMoney(can, cur)}</Money>
+              </b>
             </div>
           </>
         )}
@@ -252,13 +262,13 @@ export function UseFreeMoneyPage({
             Nothing is free in {cur} right now: your set-asides need all of it.
           </p>
         )}
-      </section>
+      </Envelope>
       {can > 0 && (
         <>
-          <section className="card stack" role="radiogroup" aria-label="Send it to">
+          <section className="card" role="radiogroup" aria-label="Send it to">
             <h3>Send it to</h3>
             {things.map((t) => (
-              <label key={keyOf(t)} className="row check">
+              <label key={keyOf(t)} className="li check">
                 <input
                   type="radio"
                   name="free-to"
@@ -306,14 +316,18 @@ export function UseFreeMoneyPage({
             )}
             <div className="li">
               <span className="grow">Free money after this</span>
-              <b data-testid="free-after">{formatMoney(after.freeMinor, spendCur)}</b>
+              <b data-testid="free-after">
+                <Money>{formatMoney(after.freeMinor, spendCur)}</Money>
+              </b>
             </div>
             <div className="li">
               <span className="grow">
                 You can spend today after this
                 <span className="tiny mute block">Now {formatMoney(now.allowanceMinor, spendCur)}</span>
               </span>
-              <b data-testid="allowance-after">{formatMoney(after.allowanceMinor, spendCur)}</b>
+              <b data-testid="allowance-after">
+                <Money>{formatMoney(after.allowanceMinor, spendCur)}</Money>
+              </b>
             </div>
             <p className="tiny mute">No money moves between your places.</p>
           </section>

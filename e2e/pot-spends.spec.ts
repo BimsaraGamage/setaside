@@ -38,6 +38,11 @@ test("see each pot's spends, with when and what, on one page", async ({ page }) 
   await expect(spend).toContainText("Rs 1,200");
   await expect(spend).toContainText("Today");
 
+  // The pot's envelope opens the pot, and Back comes back here.
+  await pot.getByRole("link", { name: new RegExp(name) }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: /Back/ }).click();
+
   // By day still lists it; Back goes to Plan, where it was opened from.
   await page.getByRole("link", { name: "By day" }).click();
   await expect(page.getByRole("button", { name: new RegExp(note) })).toContainText(`${name} pot`);

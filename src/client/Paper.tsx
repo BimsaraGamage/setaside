@@ -61,6 +61,17 @@ export function Postmark({ day, word }: { day: ReactNode; word: string }) {
   );
 }
 
+/** The one big amount on a hero envelope's note, as big as fits on one line. */
+export function Sum({ children, ...rest }: { children: string } & Omit<ComponentProps<"b">, "children">) {
+  return (
+    <div className="sum">
+      <b {...rest} style={{ "--chars": children.length } as CSSProperties}>
+        <Money>{children}</Money>
+      </b>
+    </div>
+  );
+}
+
 /** Money as `formatMoney` writes it, its currency sign small and light: "Rs 4,800", "−$40". */
 export function Money({ children }: { children: string }) {
   const [, before = "", sign = "", amount = children] = /^([−-]?)([^\d−-]+)(.*)$/.exec(children) ?? [];
