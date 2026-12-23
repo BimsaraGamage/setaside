@@ -98,7 +98,7 @@ test("whichever list is missing, the app is never an empty page", async ({ page 
 
 test("a broken screen is reported, with no amount in the error", async ({ page }, info) => {
   await signInFreshToToday(page);
-  // The browser's own words name what it failed on: "Invalid currency code : 45,678".
+  // Chrome's own words name what it failed on: "Invalid currency code : 45,678". Safari's don't.
   const { settings } = await (await page.request.get("/api/current")).json();
   await answerWith(page, { settings: { ...settings, spendingCurrency: "45,678" } });
   await page.reload();
@@ -127,7 +127,8 @@ test("a broken screen is reported, with no amount in the error", async ({ page }
     stack?: string;
   }[];
   const error = trail.find((s) => s.kind === "error");
-  expect(error?.message).toContain("99,999");
+  expect(error?.message).toBeTruthy();
+  if (info.project.name === "chromium") expect(error?.message).toContain("99,999");
   expect(error?.stack).toMatch(/\.tsx?/);
   expect(JSON.stringify(trail.filter((s) => s.kind === "error"))).not.toContain("45,678");
   execFileSync("node", ["scripts/feedback.mjs", "--local", "--done", id], { encoding: "utf8" });
