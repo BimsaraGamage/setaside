@@ -198,6 +198,9 @@ test("two currencies: a dollar share leaves the dollars the rupee bills need", a
   // The same number on Today and on the goal's page; both open the move with it filled in.
   await page.goto("/#Today");
   await expect(page.getByTestId("today-put-toward")).toContainText("You can put $200 toward Trip now");
+  // Free before goals (SAB-137): the $200 the rent does not need, at 300.
+  await expect(page.getByTestId("free-before-goals-amount")).toHaveText("Rs 60,000");
+  await expect(page.getByTestId("free-before-goals")).toContainText("goals still need $250");
   await page.screenshot({ path: info.outputPath("today-put-toward.png"), fullPage: true, style: NO_TOAST });
   await page.goto("/#Savings");
   await page.getByTestId("goal").click();
