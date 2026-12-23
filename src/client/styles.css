@@ -1286,6 +1286,15 @@ p.li {
 .plum {
   color-scheme: dark;
 }
+.first-use > .steps-done {
+  margin-bottom: 1.25rem;
+}
+/* The browser's own grey does not read on coloured paper. */
+.step-hero input::placeholder,
+.step-slip .env-row input::placeholder {
+  color: var(--mute);
+  opacity: 0.85;
+}
 .step-hero .env-pocket {
   display: grid;
   gap: 0.75rem;
@@ -1392,6 +1401,7 @@ p.li {
   flex: 1;
 }
 .step-pots .btn {
+  padding-block: 0.4rem;
   overflow-wrap: anywhere;
 }
 @media (prefers-reduced-motion: reduce) {

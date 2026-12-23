@@ -291,19 +291,21 @@ export function FirstUse({ onDone, onSignedOut }: { onDone: () => void; onSigned
         <section className="stack" aria-labelledby="fu-h">
           <h1 id="fu-h">Next salary day</h1>
           <p className="mute">When do you expect the next salary? Suggested from your usual pay day.</p>
-          <DayFlap day={expected} paper="plum">
-            <label className="field">
-              Expected salary day
-              <input
-                type="date"
-                value={expected}
-                min={addDays(today, 1)}
-                onChange={(e) => setSalaryOn(e.target.value || null)}
-              />
-              <span className="tiny mute">{dayLabel(expected)}</span>
-            </label>
-            {problems.includes("expected_salary_on") && <p className="tiny bad">Pick a day after today.</p>}
-          </DayFlap>
+          <div className="step-slip">
+            <DayFlap day={expected} paper="plum">
+              <label className="field">
+                Expected salary day
+                <input
+                  type="date"
+                  value={expected}
+                  min={addDays(today, 1)}
+                  onChange={(e) => setSalaryOn(e.target.value || null)}
+                />
+                <span className="tiny mute">{dayLabel(expected)}</span>
+              </label>
+              {problems.includes("expected_salary_on") && <p className="tiny bad">Pick a day after today.</p>}
+            </DayFlap>
+          </div>
           <div className="row">
             <button type="button" className="btn" onClick={() => go(2)}>
               Back
