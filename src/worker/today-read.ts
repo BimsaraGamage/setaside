@@ -121,8 +121,10 @@ const SQL = {
   spends: `${CUR} select id, spent_on as spentOn, spent_at as spentAt, currency, amount_minor as amountMinor, note, pot_id as potId,
       card_id as cardId, one_off as oneOff, place_id as placeId, to_finish as toFinish, split_id as splitId
     from spend where user_id = ?1 and cycle_id = ${CUR_ID} order by spent_on desc, spent_at desc, id desc`,
+  // `recurring_id` keeps naming a template that was removed on Every cycle (SAB-144), so its Undo links it
+  // again; it repeats only while the template is there.
   commitments: `${CUR} select id, name, kind, currency, planned_minor as plannedMinor, due_on as dueOn, state,
-      recurring_id as recurringId, carried_from_id as carriedFromId, prepayment_id as prepaymentId,
+      (select r.id from recurring_commitment r where r.user_id = ?1 and r.id = commitment.recurring_id) as recurringId, carried_from_id as carriedFromId, prepayment_id as prepaymentId,
       card_id as cardId, plan_id as planId, person_debt_id as personDebtId, goal_id as goalId,
       kept_minor as keptMinor
     from commitment where user_id = ?1 and cycle_id = ${CUR_ID} order by due_on, name`,

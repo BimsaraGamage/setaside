@@ -2,6 +2,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   type CommitmentEntry,
+  checkRecurring,
   checkSalaryDay,
   dueOnFrom,
   type RecurringEntry,
@@ -30,6 +31,23 @@ const phone: RecurringEntry = {
   usualAmountMinor: 250_000,
   usualDay: 28,
 };
+
+describe("changing an Every cycle one (spec 10, SAB-144)", () => {
+  it("needs a name, an amount above zero and a day from 1 to 31", () => {
+    expect(checkRecurring(rent)).toEqual([]);
+    expect(checkRecurring({ ...rent, name: " ", usualAmountMinor: 0, usualDay: 0 })).toEqual([
+      "name",
+      "amount",
+      "day",
+    ]);
+    expect(checkRecurring({ ...rent, name: "x".repeat(81), usualDay: 32 })).toEqual(["name", "day"]);
+    expect(checkRecurring({ ...rent, usualAmountMinor: 1.5, usualDay: 1.5 })).toEqual(["amount", "day"]);
+  });
+
+  it("a card bill's amount is the card's balance: not checked", () => {
+    expect(checkRecurring({ ...rent, kind: "card_bill", usualAmountMinor: 0 })).toEqual([]);
+  });
+});
 
 describe("usual day and the due date it makes (spec 3: filled with the last day)", () => {
   it("the usual day is the due date's day of the month", () => {
