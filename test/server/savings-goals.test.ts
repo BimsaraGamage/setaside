@@ -755,6 +755,30 @@ describe("taking savings asks which goal it comes from (SAB-134)", () => {
     expect(after.goals.flatMap((g) => g.lowered)).toEqual([]);
   });
 
+  it("savings gone (SAB-136): the same goal rules, only ever lowering the goal; one Undo", async () => {
+    const { cookie, laptop } = await goals();
+    const gone = (body: object) => out({ kind: "gone", ...body }, cookie);
+    expect(await problemsOf(await gone({ amountMinor: 5_000_001 }))).toEqual(["too_much"]);
+    expect(await problemsOf(await gone({ amountMinor: 1_000_001 }))).toEqual(["in_goals"]);
+    expect(await problemsOf(await gone({ amountMinor: 1_000_000, goalId: laptop.id }))).toEqual(["goal"]);
+    const move = id();
+    const fromGoal = { goalId: laptop.id, amountMinor: 2_500_000 };
+    expect((await gone({ id: move, amountMinor: 2_500_000, fromGoal })).status).toBe(201);
+    const after = await nowOf(cookie);
+    // All of it was the goal's: still a lowering, no take-out from the goal.
+    const line = after.savings.find((l) => l.id === move);
+    expect(line).toMatchObject({ kind: "gone", amountMinor: -2_500_000 });
+    expect(line?.goalId).toBeUndefined();
+    expect(after.goals.find((g) => g.id === laptop.id)?.lowered).toMatchObject([
+      { id: move, amountMinor: 2_500_000 },
+    ]);
+    expect((await send("DELETE", `/api/goal-lowered/${move}`, undefined, cookie)).status).toBe(404);
+    expect((await send("DELETE", `/api/savings-movements/${move}`, undefined, cookie)).status).toBe(200);
+    const back = await nowOf(cookie);
+    expect(back.goals.flatMap((g) => g.lowered)).toEqual([]);
+    expect(back.savings.some((l) => l.id === move)).toBe(false);
+  });
+
   it("never lowers another user's goal", async () => {
     const { cookie } = await goals();
     const other = await signIn("demo");

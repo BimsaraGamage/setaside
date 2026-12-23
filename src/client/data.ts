@@ -301,7 +301,8 @@ export interface SavingsLine {
     | "payback"
     | "rate_gain"
     | "plan_extra"
-    | "goal_spend";
+    | "goal_spend"
+    | "gone";
   cycleId: string;
   currency: string;
   /** Below zero: money out of savings. */

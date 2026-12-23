@@ -11,6 +11,7 @@ import {
   isPlaceBalance,
   type PlaceEntry,
   placesView,
+  savingsNotInPlacesMinor,
 } from "../../src/money";
 
 // Places (spec 6 "Where my money is", ticket SAB-50). Each case names the rule it checks (spec 16).
@@ -426,5 +427,93 @@ describe("the cover bar on Today (spec 10, SAB-114)", () => {
     const bar = coverBar({ ...total(-100_000, -3_200_000), setAside: { ...parts, potsMinor: -500_000 } });
     expect(bar?.segments.every((s) => s.share >= 0)).toBe(true);
     expect(bar?.placesShare).toBe(0);
+  });
+});
+
+describe("savings the places do not hold (spec 5, 6, SAB-136)", () => {
+  const saved = (amountMinor: number, currency = "LKR") => [{ currency, amountMinor }];
+  const missing = (
+    places: PlaceEntry[],
+    entries: CycleEntries,
+    savings: { currency: string; amountMinor: number }[],
+    currency = "LKR",
+  ) => savingsNotInPlacesMinor(placesView(places, { entries, savings, cards: [] }).totals, currency, entries);
+  const holds = (entries: CycleEntries, savings: { currency: string; amountMinor: number }[], c = "LKR") =>
+    appCountsMinor({ entries, savings, cards: [] }, c);
+  const app = holds(one, saved(5_000_000));
+  const free = freeMoney(one);
+
+  it("says nothing while the places match", () => {
+    expect(missing([place("Bank", app)], one, saved(5_000_000))).toBe(0);
+  });
+
+  it("says nothing while free money can take what is missing: those are spends not entered", () => {
+    expect(missing([place("Bank", app - free)], one, saved(5_000_000))).toBe(0);
+  });
+
+  it("past free money, the rest is missing from savings", () => {
+    expect(missing([place("Bank", app - free - 500_000)], one, saved(5_000_000))).toBe(500_000);
+  });
+
+  it("is never more than savings", () => {
+    expect(missing([place("Bank", 0)], one, saved(1_000_000))).toBe(1_000_000);
+    expect(missing([place("Bank", 0)], one, [])).toBe(0);
+  });
+
+  it("does not blame savings for an overspend the app knows of", () => {
+    // Rs 70,000 spent outside a pot: free money is below zero and the places match.
+    const over: CycleEntries = {
+      ...one,
+      spends: [...one.spends, { spentOn: "2026-11-27", currency: "LKR", amountMinor: 7_000_000 }],
+    };
+    expect(freeMoney(over)).toBeLessThan(0);
+    const count = holds(over, saved(5_000_000));
+    expect(missing([place("Bank", count)], over, saved(5_000_000))).toBe(0);
+    expect(missing([place("Bank", count - 200_000)], over, saved(5_000_000))).toBe(200_000);
+  });
+
+  it("says nothing while any place in use, of either currency, has no balance", () => {
+    expect(missing([place("Bank", 0), place("Cash", null)], one, saved(5_000_000))).toBe(0);
+    const places = [place("Bank", 0), place("Dollars", null, { currency: "USD" })];
+    expect(missing(places, two, saved(5_000_000))).toBe(0);
+  });
+
+  it("a place no longer in use counts nowhere, and no place says nothing", () => {
+    expect(missing([], one, saved(5_000_000))).toBe(0);
+    const old = place("Old", null, { archived: true });
+    expect(missing([place("Bank", app), old], one, saved(5_000_000))).toBe(0);
+  });
+
+  describe("with two currencies", () => {
+    /** Rs 10,000 free, Rs 50,000 savings, $1,000 free at Rs 300. */
+    const usd = (minor: number | null) => place("Dollars", minor, { currency: "USD" });
+
+    it("dollars that can cover it count", () => {
+      // Rs 60,000 missing: Rs 10,000 from the free rupees, the rest the free dollars can take.
+      expect(missing([place("Bank", 0), usd(100_000)], two, saved(5_000_000))).toBe(0);
+    });
+
+    it("as far as they go", () => {
+      // $100 left: Rs 30,000 of the Rs 50,000.
+      expect(missing([place("Bank", 0), usd(10_000)], two, saved(5_000_000))).toBe(2_000_000);
+    });
+
+    it("free dollars in no place count too", () => {
+      expect(missing([place("Bank", 0)], two, saved(5_000_000))).toBe(0);
+    });
+
+    it("rupees past what the app counts may be dollar savings changed and not entered", () => {
+      const all = (lkr: number, dollars: number) =>
+        missing([place("Bank", lkr), usd(dollars)], two, saved(50_000, "USD"), "USD");
+      // $500 of savings gone; Rs 150,000 more in the rupee places covers it.
+      expect(all(1_000_000 + 15_000_000, 0)).toBe(0);
+      expect(all(0, 40_000)).toBe(10_000);
+    });
+
+    it("with no counting rate, says nothing when the other currency holds spare money", () => {
+      const noRate = { ...two, countingRate: undefined, reserveRate: undefined };
+      expect(missing([place("Bank", 0), usd(100_000)], noRate, saved(5_000_000))).toBe(0);
+      expect(missing([place("Bank", 0), usd(0)], noRate, saved(5_000_000))).toBe(5_000_000);
+    });
   });
 });

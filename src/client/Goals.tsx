@@ -651,7 +651,8 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
   const entry = goalEntry(data, g);
   const saved = goalSavedMinor(entry);
   // A part of money out of savings that was this goal's (SAB-134) is saved under the movement's own id.
-  const moveOf = (id: string) => data.savings.find((l) => l.id === id);
+  // Savings that are gone (SAB-136) lowered it; nothing was taken out of it.
+  const moveOf = (id: string) => data.savings.find((l) => l.id === id && l.kind !== "gone");
   const partMinor = (g.lowered ?? []).reduce((n, l) => (moveOf(l.id) ? n + l.amountMinor : n), 0);
   const takenOut = (entry.takenOutMinor ?? 0) + partMinor;
   const spent = entry.spentMinor ?? 0;
