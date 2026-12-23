@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   type CycleEntries,
@@ -96,9 +96,9 @@ describe("not enough on the Move page (putToward), by the app's count alone", ()
     expect(movableNowMinor(noRate, share)).toBe(0);
   });
 
-  it("moving what it says and keeping the rest for later leaves every other set-aside covered", () => {
+  it("moving what it says and keeping the rest for later leaves every other set-aside covered", async () => {
     const n = (max: number) => fc.integer({ min: 0, max });
-    fc.assert(
+    await fc.assert(
       fc.property(
         n(9_000_000),
         n(500_00),
@@ -246,9 +246,9 @@ describe("against what the places really hold (putToward)", () => {
     expect(put(held, [place(D, 300_00)])).toMatchObject({ nowMinor: 0, noRate: true });
   });
 
-  it("the steps always add up, and the places never raise the number", () => {
+  it("the steps always add up, and the places never raise the number", async () => {
     const n = (max: number) => fc.integer({ min: 0, max });
-    fc.assert(
+    await fc.assert(
       fc.property(
         n(5_000_000),
         n(500_00),

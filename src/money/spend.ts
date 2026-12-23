@@ -75,14 +75,7 @@ export interface SpendContext extends Currencies {
 }
 
 export type SpendProblem =
-  | "amount"
-  | "spent_on"
-  | "spent_at"
-  | "currency"
-  | "note"
-  | "pot"
-  | "card"
-  | "place";
+  "amount" | "spent_on" | "spent_at" | "currency" | "note" | "pot" | "card" | "place";
 
 /** A time of day as a spend keeps it (SAB-109): "HH:MM", 24-hour clock. */
 export function isSpendTime(t: string): boolean {

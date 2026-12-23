@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   addDays,
@@ -155,8 +155,8 @@ describe("random payments: totals always add up (spec 16)", () => {
     ),
   });
 
-  it("free money + still set aside + paid = income, and finishing never lowers free money", () => {
-    fc.assert(
+  it("free money + still set aside + paid = income, and finishing never lowers free money", async () => {
+    await fc.assert(
       fc.property(arb, ({ held, commitments }) => {
         const cs = commitments.map((c, n) =>
           bill(

@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   afterFreeSend,
@@ -96,9 +96,9 @@ describe("free money sent to savings (a movement below zero in takenOut)", () =>
     expect(todayView(sent, TODAY).allowanceMinor).toBeLessThan(todayView(e, TODAY).allowanceMinor);
   });
 
-  it("any send up to the limit leaves free money at zero or more", () => {
+  it("any send up to the limit leaves free money at zero or more", async () => {
     const amount = fc.integer({ min: 0, max: 50_000_000 });
-    fc.assert(
+    await fc.assert(
       fc.property(
         amount,
         fc.integer({ min: 0, max: 500_000 }),
