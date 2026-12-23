@@ -14,6 +14,7 @@ import {
 import { api } from "./api";
 import type { CommitmentActions } from "./commitment-actions";
 import type { Ready } from "./data";
+import { restMinor } from "./FromGoal";
 import { newId } from "./id";
 import { lastPlace } from "./last-place";
 import type { PeopleActions } from "./People";
@@ -289,7 +290,7 @@ export function TellIt({
           ? `#Pot/${e.potId}`
           : `#Pot/new/${encodeURIComponent(e.potName)}`
         : e.kind === "savings"
-          ? "#SavingsMove"
+          ? `#SavingsMove/${e.direction}`
           : e.kind === "move"
             ? "#Places"
             : e.kind === "payment"
@@ -384,9 +385,14 @@ export function TellIt({
   };
 
   const open = read.state === "cards" ? read.entries.map((_, i) => i).filter((i) => !saved.has(i)) : [];
+  /** A take-out past what is in no goal (SAB-134): which goal it comes from is asked on Take out. */
+  const asksGoal = (e: Told) =>
+    e.kind === "savings" && e.direction === "take_out" && restMinor(data, e.currency, e.amountMinor ?? 0) > 0;
   // A payment with no amount can only be saved from its own page.
   const canSave = (e: Told) =>
-    !(e.kind === "payment" && e.amountMinor === null) && !(e.kind === "move" && (!e.placeId || !e.toPlaceId));
+    !(e.kind === "payment" && e.amountMinor === null) &&
+    !(e.kind === "move" && (!e.placeId || !e.toPlaceId)) &&
+    !asksGoal(e);
   const formFor = (amount: string | null) => onSpendForm({ amountText: amount ?? undefined });
 
   return (
@@ -460,6 +466,9 @@ export function TellIt({
                   <strong className="grow">{title}</strong>
                 </div>
                 <p className="small mute">{detail.join(" · ")}</p>
+                {asksGoal(e) && !saved.has(i) && (
+                  <p className="small">Part of this is a goal's money. Tap Change to pick the goal.</p>
+                )}
                 {countedMinor > 0 && !saved.has(i) && (
                   <p className="small">
                     Is this the {formatMoney(countedMinor, e.currency)} counted already as money not entered?

@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   checkPlan,
   checkPlanExtra,
+  type FromGoal,
   formatMoney,
   NAME_MAX,
   PLAN_COUNT_MAX,
@@ -19,6 +20,7 @@ import {
 import { api } from "./api";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
 import { type Commitment, dayLabel, entriesOf, type Plan, type Ready, useToday } from "./data";
+import { useGoalPick, WhichGoal } from "./FromGoal";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
@@ -42,11 +44,16 @@ export interface PlanDraft {
 const add = (id: string, d: PlanDraft) =>
   ok(api.api.plans.$post({ json: { id, commitmentId: newId(), ...d } }));
 const remove = (id: string) => ok(api.api.plans[":id"].$delete({ param: { id } }));
-const addExtra = (
-  planId: string,
-  id: string,
-  d: { amountMinor: number; from: "free" | "savings"; paysOff: boolean; placeId?: string | null },
-) => ok(api.api.plans[":id"].extra.$post({ param: { id: planId }, json: { id, ...d } }));
+/** Pay extra as it is sent; from savings, the part that is a goal's money (SAB-134). */
+interface PlanExtraPaid {
+  amountMinor: number;
+  from: "free" | "savings";
+  paysOff: boolean;
+  placeId?: string | null;
+  fromGoal?: FromGoal | null;
+}
+const addExtra = (planId: string, id: string, d: PlanExtraPaid) =>
+  ok(api.api.plans[":id"].extra.$post({ param: { id: planId }, json: { id, ...d } }));
 const removeExtra = (id: string) => ok(api.api.plans.extra[":id"].$delete({ param: { id } }));
 
 const draftOf = (p: Plan): PlanDraft => ({
@@ -68,10 +75,7 @@ export function planActions({ done }: Toaster) {
     /** Only while nothing is paid on it; Undo adds it back (with this cycle's payment). */
     remove: (p: Plan) =>
       remove(p.id).then((ok) => done(ok, { text: `${p.name} deleted`, undo: () => add(p.id, draftOf(p)) })),
-    extra: (
-      p: Plan,
-      d: { amountMinor: number; from: "free" | "savings"; paysOff: boolean; placeId?: string | null },
-    ) => {
+    extra: (p: Plan, d: PlanExtraPaid) => {
       const id = newId();
       return addExtra(p.id, id, d).then((ok) =>
         done(ok, {
@@ -518,6 +522,8 @@ function PayExtra({
   const amountMinor = parseAmount(text, p.currency) ?? 0;
   const savingsMinor = savingsTotal(data.savings, p.currency);
   const place = usePlaceChoice(data.places, p.currency, "out");
+  // From savings, past what is in no goal: which goal the rest comes from (SAB-134).
+  const ask = useGoalPick(data, p.currency, from === "savings" ? amountMinor : 0);
   const problems = checkPlanExtra(
     { amountMinor, from, paysOff },
     { stillToPayMinor: g.stillToPayMinor, setAsideMinor, savingsMinor },
@@ -551,7 +557,13 @@ function PayExtra({
     setBusy(true);
     setFailed(false);
     place.remember();
-    const done = await actions.extra(p, { amountMinor, from, paysOff, placeId: place.placeId });
+    const done = await actions.extra(p, {
+      amountMinor,
+      from,
+      paysOff,
+      placeId: place.placeId,
+      fromGoal: ask.fromGoal,
+    });
     setBusy(false);
     if (done) setText("");
     else setFailed(true);
@@ -592,6 +604,7 @@ function PayExtra({
           From savings
         </button>
       </fieldset>
+      {problems.length === 0 && <WhichGoal ask={ask} />}
       <PlaceChoice label="Paid from" choice={place} />
       {amountMinor > 0 && problems.length === 0 && (
         <p className="small" data-testid="plan-extra-after">
@@ -613,7 +626,12 @@ function PayExtra({
       {problems.includes("too_much") && <p className="small bad">More than is left: use Pay it all off.</p>}
       {problems.includes("savings") && <p className="small bad">More than is in savings.</p>}
       {failed && <p className="error">Not saved. Check the connection and try again.</p>}
-      <button type="button" className="btn pri" disabled={busy || problems.length > 0} onClick={save}>
+      <button
+        type="button"
+        className="btn pri"
+        disabled={busy || problems.length > 0 || ask.waits}
+        onClick={save}
+      >
         {paysOff ? "Pay it all off" : "Pay extra"}
       </button>
     </section>

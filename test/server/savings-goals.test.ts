@@ -514,13 +514,14 @@ describe("spending from a goal (spec 5)", () => {
     // The currency sent is ignored: the goal's is used.
     const ok = await spend({ amountMinor: 100, goalId: goal.id, currency: "USD" }, cookie);
     expect(ok.status).toBe(201);
-    // Savings drop below what is left in it (a plain take-out): the savings total is the limit.
-    await send(
-      "POST",
-      "/api/savings-movements",
-      { id: id(), kind: "take_out", amountMinor: 4_500_000 },
-      cookie,
-    );
+    // A plain take-out can't take the goal's money any more (SAB-134).
+    const plain = { id: id(), kind: "take_out", amountMinor: 4_500_000 };
+    expect(await (await send("POST", "/api/savings-movements", plain, cookie)).json()).toEqual({
+      error: "invalid",
+      problems: ["in_goals"],
+    });
+    // One saved before that: savings are below what is left in it, and the savings total is the limit.
+    await oldTakeOut(4_500_000, cookie);
     expect(await (await spend({ amountMinor: 600_000, goalId: goal.id }, cookie)).json()).toEqual({
       error: "invalid",
       problems: ["too_much"],
@@ -583,6 +584,18 @@ describe("spending from a goal (spec 5)", () => {
   });
 });
 
+/** A take-out "not from a goal" past what is in no goal, as saved before SAB-134: the app refuses it now. */
+async function oldTakeOut(amountMinor: number, cookie: string) {
+  const { cycle } = await (await call("/api/current", {}, cookie)).json<{ cycle: { id: string } }>();
+  const at = Date.now();
+  await env.DB.prepare(
+    `insert into savings_movement (id, user_id, cycle_id, currency, amount_minor, kind, moved_on, created_at, updated_at)
+      select ?1, user_id, id, 'LKR', ?2, 'take_out', ?3, ?4, ?4 from cycle where id = ?5`,
+  )
+    .bind(id(), -amountMinor, today(), at, cycle.id)
+    .run();
+}
+
 describe("a goal that shows more than savings hold (SAB-133)", () => {
   interface Lowered {
     goals: (Goal & { lowered: { id: string; amountMinor: number; on: string }[] })[];
@@ -590,13 +603,12 @@ describe("a goal that shows more than savings hold (SAB-133)", () => {
   const goalsOf = async (cookie: string) =>
     (await (await call("/api/current", {}, cookie)).json<Lowered>()).goals;
 
-  /** Rs 50,000 in savings, a Laptop goal holding `startMinor` of it, then Rs 20,000 out "not from a goal". */
+  /** Rs 50,000 in savings, a Laptop goal holding `startMinor` of it, then Rs 20,000 out "not from a goal" (before SAB-134). */
   async function wrong(startMinor = 5_000_000) {
     const u = await setUp();
     const laptop = japan({ name: "Laptop", startMinor });
     expect((await send("POST", "/api/savings-goals", laptop, u.cookie)).status).toBe(201);
-    const out = { id: id(), kind: "take_out", amountMinor: 2_000_000 };
-    expect((await send("POST", "/api/savings-movements", out, u.cookie)).status).toBe(201);
+    await oldTakeOut(2_000_000, u.cookie);
     return { ...u, laptop };
   }
   const lower = (goalId: string, amountMinor: number, cookie: string, rowId = id()) =>
@@ -627,13 +639,18 @@ describe("a goal that shows more than savings hold (SAB-133)", () => {
   });
 
   it("counts every goal of the currency, stopped ones too", async () => {
-    const { cookie, laptop } = await wrong(4_000_000);
-    // Rs 30,000 held, the Laptop shows Rs 40,000; a stopped Trip holds Rs 20,000 more.
+    const { cookie } = await setUp();
+    const laptop = japan({ name: "Laptop", startMinor: 4_000_000 });
+    expect((await send("POST", "/api/savings-goals", laptop, cookie)).status).toBe(201);
+    const more = { id: id(), kind: "put_in", amountMinor: 1_000_000 };
+    expect((await send("POST", "/api/savings-movements", more, cookie)).status).toBe(201);
     const trip = japan({ startMinor: 2_000_000 });
     expect((await send("POST", "/api/savings-goals", trip, cookie)).status).toBe(201);
     expect((await send("PATCH", `/api/savings-goals/${trip.id}`, { stopped: true }, cookie)).status).toBe(
       200,
     );
+    // Rs 30,000 held, the Laptop shows Rs 40,000; a stopped Trip holds Rs 20,000 more.
+    await oldTakeOut(3_000_000, cookie);
     expect((await lower(laptop.id, 3_000_001, cookie)).status).toBe(400);
     // At most what is left in the goal itself.
     expect((await lower(trip.id, 2_000_001, cookie)).status).toBe(400);
@@ -668,5 +685,153 @@ describe("a goal that shows more than savings hold (SAB-133)", () => {
       .bind(userId)
       .first<{ n: number }>();
     expect(left?.n).toBe(0);
+  });
+});
+
+describe("taking savings asks which goal it comes from (SAB-134)", () => {
+  interface Now {
+    goals: (Goal & { lowered: { id: string; amountMinor: number; on: string }[] })[];
+    savings: { id: string; kind: string; amountMinor: number; goalId?: string }[];
+  }
+  const nowOf = async (cookie: string) => (await call("/api/current", {}, cookie)).json<Now>();
+  const problemsOf = async (res: Response) =>
+    res.status === 400 ? (await res.json<{ problems: string[] }>()).problems : res.status;
+
+  /** Rs 50,000 in savings: Laptop Rs 30,000, Car Rs 10,000, so Rs 10,000 in no goal. */
+  async function goals() {
+    const u = await setUp();
+    const laptop = japan({ name: "Laptop", startMinor: 3_000_000 });
+    const car = japan({ name: "Car", startMinor: 1_000_000 });
+    expect((await send("POST", "/api/savings-goals", laptop, u.cookie)).status).toBe(201);
+    expect((await send("POST", "/api/savings-goals", car, u.cookie)).status).toBe(201);
+    return { ...u, laptop, car };
+  }
+  const out = (body: object, cookie: string) =>
+    send("POST", "/api/savings-movements", { id: id(), kind: "take_out", ...body }, cookie);
+
+  it("a take-out: free up to what is in no goal, past it the goal goes down by the rest; one Undo", async () => {
+    const { cookie, laptop, car } = await goals();
+    expect(await problemsOf(await out({ amountMinor: 1_000_001 }, cookie))).toEqual(["in_goals"]);
+    const rest = (goalId: string, amountMinor: number) => ({ fromGoal: { goalId, amountMinor } });
+    expect(
+      await problemsOf(await out({ amountMinor: 3_000_000, ...rest(laptop.id, 1_999_999) }, cookie)),
+    ).toEqual(["in_goals"]);
+    expect(
+      await problemsOf(await out({ amountMinor: 3_000_000, ...rest(car.id, 2_000_000) }, cookie)),
+    ).toEqual(["goal_too_much"]);
+    expect(await problemsOf(await out({ amountMinor: 3_000_000, ...rest(id(), 2_000_000) }, cookie))).toEqual(
+      ["goal"],
+    );
+    expect((await nowOf(cookie)).goals.flatMap((g) => g.lowered)).toEqual([]);
+
+    const move = id();
+    const ok = await out({ id: move, amountMinor: 3_000_000, ...rest(laptop.id, 2_000_000) }, cookie);
+    expect(ok.status).toBe(201);
+    const after = await nowOf(cookie);
+    expect(after.goals.find((g) => g.id === laptop.id)?.lowered).toEqual([
+      { id: move, goalId: laptop.id, amountMinor: 2_000_000, on: today() },
+    ]);
+    expect(after.savings.find((l) => l.id === move)).toMatchObject({
+      kind: "take_out",
+      amountMinor: -3_000_000,
+    });
+    // Nothing is in no goal now.
+    expect(await problemsOf(await out({ amountMinor: 1 }, cookie))).toEqual(["in_goals"]);
+    // The goal's part never goes back alone, only with the take-out.
+    expect((await send("DELETE", `/api/goal-lowered/${move}`, undefined, cookie)).status).toBe(404);
+    expect((await nowOf(cookie)).goals.flatMap((g) => g.lowered)).toHaveLength(1);
+    expect((await send("DELETE", `/api/savings-movements/${move}`, undefined, cookie)).status).toBe(200);
+    expect((await nowOf(cookie)).goals.flatMap((g) => g.lowered)).toEqual([]);
+    expect((await out({ amountMinor: 1_000_000 }, cookie)).status).toBe(201);
+  });
+
+  it("a take-out all of which is the goal's is a take-out from that goal, not a lowering", async () => {
+    const { cookie, laptop } = await goals();
+    const move = id();
+    const from = { goalId: laptop.id, amountMinor: 2_500_000 };
+    expect((await out({ id: move, amountMinor: 2_500_000, fromGoal: from }, cookie)).status).toBe(201);
+    const after = await nowOf(cookie);
+    expect(after.savings.find((l) => l.id === move)?.goalId).toBe(laptop.id);
+    expect(after.goals.flatMap((g) => g.lowered)).toEqual([]);
+  });
+
+  it("never lowers another user's goal", async () => {
+    const { cookie } = await goals();
+    const other = await signIn("demo");
+    const theirs = id();
+    const at = Date.now();
+    await env.DB.prepare(
+      `insert into savings_goal (id, user_id, name, currency, target_minor, by_on, start_minor, stopped, created_at, updated_at)
+        values (?, ?, 'Theirs', 'LKR', 9000000, ?, 5000000, 0, ?, ?)`,
+    )
+      .bind(theirs, other.id, later(100), at, at)
+      .run();
+    const from = { goalId: theirs, amountMinor: 1_000_000 };
+    expect(await problemsOf(await out({ amountMinor: 2_000_000, fromGoal: from }, cookie))).toEqual(["goal"]);
+  });
+
+  it("a prepayment: past what is in no goal it needs a goal; its Undo gives the goal its part back", async () => {
+    const { cookie, laptop } = await goals();
+    const body = {
+      id: id(),
+      movementId: id(),
+      commitmentId: id(),
+      name: "Gym",
+      totalMinor: 3_000_000,
+      paybackMinor: 500_000,
+    };
+    expect(await problemsOf(await send("POST", "/api/prepayments", body, cookie))).toEqual(["in_goals"]);
+    const fromGoal = { goalId: laptop.id, amountMinor: 2_000_000 };
+    expect((await send("POST", "/api/prepayments", { ...body, fromGoal }, cookie)).status).toBe(201);
+    expect((await nowOf(cookie)).goals.flatMap((g) => g.lowered)).toMatchObject([
+      { id: body.movementId, goalId: laptop.id, amountMinor: 2_000_000 },
+    ]);
+    expect((await send("DELETE", `/api/prepayments/${body.id}`, undefined, cookie)).status).toBe(200);
+    const after = await nowOf(cookie);
+    expect(after.goals.flatMap((g) => g.lowered)).toEqual([]);
+    expect(after.savings.filter((l) => l.amountMinor < 0)).toEqual([]);
+  });
+
+  it("Pay extra on a plan from savings: the same; from free money no goal is asked for", async () => {
+    const { cookie, laptop } = await goals();
+    const plan = {
+      id: id(),
+      commitmentId: id(),
+      name: "Phone",
+      priceMinor: 12_000_000,
+      paymentCount: 12,
+      paymentMinor: 1_000_000,
+      firstPaymentOn: later(60),
+    };
+    const made = await send("POST", "/api/plans", plan, cookie);
+    expect(made.status).toBe(201);
+    const extra = (body: object) =>
+      send("POST", `/api/plans/${plan.id}/extra`, { id: id(), ...body }, cookie);
+    const over = { from: "savings", amountMinor: 3_000_000 };
+    expect(await problemsOf(await extra(over))).toEqual(["in_goals"]);
+    expect((await extra({ from: "free", amountMinor: 3_000_000 })).status).toBe(201);
+    const row = id();
+    const fromGoal = { goalId: laptop.id, amountMinor: 2_000_000 };
+    expect((await extra({ ...over, id: row, fromGoal })).status).toBe(201);
+    expect((await nowOf(cookie)).goals.flatMap((g) => g.lowered)).toMatchObject([
+      { id: row, goalId: laptop.id, amountMinor: 2_000_000 },
+    ]);
+    expect((await send("DELETE", `/api/plans/extra/${row}`, undefined, cookie)).status).toBe(200);
+    expect((await nowOf(cookie)).goals.flatMap((g) => g.lowered)).toEqual([]);
+  });
+
+  it("Already saved, new or changed: at most what is in no goal, plus what the goal has", async () => {
+    const { cookie, laptop } = await goals();
+    const add = (startMinor: number) => send("POST", "/api/savings-goals", japan({ startMinor }), cookie);
+    expect(await problemsOf(await add(1_000_001))).toEqual(["start"]);
+    const change = (body: object) => send("PATCH", `/api/savings-goals/${laptop.id}`, body, cookie);
+    expect(await problemsOf(await change({ startMinor: 4_000_001 }))).toEqual(["start"]);
+    expect((await change({ startMinor: 4_000_000 })).status).toBe(200);
+    expect(await problemsOf(await add(1))).toEqual(["start"]);
+    // Goals that show too much already: nothing more, but the goal can still be renamed.
+    await oldTakeOut(1_000_000, cookie);
+    expect((await change({ name: "New laptop", startMinor: 4_000_000 })).status).toBe(200);
+    expect(await problemsOf(await change({ startMinor: 4_000_001 }))).toEqual(["start"]);
+    expect((await change({ startMinor: 3_000_000 })).status).toBe(200);
   });
 });

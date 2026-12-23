@@ -22,7 +22,7 @@ test("make a goal with its first share, see it on Today, Savings and the next cy
   await page.getByLabel("What for").fill("Trip to Japan");
   await page.getByLabel("Target (LKR)").fill("600000");
   await page.getByLabel("Already saved for it (LKR)").fill("60000");
-  await expect(page.getByText("Already saved can't be more than your savings or the target.")).toBeVisible();
+  await expect(page.getByText("Only Rs 50,000 of your savings is in no goal.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
   await page.getByLabel("Already saved for it (LKR)").fill("20000");
   // The fair share is filled in; set aside Rs 10,000 now instead, and see the new allowance.
@@ -182,23 +182,23 @@ async function savingsAndGoals(page: Page, putInMinor: number, goals: Record<str
   }
 }
 
-/** Take out of savings, "Not from a goal". */
-async function takeOut(page: Page, amount: string) {
-  await page.goto("/#SavingsMove/take_out");
-  await page.getByLabel("Amount (LKR)").fill(amount);
-  await page.getByRole("button", { name: "Take out", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("taken out of savings");
-}
-
-test("a goal that shows more than savings hold says so; one tap lowers it, with Undo", async ({ page }) => {
-  await signInFreshToToday(page);
-  await savingsAndGoals(page, 7_000_000, { Laptop: 7_000_000 });
+/** Rs 20,000 more put in, held by the goals, then undone: a plain take-out can't make goals wrong now (SAB-134). */
+async function goalsShowTooMuch(page: Page, heldMinor: number, goals: Record<string, number>) {
+  const more = { id: crypto.randomUUID(), kind: "put_in", amountMinor: 2_000_000 };
+  expect((await page.request.post("/api/savings-movements", { data: more })).ok()).toBe(true);
+  await savingsAndGoals(page, heldMinor, goals);
   await page.reload();
   // Right: nothing says otherwise.
   await expect(page.getByTestId("free-money")).toBeVisible();
   await expect(page.getByTestId("today-goals-over")).toHaveCount(0);
+  expect((await page.request.delete(`/api/savings-movements/${more.id}`)).ok()).toBe(true);
+  await page.goto("/#Savings");
+  await page.reload();
+}
 
-  await takeOut(page, "20000");
+test("a goal that shows more than savings hold says so; one tap lowers it, with Undo", async ({ page }) => {
+  await signInFreshToToday(page);
+  await goalsShowTooMuch(page, 5_000_000, { Laptop: 7_000_000 });
   // Savings says it too, with the same button.
   await expect(page.getByTestId("goals-over")).toContainText(
     "Savings hold only Rs 50,000. Laptop shows Rs 20,000 that is not there.",
@@ -234,10 +234,7 @@ test("several goals that show too much: one button each in Savings, until they a
   page,
 }) => {
   await signInFreshToToday(page);
-  await savingsAndGoals(page, 7_000_000, { Laptop: 5_500_000, Trip: 1_500_000 });
-  await page.reload();
-  await expect(page.getByTestId("free-money")).toBeVisible();
-  await takeOut(page, "20000");
+  await goalsShowTooMuch(page, 5_000_000, { Laptop: 5_500_000, Trip: 1_500_000 });
   const over = page.getByTestId("goals-over");
   await expect(over).toContainText("Your goals show Rs 20,000 more than your savings, which hold Rs 50,000.");
   await expect(over.getByRole("button")).toHaveText(["Set Laptop to Rs 35,000", "Set Trip to Rs 0"]);
@@ -248,6 +245,133 @@ test("several goals that show too much: one button each in Savings, until they a
   await page.goto("/#Today");
   await expect(page.getByTestId("free-money")).toBeVisible();
   await expect(page.getByTestId("today-goals-over")).toHaveCount(0);
+});
+
+// SAB-134: money out of savings asks which goal it comes from, past what is in no goal.
+
+test("take out past what is in no goal: pick the goal, it goes down by the rest; one Undo", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  await savingsAndGoals(page, 12_000_000, { Laptop: 7_000_000, Trip: 2_000_000 });
+  await page.goto("/#SavingsMove/take_out");
+  await page.reload();
+  const amount = page.getByLabel("Amount (LKR)");
+  const save = page.getByRole("button", { name: "Take out", exact: true });
+  const which = page.getByRole("group", { name: "Which goal?" });
+
+  // Up to what is in no goal (Rs 30,000): no question, "Not from a goal" as before.
+  await amount.fill("30000");
+  await expect(which).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Not from a goal" })).toBeVisible();
+  await expect(save).toBeEnabled();
+
+  // Past it: both goals have the other Rs 20,000, so it waits for a pick.
+  await amount.fill("50000");
+  await expect(which).toContainText("Savings Rs 120,000 · Rs 30,000 in no goal");
+  await expect(which).toContainText("Rs 20,000 of this is a goal's money.");
+  await expect(which.getByRole("button")).toHaveText(["Laptop", "Trip"]);
+  await expect(save).toBeDisabled();
+
+  // Only the Laptop has the other Rs 50,000: picked already.
+  await amount.fill("80000");
+  await expect(which.getByRole("button", { name: "Laptop" })).toHaveAttribute("aria-pressed", "true");
+  await expect(save).toBeEnabled();
+
+  // No single goal has it: two goes, with the most one can take.
+  await amount.fill("110000");
+  await expect(which).toContainText("Take it out in two goes: at most Rs 100,000 in one.");
+  await expect(save).toBeDisabled();
+
+  await amount.fill("50000");
+  await which.getByRole("button", { name: "Laptop" }).click();
+  await expect(which).toContainText("Laptop Rs 70,000 → Rs 50,000.");
+  await save.click();
+  await expect(page.getByRole("status")).toContainText("Rs 50,000 taken out of savings");
+  await expect(page.getByTestId("savings-total")).toHaveText("Rs 70,000");
+  await expect(page.getByText("Rs 20,000 from Laptop")).toBeVisible();
+  await expect(page.getByTestId("goals-over")).toHaveCount(0);
+  await expect(page.getByTestId("goal").filter({ hasText: "Laptop" })).toContainText("Rs 50,000 of");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByTestId("savings-total")).toHaveText("Rs 120,000");
+  await expect(page.getByTestId("goal").filter({ hasText: "Laptop" })).toContainText("Rs 70,000 of");
+
+  // On the goal's page it reads as a take-out.
+  await page.goto("/#SavingsMove/take_out");
+  await amount.fill("50000");
+  await which.getByRole("button", { name: "Laptop" }).click();
+  await save.click();
+  await page.getByTestId("goal").filter({ hasText: "Laptop" }).click();
+  await expect(page.getByTestId("goal-out")).toContainText("Taken out");
+  await expect(page.getByTestId("goal-total-taken-out")).toContainText("Rs 20,000");
+  await expect(page.getByTestId("goal-lowered")).toHaveCount(0);
+});
+
+test("a prepayment and Pay extra ask which goal too; Already saved stays in no goal", async ({ page }) => {
+  await signInFreshToToday(page);
+  await savingsAndGoals(page, 10_000_000, { Laptop: 7_000_000 });
+  const plan = {
+    id: crypto.randomUUID(),
+    commitmentId: crypto.randomUUID(),
+    name: "Phone",
+    priceMinor: 12_000_000,
+    paymentCount: 12,
+    paymentMinor: 1_000_000,
+    firstPaymentOn: "2999-01-01",
+  };
+  expect((await page.request.post("/api/plans", { data: plan })).ok()).toBe(true);
+  const which = page.getByRole("group", { name: "Which goal?" });
+
+  await page.goto("/#SavingsMove/take_out");
+  await page.reload();
+  await page.getByRole("button", { name: "Yes, pay back" }).click();
+  await page.getByLabel("Amount (LKR)").fill("40000");
+  await page.getByLabel("What for").fill("Gym");
+  await page.getByLabel("Pay back each cycle (LKR)").fill("10000");
+  await expect(which).toContainText("Laptop Rs 70,000 → Rs 60,000.");
+  await page.getByRole("button", { name: "Take out", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("Gym prepayment saved");
+  await expect(page.getByText("Rs 10,000 from Laptop")).toBeVisible();
+
+  await page.goto(`/#Instalments/${plan.id}`);
+  await page.getByLabel("Amount (LKR)").fill("15000");
+  await expect(which).toHaveCount(0);
+  await page.getByRole("button", { name: "From savings" }).click();
+  await expect(which).toContainText("This is a goal's money.");
+  await expect(which).toContainText("Laptop Rs 60,000 → Rs 45,000.");
+  await page.getByRole("button", { name: "Pay extra" }).last().click();
+  await expect(page.getByRole("status")).toContainText("Paid extra on Phone");
+
+  await page.goto("/#Savings");
+  await expect(page.getByTestId("savings-total")).toHaveText("Rs 45,000");
+  await expect(page.getByTestId("goals-over")).toHaveCount(0);
+  await page.getByRole("link", { name: "+ New goal" }).click();
+  await page.getByLabel("What for").fill("Trip");
+  await page.getByLabel("Target (LKR)").fill("100000");
+  await page.getByLabel("Already saved for it (LKR)").fill("5000");
+  await expect(page.getByTestId("goal-start-problem")).toHaveText(
+    "Only Rs 0 of your savings is in no goal. (Laptop holds Rs 45,000)",
+  );
+  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+});
+
+test("Tell it: a take-out that is a goal's money goes to Take out, where the goal is picked", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  await savingsAndGoals(page, 10_000_000, { Laptop: 7_000_000 });
+  await page.reload();
+  await page.getByRole("button", { name: "Add a spend" }).click();
+  await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Tell it" }).click();
+  const tell = page.getByRole("dialog", { name: "Tell it" });
+  const box = tell.getByLabel("What happened");
+  const card = tell.getByLabel("Take out of savings");
+  await box.fill("took 40000 from savings");
+  await tell.getByRole("button", { name: "Read it" }).click();
+  await expect(card).toContainText("Part of this is a goal's money. Tap Change to pick the goal.");
+  await expect(card.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await card.getByRole("button", { name: "Change" }).click();
+  await expect(page.getByRole("heading", { name: "Take out of savings" })).toBeVisible();
 });
 
 test.describe("offline", () => {

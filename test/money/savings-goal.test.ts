@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  checkFromGoal,
   checkGoalSpend,
   checkGoalTakeOut,
   checkSavingsGoal,
@@ -9,12 +10,15 @@ import {
   goalLeftMinor,
   goalLive,
   goalLowerMinor,
+  goalRestMinor,
   goalRoomMinor,
   goalSavedMinor,
   goalSharesLeft,
+  goalStartMaxMinor,
   goalStatus,
   goalsOverMinor,
   goalUnspentMinor,
+  mostInOneGoMinor,
   nextGoalShareMinor,
   type SavingsGoalEntry,
   savingsInNoGoalMinor,
@@ -544,6 +548,153 @@ describe("savings in no goal, and goals that show too much (SAB-133)", () => {
         expect(goalsOverMinor(list, "LKR", total)).toBe(0);
         if (over > 0) expect(savingsInNoGoalMinor(list, "LKR", total)).toBe(0);
       }),
+    );
+  });
+});
+
+// SAB-134 · Taking savings asks which goal it comes from (decided in SAB-130).
+describe("Money out of savings and the goals (SAB-134)", () => {
+  // Savings Rs 100,000: Laptop Rs 70,000, Car Rs 10,000, so Rs 20,000 in no goal.
+  const goal = (id: string, startMinor: number, more: Partial<SavingsGoalEntry> = {}): SavingsGoalEntry => ({
+    ...japan,
+    id,
+    name: id,
+    startMinor,
+    movedMinor: 0,
+    shareCount: 0,
+    ...more,
+  });
+  const goals = [goal("laptop", 7_000_000), goal("car", 1_000_000)];
+  const total = 10_000_000;
+  const check = (amountMinor: number, from?: { goalId: string; amountMinor: number }) =>
+    checkFromGoal({ currency: "LKR", amountMinor, from }, goals, total);
+
+  it("asks for no goal up to what is in no goal", () => {
+    expect(goalRestMinor(goals, "LKR", { amountMinor: 2_000_000, totalMinor: total })).toBe(0);
+    expect(check(2_000_000)).toEqual([]);
+  });
+
+  it("past it, the rest must be a goal's", () => {
+    expect(goalRestMinor(goals, "LKR", { amountMinor: 4_000_000, totalMinor: total })).toBe(2_000_000);
+    expect(check(4_000_000)).toEqual(["in_goals"]);
+    expect(check(4_000_000, { goalId: "laptop", amountMinor: 1_999_999 })).toEqual(["in_goals"]);
+    expect(check(4_000_000, { goalId: "laptop", amountMinor: 2_000_000 })).toEqual([]);
+    // More than the rest is fine too: today's take-out from a goal takes it all from the goal.
+    expect(check(4_000_000, { goalId: "laptop", amountMinor: 4_000_000 })).toEqual([]);
+  });
+
+  it("the goal's part is at most what is left in it and the amount, in its currency", () => {
+    expect(check(4_000_000, { goalId: "car", amountMinor: 2_000_000 })).toEqual(["goal_too_much"]);
+    expect(check(4_000_000, { goalId: "laptop", amountMinor: 4_000_001 })).toEqual(["goal_too_much"]);
+    expect(check(4_000_000, { goalId: "laptop", amountMinor: 0 })).toEqual(["goal_too_much"]);
+    expect(check(4_000_000, { goalId: "nobody", amountMinor: 2_000_000 })).toEqual(["goal"]);
+    expect(
+      checkFromGoal(
+        { currency: "USD", amountMinor: 100, from: { goalId: "car", amountMinor: 100 } },
+        goals,
+        100,
+      ),
+    ).toEqual(["goal"]);
+  });
+
+  it("no single goal covers it: the most in one go is what is in no goal and the fullest goal", () => {
+    expect(mostInOneGoMinor(goals, "LKR", total)).toBe(9_000_000);
+    expect(check(9_000_000, { goalId: "laptop", amountMinor: 7_000_000 })).toEqual([]);
+    expect(check(9_000_001, { goalId: "laptop", amountMinor: 7_000_000 })).toEqual(["in_goals"]);
+    expect(mostInOneGoMinor([], "LKR", total)).toBe(total);
+  });
+
+  it("more than the savings total is the savings check's to refuse", () => {
+    expect(check(10_000_001)).toEqual([]);
+  });
+
+  it("goals that already show too much: all of it is a goal's", () => {
+    expect(goalRestMinor(goals, "LKR", { amountMinor: 1_000_000, totalMinor: 5_000_000 })).toBe(1_000_000);
+    expect(mostInOneGoMinor(goals, "LKR", 5_000_000)).toBe(5_000_000);
+  });
+
+  it("Already saved is at most what is in no goal, plus what this goal has", () => {
+    expect(goalStartMaxMinor(goals, "LKR", total)).toBe(2_000_000);
+    expect(goalStartMaxMinor(goals, "LKR", total, { startMinor: 1_000_000 })).toBe(3_000_000);
+    // Already too much: a new goal none, a changed one stays as it was.
+    expect(goalStartMaxMinor(goals, "LKR", 5_000_000)).toBe(0);
+    expect(goalStartMaxMinor(goals, "LKR", 5_000_000, { startMinor: 1_000_000 })).toBe(1_000_000);
+  });
+
+  const anyGoals = fc.array(
+    fc.record({
+      startMinor: fc.integer({ min: 0, max: 500 }),
+      movedMinor: fc.integer({ min: 0, max: 500 }),
+      spentMinor: fc.integer({ min: 0, max: 300 }),
+    }),
+    { maxLength: 5 },
+  );
+  const made = (list: { startMinor: number; movedMinor: number; spentMinor: number }[]) =>
+    list.map((g, i) => goal(`g${i}`, g.startMinor, g));
+
+  it("gives the old answer whenever the goals stay within savings (random)", () => {
+    fc.assert(
+      fc.property(
+        anyGoals,
+        fc.integer({ min: 0, max: 3000 }),
+        fc.integer({ min: 1, max: 1500 }),
+        fc.option(fc.nat({ max: 4 }), { nil: undefined }),
+        (list, totalMinor, amountMinor, pick) => {
+          const all = made(list);
+          const g = pick === undefined ? undefined : all[pick];
+          const input = { currency: "LKR", amountMinor };
+          // The old check: at most the total, and what is left in the goal it names.
+          const oldOk = amountMinor <= totalMinor && (!g || checkGoalTakeOut(input, g).length === 0);
+          const newOk =
+            amountMinor <= totalMinor &&
+            checkFromGoal({ ...input, from: g ? { goalId: g.id, amountMinor } : undefined }, all, totalMinor)
+              .length === 0;
+          const after = all.map((x) => (x === g ? { ...x, takenOutMinor: amountMinor } : x));
+          const stays = goalsOverMinor(after, "LKR", totalMinor - amountMinor) === 0;
+          if (stays) expect(newOk).toBe(oldOk);
+          if (newOk) expect(oldOk).toBe(true);
+        },
+      ),
+    );
+  });
+
+  it("goals within savings stay within savings, whatever is taken or changed (random)", () => {
+    fc.assert(
+      fc.property(
+        anyGoals,
+        fc.integer({ min: 0, max: 1000 }),
+        fc.array(
+          fc.record({
+            what: fc.constantFrom("take", "start", "new"),
+            n: fc.integer({ min: 1, max: 1500 }),
+            pick: fc.nat({ max: 7 }),
+            part: fc.integer({ min: 0, max: 1500 }),
+          }),
+          { maxLength: 20 },
+        ),
+        (list, free, steps) => {
+          let all = made(list);
+          let sum = free + all.reduce((t, g) => t + goalUnspentMinor(g), 0);
+          for (const s of steps) {
+            const g = all[s.pick];
+            if (s.what === "take") {
+              const from = g && s.part > 0 ? { goalId: g.id, amountMinor: s.part } : undefined;
+              if (s.n > sum) continue;
+              if (checkFromGoal({ currency: "LKR", amountMinor: s.n, from }, all, sum).length) continue;
+              sum -= s.n;
+              all = all.map((x) =>
+                x === g && from ? { ...x, loweredMinor: (x.loweredMinor ?? 0) + from.amountMinor } : x,
+              );
+            } else if (s.what === "start" && g) {
+              if (s.n > goalStartMaxMinor(all, "LKR", sum, g)) continue;
+              all = all.map((x) => (x === g ? { ...x, startMinor: s.n } : x));
+            } else if (s.n <= goalStartMaxMinor(all, "LKR", sum)) {
+              all = [...all, goal(`n${all.length}`, s.n)];
+            }
+            expect(goalsOverMinor(all, "LKR", sum)).toBe(0);
+          }
+        },
+      ),
     );
   });
 });

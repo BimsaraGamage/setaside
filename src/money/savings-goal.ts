@@ -47,7 +47,8 @@ const whole = (n: number) => Number.isSafeInteger(n) && n > 0;
 /**
  * Checks a new or changed goal (spec 5): a name, one of the user's currencies, a
  * target above zero, a by date after today (a changed goal may keep its own), and
- * already saved from zero up to the savings total in that currency and the target.
+ * already saved from zero up to `savingsMinor`, the savings it may take
+ * (`goalStartMaxMinor`: what is in no goal), and the target.
  */
 export function checkSavingsGoal(
   input: SavingsGoalInput,
@@ -114,6 +115,77 @@ export function goalsOverMinor(goals: Held[], currency: string, totalMinor: Mino
 
 /** What the fix takes off one goal when its currency's goals show `overMinor` too much: at most what is left in it. */
 export const goalLowerMinor = (g: Spent, overMinor: Minor): Minor => Math.min(goalUnspentMinor(g), overMinor);
+
+/**
+ * The most a goal's Already saved can be (spec 5, SAB-134): what is in no goal
+ * now, plus its own Already saved when it is changed (`old`), so one rupee is
+ * never in two goals. An unchanged one always fits, also when the goals already
+ * show more than savings hold.
+ */
+export function goalStartMaxMinor(
+  goals: Held[],
+  currency: string,
+  totalMinor: Minor,
+  old?: Pick<SavingsGoalEntry, "startMinor">,
+): Minor {
+  return (old?.startMinor ?? 0) + Math.max(0, savingsInNoGoalMinor(goals, currency, totalMinor));
+}
+
+/** The part of money out of savings that is a goal's (SAB-134): the goal and how much it goes down by. */
+export interface FromGoal {
+  goalId: string;
+  amountMinor: Minor;
+}
+
+/**
+ * How much of money out of savings must be a goal's (spec 5, SAB-134): what is
+ * past the savings in no goal. 0: no goal is asked for.
+ */
+export function goalRestMinor(
+  goals: Held[],
+  currency: string,
+  a: { amountMinor: Minor; totalMinor: Minor },
+): Minor {
+  return Math.max(0, a.amountMinor - Math.max(0, savingsInNoGoalMinor(goals, currency, a.totalMinor)));
+}
+
+/**
+ * The most money out of savings one go can take (SAB-134): all that is in no goal
+ * and all that is left in the fullest goal; past it, it takes two goes.
+ */
+export function mostInOneGoMinor(goals: Held[], currency: string, totalMinor: Minor): Minor {
+  const most = Math.max(0, ...goals.filter((g) => g.currency === currency).map(goalUnspentMinor));
+  return Math.min(totalMinor, Math.max(0, savingsInNoGoalMinor(goals, currency, totalMinor)) + most);
+}
+
+export type FromGoalProblem = "goal" | "goal_too_much" | "in_goals";
+
+/**
+ * Checks which goal money out of savings comes from (spec 5, SAB-134), for a take-out,
+ * a prepayment and an extra payment on a plan: `from` is a goal in that currency, at
+ * most what is left in it and at most the amount; the rest is at most what is in no
+ * goal (`in_goals`), so the goals never hold more than savings do. More than the whole
+ * total is the savings check's to refuse, not this one's.
+ */
+export function checkFromGoal(
+  input: { currency: string; amountMinor: number; from?: FromGoal | null },
+  goals: (Held & { id: string })[],
+  totalMinor: Minor,
+): FromGoalProblem[] {
+  const { from } = input;
+  if (from) {
+    const g = goals.find((x) => x.id === from.goalId);
+    if (!g || g.currency !== input.currency) return ["goal"];
+    // An amount that is none is the other checks' to refuse.
+    if (!whole(input.amountMinor)) return [];
+    if (!whole(from.amountMinor) || from.amountMinor > Math.min(input.amountMinor, goalUnspentMinor(g))) {
+      return ["goal_too_much"];
+    }
+  }
+  if (input.amountMinor > totalMinor) return [];
+  const rest = goalRestMinor(goals, input.currency, { amountMinor: input.amountMinor, totalMinor });
+  return (from?.amountMinor ?? 0) < rest ? ["in_goals"] : [];
+}
 
 export type GoalTakeOutProblem = "goal" | "goal_too_much";
 
