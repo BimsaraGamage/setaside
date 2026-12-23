@@ -9,6 +9,7 @@ import {
   checkSavingsMove,
   combinedSavingsMinor,
   debtProgress,
+  type FromGoal,
   formatMoney,
   goalUnspentMinor,
   INCOME_NOTE_MAX,
@@ -30,6 +31,7 @@ import { api } from "./api";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
 import { dayLabel, entriesOf, type Ready, type SavingsLine, useToday } from "./data";
 import { canSend } from "./FreeMoney";
+import { useGoalPick, WhichGoal } from "./FromGoal";
 import { type GoalActions, GoalsCard, goalEntry } from "./Goals";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
@@ -46,11 +48,11 @@ const addMove = (
   amountMinor: number,
   currency: string,
   placeId: string | null,
-  goalId: string | null,
+  fromGoal: FromGoal | null,
 ) =>
   ok(
     api.api["savings-movements"].$post({
-      json: { id, kind, amountMinor, currency, placeId, ...(goalId ? { goalId } : {}) },
+      json: { id, kind, amountMinor, currency, placeId, ...(fromGoal ? { fromGoal } : {}) },
     }),
   );
 const removeMove = (id: string) => ok(api.api["savings-movements"][":id"].$delete({ param: { id } }));
@@ -142,6 +144,7 @@ const addPrepayment = (json: {
   normalMonthlyMinor: number | null;
   months: number | null;
   placeId: string | null;
+  fromGoal: FromGoal | null;
 }) => ok(api.api.prepayments.$post({ json }));
 
 /** What a prepayment saved against paying monthly: "Saved Rs 12,000 vs paying monthly". */
@@ -157,17 +160,17 @@ export function savingsActions({ done }: Toaster) {
   return {
     /**
      * Put in names the place the money went into (spec 6); a take-out stays where it is and may
-     * name the savings goal it takes from (SAB-69).
+     * name the savings goal it, or a part of it, takes from (SAB-69, SAB-134).
      */
     move: (
       kind: "put_in" | "take_out",
       amountMinor: number,
       currency: string,
       placeId: string | null = null,
-      goalId: string | null = null,
+      fromGoal: FromGoal | null = null,
     ) => {
       const id = newId();
-      return addMove(id, kind, amountMinor, currency, placeId, goalId).then((ok) =>
+      return addMove(id, kind, amountMinor, currency, placeId, fromGoal).then((ok) =>
         done(ok, {
           text:
             kind === "take_out"
@@ -187,6 +190,8 @@ export function savingsActions({ done }: Toaster) {
       months: number | null;
       /** The place it was paid out of (spec 6). */
       placeId: string | null;
+      /** The part of it that is a goal's money (SAB-134). */
+      fromGoal: FromGoal | null;
     }) => {
       const id = newId();
       const { name } = p;
@@ -266,6 +271,16 @@ const goalName = (data: Ready, l: SavingsLine) => {
     return [`Spent from ${g?.name ?? "a goal"}`, l.note].filter(Boolean).join(" · ");
   if (l.kind === "from_free") return g ? `To ${g.name}` : null;
   return g ? `From ${g.name}` : null;
+};
+
+/** The part of money out of savings that was a goal's (SAB-134): "Rs 20,000 from Laptop". */
+const goalPart = (data: Ready, l: SavingsLine) => {
+  // It lowered the goal under the movement's own id.
+  for (const x of data.goals) {
+    const part = x.lowered?.find((w) => w.id === l.id);
+    if (part) return `${formatMoney(part.amountMinor, x.currency)} from ${x.name}`;
+  }
+  return null;
 };
 
 /** One amount field: digits only, in the spending currency. */
@@ -411,6 +426,7 @@ export function SavingsPage({ data, goals }: { data: Ready; goals: GoalActions }
               {(l.name ?? goalName(data, l)) && (
                 <span className="tiny mute block">{l.name ?? goalName(data, l)}</span>
               )}
+              {goalPart(data, l) && <span className="tiny mute block">{goalPart(data, l)}</span>}
             </span>
             <b className={`small${l.amountMinor < 0 ? " bad" : ""}`}>
               {l.amountMinor < 0 ? "−" : "+"}
@@ -431,6 +447,7 @@ export function SavingsPage({ data, goals }: { data: Ready; goals: GoalActions }
  * aside a payback each cycle, this one at once.
  * Put in names the place the money went into, a prepayment the place it was paid
  * from (spec 6); money taken out into free money stays where it is.
+ * Past what is in no goal, either asks which goal the rest comes from (SAB-134).
  */
 export function SavingsMovePage({
   data,
@@ -446,8 +463,6 @@ export function SavingsMovePage({
   const today = useToday(data.settings.homeTimeZone);
   const [text, setText] = useState("");
   const [prepay, setPrepay] = useState(false);
-  /** Take out "from a goal" (SAB-69): the goal's id, or null for not from a goal. */
-  const [goalId, setGoalId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [paybackText, setPaybackText] = useState("");
   const [monthlyText, setMonthlyText] = useState("");
@@ -469,7 +484,10 @@ export function SavingsMovePage({
         return g.currency === cur && savedMinor > 0 ? [{ g, savedMinor, spent }] : [];
       })
     : [];
-  const fromGoal = forPrepayment ? undefined : goals.find((x) => x.g.id === goalId);
+  // Past what is in no goal it asks which goal the rest comes from (SAB-134); up to it, a goal is a choice (SAB-69).
+  const ask = useGoalPick(data, cur, takeOut ? amountMinor : 0);
+  const [goalId, setGoalId] = [ask.tapped, ask.pick];
+  const fromGoal = forPrepayment || ask.restMinor > 0 ? undefined : goals.find((x) => x.g.id === goalId);
   const place = usePlaceChoice(data.places, cur, takeOut ? "out" : "in", takeOut && !prepay);
   const cycles =
     paybackMinor > 0 && paybackMinor <= amountMinor ? paybackCycles(amountMinor, paybackMinor) : 0;
@@ -523,8 +541,15 @@ export function SavingsMovePage({
           normalMonthlyMinor,
           months,
           placeId: place.placeId,
+          fromGoal: ask.fromGoal,
         })
-      : await actions.move(kind, amountMinor, cur, place.placeId, fromGoal?.g.id ?? null);
+      : await actions.move(
+          kind,
+          amountMinor,
+          cur,
+          place.placeId,
+          fromGoal ? { goalId: fromGoal.g.id, amountMinor } : ask.fromGoal,
+        );
     setBusy(false);
     if (ok) moveOn("Savings");
     else setFailed(true);
@@ -564,7 +589,8 @@ export function SavingsMovePage({
             </div>
           </fieldset>
         )}
-        {takeOut && !prepay && goals.length > 0 && (
+        {takeOut && <WhichGoal ask={ask} />}
+        {takeOut && !prepay && ask.restMinor === 0 && goals.length > 0 && (
           <fieldset className="stack" aria-label="From a goal?">
             <span className="small">From a goal?</span>
             <div className="chips">
@@ -671,7 +697,12 @@ export function SavingsMovePage({
       </section>
       {failed && <p className="error">Not saved. Check the connection and try again.</p>}
       <div className="row">
-        <button type="button" className="btn pri grow" disabled={busy || problems.length > 0} onClick={save}>
+        <button
+          type="button"
+          className="btn pri grow"
+          disabled={busy || problems.length > 0 || ask.waits}
+          onClick={save}
+        >
           {takeOut ? "Take out" : "Put in"}
         </button>
       </div>

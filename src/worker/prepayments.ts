@@ -1,12 +1,14 @@
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import * as z from "zod";
-import { checkPrepayment, savingsTotal } from "../money";
+import { checkFromGoal, checkPrepayment, savingsTotal } from "../money";
 import { current } from "./current";
 import { commitment, commitmentPayment, prepayment, savingsMovement } from "./db/schema";
+import { fromGoal, lowerWith, unlowerWith } from "./from-goal";
 import { json } from "./json";
 import { placeId, placesUsable } from "./place-use";
 import { SAVINGS_READS, type SavingsReadRows, savingsLinesFrom } from "./savings";
+import { GOALS_SAVED, type GoalsSavedRow, goalsSavedOf } from "./savings-goals";
 import type { SignedIn } from "./user-check";
 import { readForWrite } from "./write-read";
 
@@ -81,6 +83,8 @@ const newPrepayment = z.object({
   months: z.number().int().nullish(),
   /** The place the money was paid out of (SAB-52); null moves no place. */
   placeId,
+  /** The goal it comes from past what is in no goal, and its part (SAB-134). */
+  fromGoal,
 });
 
 /**
@@ -95,11 +99,21 @@ export const prepayments = new Hono<SignedIn>()
     const { db, userId } = c.var;
     const b = c.req.valid("json");
     // "Now" and today's savings in one D1 batch (SAB-72), not Drizzle reads one after another.
-    const { now, ...r } = await readForWrite<SavingsReadRows>(c, SAVINGS_READS);
+    const { now, saved, ...r } = await readForWrite<SavingsReadRows & { saved: GoalsSavedRow[] }>(c, {
+      ...SAVINGS_READS,
+      saved: [GOALS_SAVED],
+    });
     if (!now) return c.json({ error: "not_set_up" as const }, 404);
     const currency = b.currency ?? now.settings.spendingCurrency;
     const savingsMinor = savingsTotal(savingsLinesFrom(r, now.settings.spendingCurrency), currency);
     const problems: string[] = checkPrepayment({ ...b, currency }, { ...now.currencies, savingsMinor });
+    problems.push(
+      ...checkFromGoal(
+        { currency, amountMinor: b.totalMinor, from: b.fromGoal },
+        goalsSavedOf(saved),
+        savingsMinor,
+      ),
+    );
     if (!(await placesUsable(c, [{ placeId: b.placeId, currency }]))) problems.push("place");
     if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
     try {
@@ -137,6 +151,7 @@ export const prepayments = new Hono<SignedIn>()
           dueOn: now.today,
           prepaymentId: b.id,
         }),
+        ...lowerWith(db, { movementId: b.movementId, userId, on: now.today, from: b.fromGoal }),
       ]);
     } catch {
       // An id is already in use.
@@ -150,7 +165,7 @@ export const prepayments = new Hono<SignedIn>()
     const now = await current(c);
     const move = await db.query.savingsMovement.findFirst({
       where: and(mine(savingsMovement), eq(savingsMovement.prepaymentId, id)),
-      columns: { cycleId: true },
+      columns: { id: true, cycleId: true },
     });
     const found = await db.query.prepayment.findFirst({
       where: and(mine(prepayment), eq(prepayment.id, id)),
@@ -161,6 +176,7 @@ export const prepayments = new Hono<SignedIn>()
     const paidBack = (await prepaymentLines(c)).find((p) => p.id === id)?.paidBackMinor ?? 0;
     if (paidBack > 0) return c.json({ error: "paid_back" as const }, 409);
     await db.batch([
+      unlowerWith(c.var, move.id),
       db.delete(commitment).where(and(mine(commitment), eq(commitment.prepaymentId, id))),
       db.delete(savingsMovement).where(and(mine(savingsMovement), eq(savingsMovement.prepaymentId, id))),
       db.delete(prepayment).where(and(mine(prepayment), eq(prepayment.id, id))),

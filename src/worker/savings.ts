@@ -2,8 +2,8 @@ import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import * as z from "zod";
 import {
+  checkFromGoal,
   checkGoalSpend,
-  checkGoalTakeOut,
   checkIncome,
   checkIncomeChange,
   checkIncomeDay,
@@ -25,9 +25,10 @@ import {
   settings,
 } from "./db/schema";
 import { countedWith } from "./free-money";
+import { fromGoal, lowerWith, unlowerWith } from "./from-goal";
 import { json } from "./json";
 import { placeId } from "./place-use";
-import { GOAL_SAVED, type GoalSavedRow, goalSavedOf } from "./savings-goals";
+import { GOALS_SAVED, type GoalsSavedRow, goalsSavedOf } from "./savings-goals";
 import { SAVINGS_SQL } from "./today-read";
 import type { SignedIn } from "./user-check";
 import { type Read, readForWrite } from "./write-read";
@@ -267,6 +268,11 @@ const newMove = z.object({
    * A goal spend needs one: the goal it spends from (its currency is the goal's).
    */
   goalId: z.uuid().nullish(),
+  /**
+   * A take-out past what is in no goal (SAB-134): the goal the rest comes from and how much it goes
+   * down by; `goalId` instead takes the whole amount from its goal.
+   */
+  fromGoal,
   /** A goal spend's note ("Flights"), required there; ignored on the other kinds. */
   note: z.string().optional(),
 });
@@ -346,7 +352,8 @@ interface OldRow {
  * money) and extra income (or loan money received as cash, item 19) split to savings and free money, dated today in the
  * current cycle. Deletes are the toasts' Undo, current cycle only. Income and Put
  * in may name the place the money landed in (SAB-52). A take-out may name the
- * savings goal it takes from (SAB-69); its Undo puts it back toward the goal. A
+ * savings goal it takes from (SAB-69); its Undo puts it back toward the goal. Past what
+ * is in no goal it has to: the whole of it, or the rest (`fromGoal`, SAB-134). A
  * goal spend (SAB-75) is money spent on a goal straight out of savings, not via
  * free money: it names its goal, a note and maybe the place it was paid from.
  * The phone works out every number with the money rules.
@@ -359,19 +366,23 @@ export const savings = new Hono<SignedIn>()
     const takeOut = b.kind === "take_out" || goalSpend;
     // Taken out into free money, the money stays in its place (spec 6); a goal spend leaves its place.
     const inPlace = b.kind === "take_out" ? null : (b.placeId ?? null);
-    const goalId = b.goalId ?? null;
+    const from = goalSpend || !takeOut || b.goalId ? null : (b.fromGoal ?? null);
+    // All of it from one goal is a take-out from that goal (SAB-69).
+    const allOfIt = from?.amountMinor === b.amountMinor;
+    const goalId = b.goalId ?? (allOfIt && from ? from.goalId : null);
+    const part = allOfIt ? null : from;
     const note = goalSpend ? (b.note ?? "").trim() : null;
     // One D1 batch for every read (SAB-73): a take-out from a goal made ~10 D1 calls.
-    // Savings only for money out, the goal only when one is named.
+    // Savings and the goals only for money out.
     const { now, places, saved, ...r } = await readForWrite<
-      Partial<SavingsReadRows> & { places: PlaceRow[]; saved?: GoalSavedRow[] }
+      Partial<SavingsReadRows> & { places: PlaceRow[]; saved?: GoalsSavedRow[] }
     >(c, {
-      ...(takeOut ? SAVINGS_READS : {}),
+      ...(takeOut ? { ...SAVINGS_READS, saved: [GOALS_SAVED] as const } : {}),
       places: [PLACE, inPlace],
-      ...(goalId && takeOut ? { saved: [GOAL_SAVED, goalId] as const } : {}),
     });
     if (!now) return c.json({ error: "not_set_up" as const }, 404);
-    const goal = saved && goalSavedOf(saved);
+    const goals = goalsSavedOf(saved ?? []);
+    const goal = goals.find((g) => g.id === goalId);
     // A goal spend is in its goal's currency (SAB-75).
     const currency = (goalSpend ? goal?.currency : undefined) ?? b.currency ?? now.settings.spendingCurrency;
     const totalMinor = takeOut
@@ -395,24 +406,29 @@ export const savings = new Hono<SignedIn>()
     ) {
       problems.push("place");
     }
-    if (goalId && !goalSpend) {
-      if (!goal) problems.push("goal");
-      else problems.push(...checkGoalTakeOut({ currency, amountMinor: b.amountMinor }, goal));
-    }
+    if (b.kind === "take_out") {
+      const whole = goalId ? { goalId, amountMinor: b.amountMinor } : null;
+      problems.push(
+        ...checkFromGoal({ currency, amountMinor: b.amountMinor, from: whole ?? part }, goals, totalMinor),
+      );
+    } else if (goalId && !goalSpend) problems.push("goal");
     if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
     try {
-      await db.insert(savingsMovement).values({
-        id: b.id,
-        userId,
-        cycleId: now.cycle.id,
-        currency,
-        amountMinor: takeOut ? -b.amountMinor : b.amountMinor,
-        kind: b.kind,
-        movedOn: now.today,
-        placeId: inPlace,
-        goalId,
-        note,
-      });
+      await db.batch([
+        db.insert(savingsMovement).values({
+          id: b.id,
+          userId,
+          cycleId: now.cycle.id,
+          currency,
+          amountMinor: takeOut ? -b.amountMinor : b.amountMinor,
+          kind: b.kind,
+          movedOn: now.today,
+          placeId: inPlace,
+          goalId,
+          note,
+        }),
+        ...lowerWith(db, { movementId: b.id, userId, on: now.today, from: part }),
+      ]);
     } catch {
       // The id is already in use.
       return c.json({ error: "conflict" as const }, 409);
@@ -433,6 +449,9 @@ export const savings = new Hono<SignedIn>()
     // Money counted with a send of free money (SAB-129) goes with it.
     if (old.kind === "from_free") {
       await db.batch([gone, db.delete(income).where(countedWith(mine(income), id))]);
+    } else if (old.kind === "take_out") {
+      // The goal its rest came from gets it back (SAB-134).
+      await db.batch([gone, unlowerWith(c.var, id)]);
     } else await gone;
     return c.json({ ok: true as const });
   })

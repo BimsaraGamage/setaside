@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, notExists } from "drizzle-orm";
 import { Hono } from "hono";
 import * as z from "zod";
 import {
@@ -6,10 +6,11 @@ import {
   goalLeftMinor,
   goalLowerMinor,
   goalSavedMinor,
+  goalStartMaxMinor,
   goalsOverMinor,
   savingsTotal,
 } from "../money";
-import { commitment, goalLowered, savingsGoal } from "./db/schema";
+import { commitment, goalLowered, savingsGoal, savingsMovement } from "./db/schema";
 import { json } from "./json";
 import { SAVINGS_READS, type SavingsReadRows, savingsLinesFrom } from "./savings";
 import type { Bit } from "./today-read";
@@ -146,7 +147,13 @@ export const GOAL_SAVED = `select ${GOAL_SAVED_COLUMNS}
   from savings_goal g where g.user_id = ?1 and g.id = ?2`;
 
 /** Every goal with what is saved toward it, stopped ones too: what the goals hold together (SAB-133). */
-const GOALS_SAVED = `select g.id, ${GOAL_SAVED_COLUMNS} from savings_goal g where g.user_id = ?1`;
+export const GOALS_SAVED = `select g.id, ${GOAL_SAVED_COLUMNS} from savings_goal g where g.user_id = ?1`;
+
+/** A `GOALS_SAVED` row. */
+export type GoalsSavedRow = GoalSavedRow & { id: string };
+
+/** Every goal `GOALS_SAVED` read, sums as numbers. */
+export const goalsSavedOf = (rows: GoalsSavedRow[]): GoalsSavedRow[] => rows.map(numbers);
 
 /** A `GOAL_SAVED` row; `spentMinor` is what goal spends from it spent (SAB-75). */
 export interface GoalSavedRow {
@@ -184,13 +191,18 @@ export const savingsGoals = new Hono<SignedIn>()
   .post("/savings-goals", json(newGoal), async (c) => {
     const { db, userId } = c.var;
     const { share, ...b } = c.req.valid("json");
-    const { now, count, ...r } = await readForWrite<SavingsReadRows & { count: { n: number }[] }>(c, {
+    const { now, count, saved, ...r } = await readForWrite<
+      SavingsReadRows & { count: { n: number }[]; saved: GoalsSavedRow[] }
+    >(c, {
       ...SAVINGS_READS,
       count: [GOAL_COUNT],
+      saved: [GOALS_SAVED],
     });
     if (!now) return c.json({ error: "not_set_up" as const }, 404);
     const row = { ...b, currency: b.currency ?? now.settings.spendingCurrency };
-    const savingsMinor = savingsTotal(savingsLinesFrom(r, now.settings.spendingCurrency), row.currency);
+    const total = savingsTotal(savingsLinesFrom(r, now.settings.spendingCurrency), row.currency);
+    // Only savings in no goal (SAB-134): one rupee is never in two goals.
+    const savingsMinor = goalStartMaxMinor(goalsSavedOf(saved), row.currency, total);
     const problems: string[] = checkSavingsGoal(row, { ...now.currencies, today: now.today, savingsMinor });
     const firstShare = share && share.plannedMinor !== 0 ? share : null;
     if (
@@ -232,28 +244,29 @@ export const savingsGoals = new Hono<SignedIn>()
     const b = c.req.valid("json");
     const id = c.req.param("id");
     const { now, found, saved, ...r } = await readForWrite<
-      SavingsReadRows & { found: GoalRow[]; saved: GoalSavedRow[] }
+      SavingsReadRows & { found: GoalRow[]; saved: GoalsSavedRow[] }
     >(c, {
       ...SAVINGS_READS,
       found: [GOAL, id],
-      saved: [GOAL_SAVED, id],
+      saved: [GOALS_SAVED],
     });
     const where = and(mine(savingsGoal), eq(savingsGoal.id, id));
     const row = found[0];
     if (!now || !row) return c.json({ error: "not_found" as const }, 404);
     const old = { ...row, stopped: Number(row.stopped) === 1 };
     const next = { ...old, ...b };
-    const savingsMinor = savingsTotal(savingsLinesFrom(r, now.settings.spendingCurrency), old.currency);
+    const total = savingsTotal(savingsLinesFrom(r, now.settings.spendingCurrency), old.currency);
+    const goals = goalsSavedOf(saved);
     const problems = checkSavingsGoal(next, {
       ...now.currencies,
       today: now.today,
-      // Already saved was part of the savings then; it may stay as it was.
-      savingsMinor: Math.max(savingsMinor, old.startMinor),
+      // What is in no goal, plus what it has (SAB-134); it may always stay as it was.
+      savingsMinor: goalStartMaxMinor(goals, old.currency, total, old),
       keepByOn: old.byOn,
     });
     // Already saved can't go below what take-outs from it took and spends from it spent, less its
     // moves (SAB-69, SAB-75), and what it was lowered by (SAB-133): left in it never goes below zero.
-    const goal = goalSavedOf(saved);
+    const goal = goals.find((g) => g.id === id);
     if (b.startMinor !== undefined && !problems.includes("start") && goal) {
       if (goalSavedMinor({ ...goal, startMinor: next.startMinor }) - goal.spentMinor < 0)
         problems.push("start");
@@ -298,10 +311,11 @@ export const savingsGoals = new Hono<SignedIn>()
     const { db, userId } = c.var;
     const b = c.req.valid("json");
     const goalId = c.req.param("id");
-    const { now, saved, ...r } = await readForWrite<
-      SavingsReadRows & { saved: (GoalSavedRow & { id: string })[] }
-    >(c, { ...SAVINGS_READS, saved: [GOALS_SAVED] });
-    const goals = saved.map(numbers);
+    const { now, saved, ...r } = await readForWrite<SavingsReadRows & { saved: GoalsSavedRow[] }>(c, {
+      ...SAVINGS_READS,
+      saved: [GOALS_SAVED],
+    });
+    const goals = goalsSavedOf(saved);
     const goal = goals.find((g) => g.id === goalId);
     if (!now || !goal) return c.json({ error: "not_found" as const }, 404);
     const total = savingsTotal(savingsLinesFrom(r, now.settings.spendingCurrency), goal.currency);
@@ -318,12 +332,25 @@ export const savingsGoals = new Hono<SignedIn>()
     }
     return c.json({ ok: true as const }, 201);
   })
-  // Its Undo: the goal shows what it did before.
+  // Its Undo: the goal shows what it did before. A goal's part of money out of savings (SAB-134)
+  // goes back only with that money's own Undo, never alone.
   .delete("/goal-lowered/:id", async (c) => {
     const { db, mine } = c.var;
+    const id = c.req.param("id");
     const gone = await db
       .delete(goalLowered)
-      .where(and(mine(goalLowered), eq(goalLowered.id, c.req.param("id"))))
+      .where(
+        and(
+          mine(goalLowered),
+          eq(goalLowered.id, id),
+          notExists(
+            db
+              .select({ id: savingsMovement.id })
+              .from(savingsMovement)
+              .where(and(mine(savingsMovement), eq(savingsMovement.id, id))),
+          ),
+        ),
+      )
       .returning({ id: goalLowered.id });
     if (!gone.length) return c.json({ error: "not_found" as const }, 404);
     return c.json({ ok: true as const });

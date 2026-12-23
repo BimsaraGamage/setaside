@@ -17,6 +17,7 @@ import {
   nextGoalShareMinor,
   parseAmount,
   type SavingsGoalEntry,
+  savingsInNoGoalMinor,
   savingsTotal,
   stillToPayMinor,
   todayView,
@@ -261,17 +262,30 @@ interface GoalsOver {
   goals: { g: Goal; byMinor: number; toMinor: number; shareMinor: number; shareAfterMinor: number }[];
 }
 
+/** The goals' shares as sent: a move not sent yet raises a goal on this phone, but not its savings. */
+export const withoutUnsentShares = (data: Ready): Ready => ({
+  ...data,
+  commitments: data.commitments.map((c) =>
+    c.goalId ? { ...c, payments: c.payments.filter((p) => !p.unsent) } : c,
+  ),
+});
+
+/** The goals as the server holds them: its check is the one that counts, so moves not sent yet are left out. */
+export const heldGoals = (data: Ready) => {
+  const sent = withoutUnsentShares(data);
+  return data.goals.map((g) => ({ ...goalEntry(sent, g), id: g.id, name: g.name, stopped: g.stopped }));
+};
+
+/** What is in no goal of a currency's savings, never below zero (spec 5, SAB-134). */
+export const inNoGoalMinor = (data: Ready, currency: string) =>
+  Math.max(0, savingsInNoGoalMinor(heldGoals(data), currency, savingsTotal(data.savings, currency)));
+
 /**
  * Goals that show more than savings hold, per currency (spec 5, SAB-133). Moves not sent yet
  * raise a goal on this phone but not its savings, so they are left out: they never make a goal wrong.
  */
 export function goalsOver(data: Ready): GoalsOver[] {
-  const sent = {
-    ...data,
-    commitments: data.commitments.map((c) =>
-      c.goalId ? { ...c, payments: c.payments.filter((p) => !p.unsent) } : c,
-    ),
-  };
+  const sent = withoutUnsentShares(data);
   const entries = data.goals.map((g) => ({ g, entry: goalEntry(sent, g) }));
   return [...new Set(data.goals.map((g) => g.currency))].flatMap((currency) => {
     const heldMinor = Math.max(0, savingsTotal(data.savings, currency));
@@ -464,7 +478,6 @@ const PROBLEM: Record<string, string> = {
   name: "Give it a name.",
   target: "Type how much to save.",
   by_on: "Pick a day after today.",
-  start: "Already saved can't be more than your savings or the target.",
 };
 
 /**
@@ -489,14 +502,20 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
 
   const targetMinor = amountOf(targetText, cur);
   const startMinor = amountOf(startText, cur);
-  const savingsMinor = savingsTotal(data.savings, cur);
+  // At most what is in no goal, plus what this goal has already (SAB-134).
+  const freeMinor = inNoGoalMinor(data, cur);
+  const startMaxMinor = (editing?.startMinor ?? 0) + freeMinor;
+  const holders = data.goals.flatMap((x) => {
+    const heldMinor = x.currency === cur && x.id !== editing?.id ? goalUnspentMinor(goalEntry(data, x)) : 0;
+    return heldMinor > 0 ? [`${x.name} holds ${formatMoney(heldMinor, cur)}`] : [];
+  });
   const fields = { name: name.trim(), targetMinor, byOn, startMinor };
   const problems = checkSavingsGoal(
     { ...fields, currency: cur },
     {
       ...currencyContext(data),
       today,
-      savingsMinor: editing ? Math.max(savingsMinor, editing.startMinor) : savingsMinor,
+      savingsMinor: startMaxMinor,
       ...(editing ? { keepByOn: editing.byOn } : {}),
     },
   );
@@ -548,8 +567,15 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
         text={startText}
         currency={cur}
         onChange={setStartText}
-        hint={`Part of your savings now (${formatMoney(savingsMinor, cur)}). It takes no money.`}
+        hint={`Savings in no goal: ${formatMoney(freeMinor, cur)}. It takes no money.`}
       />
+      {problems.includes("start") && (
+        <p className="small bad" data-testid="goal-start-problem">
+          {startMinor > startMaxMinor
+            ? `Only ${formatMoney(freeMinor, cur)} of your savings is in no goal${editing ? `, so at most ${formatMoney(startMaxMinor, cur)} here` : ""}.${holders.length > 0 ? ` (${holders.join(" · ")})` : ""}`
+            : "Already saved can't be more than the target."}
+        </p>
+      )}
       {problems
         .filter((p) => PROBLEM[p] && !(p === "target" && targetText === "") && !(p === "name" && name === ""))
         .map((p) => (
@@ -623,17 +649,29 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
   const g = editing;
   const entry = goalEntry(data, g);
   const saved = goalSavedMinor(entry);
-  const takenOut = entry.takenOutMinor ?? 0;
+  // A part of money out of savings that was this goal's (SAB-134) is saved under the movement's own id.
+  const moveOf = (id: string) => data.savings.find((l) => l.id === id);
+  const partMinor = (g.lowered ?? []).reduce((n, l) => (moveOf(l.id) ? n + l.amountMinor : n), 0);
+  const takenOut = (entry.takenOutMinor ?? 0) + partMinor;
   const spent = entry.spentMinor ?? 0;
-  const lowered = entry.loweredMinor ?? 0;
+  const lowered = (entry.loweredMinor ?? 0) - partMinor;
   const left = goalUnspentMinor(entry);
   // Its spends, take-outs, free money sent to it and the times it was lowered (SAB-133), newest first.
   const outs = [
-    ...(g.lowered ?? []).map((l) => ({
-      ...l,
-      amountMinor: -l.amountMinor,
-      text: `${formatMoney(l.amountMinor, g.currency)} no longer in savings`,
-    })),
+    ...(g.lowered ?? []).map((l) => {
+      const move = moveOf(l.id);
+      return {
+        ...l,
+        amountMinor: -l.amountMinor,
+        text: !move
+          ? `${formatMoney(l.amountMinor, g.currency)} no longer in savings`
+          : move.kind === "prepayment"
+            ? `Prepayment${move.name ? ` · ${move.name}` : ""}`
+            : move.kind === "plan_extra"
+              ? `Paid off a plan${move.name ? ` · ${move.name}` : ""}`
+              : "Taken out",
+      };
+    }),
     ...data.savings
       .filter((l) => l.goalId === g.id && ["goal_spend", "take_out", "from_free"].includes(l.kind))
       .map((l) => ({
@@ -674,9 +712,9 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
         {g.startMinor > 0 && (
           <p className="tiny mute">{formatMoney(g.startMinor, g.currency)} already saved when made</p>
         )}
-        {(entry.takenOutMinor ?? 0) > 0 && (
+        {takenOut > 0 && (
           <p className="tiny mute" data-testid="goal-taken-out">
-            {formatMoney(entry.takenOutMinor ?? 0, g.currency)} taken out of it
+            {formatMoney(takenOut, g.currency)} taken out of it
           </p>
         )}
         <GoalsOverFix data={data} actions={actions} goalId={g.id} />

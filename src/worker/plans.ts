@@ -2,6 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import * as z from "zod";
 import {
+  checkFromGoal,
   checkPlan,
   checkPlanExtra,
   type PlanEntry,
@@ -20,10 +21,13 @@ import {
   planExtraPayment,
   savingsMovement,
 } from "./db/schema";
+import { fromGoal, lowerWith, unlowerWith } from "./from-goal";
 import { json } from "./json";
 import { placeId, placesUsable } from "./place-use";
 import { savingsLines } from "./savings";
+import { GOALS_SAVED, type GoalsSavedRow, goalsSavedOf } from "./savings-goals";
 import type { SignedIn } from "./user-check";
+import { readForWrite } from "./write-read";
 
 /** One Pay extra or Pay it all off (item 19). */
 export interface PlanExtraLine {
@@ -134,6 +138,8 @@ const newExtra = z.object({
   paysOff: z.boolean().default(false),
   /** The place the money came out of (SAB-52), from free money or savings alike; null moves no place. */
   placeId,
+  /** From savings, past what is in no goal: the goal it comes from and its part (SAB-134). */
+  fromGoal,
 });
 
 /**
@@ -263,6 +269,18 @@ export const plans = new Hono<SignedIn>()
       setAsideMinor,
       savingsMinor,
     });
+    const from = b.from === "savings" ? b.fromGoal : null;
+    if (b.from === "savings") {
+      // Which goal it comes from past what is in no goal (SAB-134).
+      const { saved } = await readForWrite<{ saved: GoalsSavedRow[] }>(c, { saved: [GOALS_SAVED] });
+      problems.push(
+        ...checkFromGoal(
+          { currency: plan.currency, amountMinor: b.amountMinor, from },
+          goalsSavedOf(saved),
+          savingsMinor,
+        ),
+      );
+    }
     if (!(await placesUsable(c, [{ placeId: b.placeId, currency: plan.currency }]))) problems.push("place");
     if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
     // One time for every row it writes: Undo of Pay it all off reopens what it finished.
@@ -296,6 +314,7 @@ export const plans = new Hono<SignedIn>()
                 createdAt: at,
                 updatedAt: at,
               }),
+              ...lowerWith(db, { movementId: b.id, userId, on: now.today, from }),
             ]
           : []),
         ...(b.paysOff
@@ -339,6 +358,7 @@ export const plans = new Hono<SignedIn>()
         .where(
           and(mine(savingsMovement), eq(savingsMovement.id, id), eq(savingsMovement.kind, "plan_extra")),
         ),
+      unlowerWith(c.var, id),
       ...(x.paysOff
         ? [
             db
