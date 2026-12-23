@@ -20,6 +20,7 @@ import { agoLabel } from "./offline-copy";
 import { TodayCoverCard, TodayPlacesLine } from "./Places";
 import { commitmentNote, notInBillNote } from "./Plan";
 import { PotRow } from "./Pots";
+import { TodayPutToward } from "./PutToward";
 import { type ReminderActions, RemindersCard } from "./Reminders";
 import { cardName, partOf, potName, SpendRow } from "./Spends";
 import { type CycleActions, LateSalaryCard } from "./ThisCycle";
@@ -239,6 +240,7 @@ export function Today({
             <span className="small mute">›</span>
           </a>
         )}
+        <TodayPutToward data={data} />
         <TodayPlacesLine data={data} />
         <div className="li">
           <span className="grow mute">Days to salary</span>

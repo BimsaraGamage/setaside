@@ -1,12 +1,5 @@
 import { type Currencies, isUsersCurrency, type Minor } from "./amount";
-import {
-  type CommitmentEntry,
-  coveredMinor,
-  inThisCycle,
-  keepRoomMinor,
-  keptLeftMinor,
-  stillToPayMinor,
-} from "./commitment";
+import { type CommitmentEntry, coveredMinor, inThisCycle, keepRoomMinor } from "./commitment";
 import { type CycleEntries, type FreeEntries, freeIn, freeMoney, otherCurrency } from "./cycle";
 import type { Day } from "./days";
 import { type PotEntry, potView } from "./pot";
@@ -28,49 +21,46 @@ export type FreeTo = "savings" | "goal" | "commitment" | "pot";
  * while rupees are short.
  */
 export function sendableMinor(entries: FreeEntries, cur: string): Minor {
+  return Math.max(0, spareMinor(entries, cur) ?? 0);
+}
+
+/** The same before it is cut at zero: below zero, the set-asides are that much short. Null: no rate to tell. */
+function spareMinor(entries: FreeEntries, cur: string): Minor | null {
   const own = freeIn(entries, entries.spendingCurrency);
-  if (cur === entries.spendingCurrency) return Math.max(0, Math.min(own, freeMoney(entries)));
-  if (cur !== otherCurrency(entries)) return 0;
+  if (cur === entries.spendingCurrency) return Math.min(own, freeMoney(entries));
+  if (cur !== otherCurrency(entries)) return null;
   const free = freeIn(entries, cur);
-  if (own >= 0) return Math.max(0, free);
+  if (own >= 0) return free;
   const rate = entries.reserveRate ?? entries.countingRate;
-  if (!rate) return 0;
-  return Math.max(0, free - minorAtLeast(-own, rate, cur, entries.spendingCurrency));
+  return rate ? free - minorAtLeast(-own, rate, cur, entries.spendingCurrency) : null;
 }
 
 /**
- * How far the set-asides are past the money there is for them, in one currency; 0
- * when all are covered. Dollars also cover the rupees short (spec 8), so dollars
- * are short by what those need past the free dollars; null when there is no rate
- * to work that out at.
+ * The most that can be sent when the money the places hold past what the app
+ * counts (`notCountedMinor`) is counted with it (SAB-129): what the set-asides
+ * are short is covered first.
  */
-export function shortMinor(entries: FreeEntries, cur: string): Minor | null {
-  const own = freeIn(entries, entries.spendingCurrency);
-  if (cur === entries.spendingCurrency) {
-    return own >= 0 ? 0 : Math.min(-own, Math.max(0, -freeMoney(entries)));
-  }
-  let needed = 0;
-  if (own < 0) {
-    const rate = entries.reserveRate ?? entries.countingRate;
-    if (!rate) return null;
-    needed = minorAtLeast(-own, rate, cur, entries.spendingCurrency);
-  }
-  return Math.max(0, needed - freeIn(entries, cur));
+export function sendableWithMinor(entries: FreeEntries, cur: string, notCounted: Minor): Minor {
+  const spare = spareMinor(entries, cur);
+  return spare === null ? 0 : Math.max(0, spare + notCounted);
 }
 
-/**
- * What can be paid or moved on a commitment now with the rest of the set-asides
- * still covered (SAB-128): still to pay, less what the set-asides are short. A
- * coming-up one has only what is kept for it (SAB-100) and what is free.
- */
-export function movableNowMinor(entries: FreeEntries, c: CommitmentEntry): Minor {
-  const still = stillToPayMinor(c);
-  const short = shortMinor(entries, c.currency);
-  if (short === null) return 0;
-  if (!entries.expectedSalaryOn || inThisCycle(c.dueOn, entries.expectedSalaryOn)) {
-    return Math.max(0, still - short);
-  }
-  return Math.min(still, Math.max(0, keptLeftMinor(c) - short + sendableMinor(entries, c.currency)));
+/** How much of that money a send of `amountMinor` has to count as income: only what free money lacks. */
+export function toCountMinor(entries: FreeEntries, cur: string, amountMinor: Minor): Minor {
+  const spare = spareMinor(entries, cur);
+  return spare === null ? 0 : Math.max(0, amountMinor - spare);
+}
+
+/** The entries with that much counted as extra income today (spec 5). */
+export function withCounted<E extends FreeEntries>(
+  entries: E,
+  cur: string,
+  countMinor: Minor,
+  today: Day,
+): E {
+  if (countMinor <= 0) return entries;
+  const counted = { kind: "extra" as const, currency: cur, amountMinor: countMinor, toSavingsMinor: 0 };
+  return { ...entries, incomes: [...entries.incomes, { ...counted, receivedOn: today }] };
 }
 
 /** The links of a commitment that say who its amount belongs to. */

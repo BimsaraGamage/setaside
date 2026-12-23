@@ -15,12 +15,15 @@ import {
   keepTargets,
   MONTHS_MAX,
   NAME_MAX,
+  NOT_ENTERED_NOTE,
+  notEnteredIncomes,
   PERSON_NAME_MAX,
   parseAmount,
   paybackCycles,
   prepaymentProgress,
   prepaymentSavingMinor,
   savingsTotal,
+  takeFromCounted,
   todayView,
 } from "../money";
 import { api } from "./api";
@@ -60,12 +63,21 @@ const addIncome = (
   placeId: string | null,
   note: string | null = null,
   receivedOn?: string,
+  counted?: boolean,
 ) =>
   ok(
     api.api.incomes.$post({
-      json: { id, kind, amountMinor, toSavingsMinor, currency, placeId, note, receivedOn },
+      json: { id, kind, amountMinor, toSavingsMinor, currency, placeId, note, receivedOn, counted },
     }),
   );
+
+/** Puts counted money back as it was before an income took from it (SAB-129's Undo). */
+async function putCountedBack(taken: { income: IncomeRow; leftMinor: number }[]): Promise<boolean> {
+  for (const { income: i, leftMinor } of taken) {
+    if (!(await (leftMinor > 0 ? changeIncome(i.id, asChange(i)) : putIncomeBack(i)))) return false;
+  }
+  return true;
+}
 
 /** What Add income records (spec 5): extra income, loan money received as cash (item 19), borrowed and paid back to me (item 20). */
 type IncomeKindAdded = (typeof ADD_INCOME_KINDS)[number];
@@ -191,14 +203,33 @@ export function savingsActions({ done }: Toaster) {
       note: string | null = null,
       /** Tell it (SAB-121): a day said in the sentence; else today. */
       receivedOn?: string,
+      /** The money counted already that this income is (SAB-129): that much of it goes. */
+      counted: IncomeRow[] = [],
     ) => {
       const id = newId();
-      return addIncome(id, kind, amountMinor, toSavingsMinor, currency, placeId, note, receivedOn).then(
-        (ok) =>
-          done(ok, {
-            text: kind === "loan" ? "Loan money added" : "Income added",
-            undo: () => removeIncome(id),
-          }),
+      const taken = takeFromCounted(counted, amountMinor);
+      return addIncome(
+        id,
+        kind,
+        amountMinor,
+        toSavingsMinor,
+        currency,
+        placeId,
+        note,
+        receivedOn,
+        counted.length > 0,
+      ).then((ok) =>
+        done(ok, {
+          text: kind === "loan" ? "Loan money added" : "Income added",
+          undo: async () => (await removeIncome(id)) && putCountedBack(taken),
+        }),
+      );
+    },
+    /** Counts money the places hold past what the app counts (SAB-129), as extra income in no place. */
+    countNotEntered: (amountMinor: number, currency: string) => {
+      const id = newId();
+      return addIncome(id, "extra", amountMinor, 0, currency, null, NOT_ENTERED_NOTE).then((ok) =>
+        done(ok, { text: `${formatMoney(amountMinor, currency)} counted`, undo: () => removeIncome(id) }),
       );
     },
     /** Edits extra income or loan money in place (SAB-112); Undo puts the old values back. */
@@ -757,6 +788,16 @@ export function AddIncomePage({
     else
       problems.push(...checkGotBack({ amountMinor, toSavingsMinor, keepMinor }, who, target?.roomMinor ?? 0));
   }
+  // Money counted already with no entry of its own (SAB-129): this income may be it. The user says so.
+  const counted = editing ? [] : notEnteredIncomes(data.incomes, cur);
+  const countedMinor = counted.reduce((n, i) => n + i.amountMinor, 0);
+  const asksCounted = countedMinor > 0 && (kind === "extra" || kind === "loan");
+  const [isCounted, setIsCounted] = useState<boolean | null>(null);
+  const fromCounted = asksCounted && isCounted === true;
+  if (asksCounted && isCounted === null) problems.push("counted");
+  const taken = new Map(
+    (fromCounted ? takeFromCounted(counted, amountMinor) : []).map((t) => [t.income.id, t.leftMinor]),
+  );
   const entries = entriesOf(data);
   const after = todayView(
     amountMinor > 0 && toSavingsMinor <= amountMinor
@@ -764,7 +805,9 @@ export function AddIncomePage({
           ...entries,
           incomes: [
             // An edit (SAB-112) replaces the saved one, on its own day.
-            ...entries.incomes.filter((i) => !editing || (i as { id?: string }).id !== editing.id),
+            ...data.incomes
+              .filter((i) => i.id !== editing?.id)
+              .map((i) => ({ ...i, amountMinor: taken.get(i.id) ?? i.amountMinor })),
             { kind, currency: cur, amountMinor, toSavingsMinor, receivedOn: editing?.receivedOn ?? today },
           ],
           // A payback due by the salary day is set aside at once; money kept stays set aside.
@@ -828,8 +871,10 @@ export function AddIncomePage({
               amountMinor,
               toSavingsMinor,
               cur,
-              place.placeId,
+              fromCounted ? null : place.placeId,
               note.trim() || null,
+              undefined,
+              fromCounted ? counted : [],
             );
     setBusy(false);
     if (ok) moveOn(editing ? "Incomes" : kind === "borrowed" || kind === "paid_back" ? "People" : "Money");
@@ -959,7 +1004,43 @@ export function AddIncomePage({
             To free money: <b>{formatMoney(Math.max(0, amountMinor - toSavingsMinor - keepMinor), cur)}</b>
           </p>
         )}
-        <PlaceChoice label="Received in" choice={place} />
+        {asksCounted && (
+          <fieldset className="stack" aria-label="Counted already" data-testid="counted-already">
+            <span>Is this the {formatMoney(countedMinor, cur)} counted already?</span>
+            <span className="tiny mute">
+              You counted it as "{NOT_ENTERED_NOTE}" because your places held it.
+            </span>
+            <div className="row wrap">
+              {(
+                [
+                  [true, "Yes, the same money"],
+                  [false, "No, new money"],
+                ] as const
+              ).map(([v, label]) => (
+                <label key={label} className="row check grow">
+                  <input
+                    type="radio"
+                    name="counted-already"
+                    checked={isCounted === v}
+                    onChange={() => setIsCounted(v)}
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {countedMinor > 0 && !asksCounted && (
+          <p className="tiny mute" data-testid="counted-hint">
+            {formatMoney(countedMinor, cur)} is counted already as "{NOT_ENTERED_NOTE}". If this is that
+            money, delete it from <a href="#Incomes">Income</a> first.
+          </p>
+        )}
+        {fromCounted ? (
+          <p className="tiny mute">Your places hold it already, so none of them changes.</p>
+        ) : (
+          <PlaceChoice label="Received in" choice={place} />
+        )}
         {kind === "borrowed" && (
           <label className="field">
             Pay back on

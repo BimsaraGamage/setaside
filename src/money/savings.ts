@@ -48,6 +48,52 @@ export interface IncomeInput {
 /** The longest income note (SAB-90). */
 export const INCOME_NOTE_MAX = 80;
 
+/**
+ * The note of money the places hold past what the app counts, counted by the user
+ * as extra income (SAB-129) because its own entry is missing.
+ */
+export const NOT_ENTERED_NOTE = "Money not entered";
+
+/** This cycle's counted money not entered in one currency: an income entered later may be that money. */
+export function notEnteredIncomes<
+  I extends {
+    kind: string;
+    currency: string;
+    toSavingsMinor: number;
+    note?: string | null;
+    placeId?: string | null;
+  },
+>(incomes: I[], currency: string): I[] {
+  return incomes.filter(
+    (i) =>
+      i.kind === "extra" &&
+      i.currency === currency &&
+      i.note === NOT_ENTERED_NOTE &&
+      i.toSavingsMinor === 0 &&
+      !i.placeId,
+  );
+}
+
+/**
+ * An income entered later that is money counted already (SAB-129) takes that much
+ * out of the counted money, so nothing counts twice: what each counted one it
+ * touches is left with (zero: it goes).
+ */
+export function takeFromCounted<I extends { amountMinor: number }>(
+  counted: I[],
+  amountMinor: number,
+): { income: I; leftMinor: number }[] {
+  const out: { income: I; leftMinor: number }[] = [];
+  let left = amountMinor;
+  for (const i of counted) {
+    if (left <= 0) break;
+    const take = Math.min(left, i.amountMinor);
+    out.push({ income: i, leftMinor: i.amountMinor - take });
+    left -= take;
+  }
+  return out;
+}
+
 export type IncomeProblem = "kind" | "currency" | "amount" | "to_savings" | "note";
 
 /** Checks Add income (spec 5): the split is to savings, the rest to free money. */

@@ -153,7 +153,7 @@ test("add places, type their balances, see them follow spends, payments and move
   await main.getByRole("link", { name: "Today" }).click();
   await addSpend(page, "200", "No place");
   await page.getByTestId("places-line").click();
-  await expect(page.getByTestId("places-difference-LKR")).toHaveText(
+  await expect(page.getByTestId("places-difference-LKR")).toContainText(
     "Rs 200 more than the app counts: income not entered?",
   );
 

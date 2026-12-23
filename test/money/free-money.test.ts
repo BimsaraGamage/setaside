@@ -12,11 +12,17 @@ import {
   freeMoney,
   goalRoomMinor,
   goalStatus,
-  movableNowMinor,
+  NOT_ENTERED_NOTE,
+  notCountedMinor,
+  notEnteredIncomes,
+  type PlaceTotal,
   potAfterSend,
   sendableMinor,
-  shortMinor,
+  sendableWithMinor,
+  takeFromCounted,
+  toCountMinor,
   todayView,
+  withCounted,
 } from "../../src/money";
 
 // SAB-128 · Use free money. Each case names the rule it checks (spec 5, 8).
@@ -253,80 +259,6 @@ describe("goals", () => {
   });
 });
 
-describe("not enough on the Move page (movableNowMinor)", () => {
-  it("what is still to move, less what the set-asides are short", () => {
-    const c = bill(5_000_000);
-    // Rs 100,000 in, Rs 130,000 set aside: Rs 30,000 short.
-    const e = base({ commitments: [c, bill(8_000_000)] });
-    expect(shortMinor(e, C)).toBe(3_000_000);
-    expect(movableNowMinor(e, c)).toBe(2_000_000);
-    expect(movableNowMinor(base({ commitments: [c] }), c)).toBe(5_000_000);
-    expect(movableNowMinor(base({ commitments: [c, bill(20_000_000)] }), c)).toBe(0);
-  });
-
-  it("a coming-up one has only what is kept for it and what is free", () => {
-    const c = bill(5_000_000, { dueOn: "2026-12-05", keptMinor: 1_000_000 });
-    // Rs 100,000 in, Rs 70,000 set aside, Rs 10,000 kept: Rs 20,000 free.
-    expect(movableNowMinor(base({ commitments: [c, bill(7_000_000)] }), c)).toBe(3_000_000);
-    expect(movableNowMinor(base({ commitments: [c] }), c)).toBe(5_000_000);
-    // Rs 5,000 short: only half of what is kept is really there.
-    expect(movableNowMinor(base({ commitments: [c, bill(9_500_000)] }), c)).toBe(500_000);
-  });
-
-  it("rupees short count as covered by free dollars; dollars short stand alone", () => {
-    const e = two(0, 100_00, { commitments: [bill(900_000)] });
-    expect(shortMinor(e, C)).toBe(0);
-    // Rs 36,000 set aside, $100 covers Rs 30,000 of it.
-    expect(shortMinor(two(0, 100_00, { commitments: [bill(3_600_000)] }), C)).toBe(600_000);
-    expect(shortMinor(two(5_000_000, 0, { commitments: [bill(10_00, { currency: D })] }), D)).toBe(10_00);
-  });
-
-  it("a dollar share leaves the dollars the rupee set-asides need", () => {
-    const share = bill(250_00, { currency: D, kind: "savings" });
-    // $300 in, $250 share; Rs 60,000 of bills with no rupees need $200: $100 can move.
-    const e = two(0, 300_00, { commitments: [share, bill(6_000_000)] });
-    expect(freeMoney(e)).toBeLessThan(0);
-    expect(movableNowMinor(e, share)).toBe(100_00);
-    // Rupees that cover part of the bills leave more: Rs 30,000 short needs $100.
-    expect(movableNowMinor(two(3_000_000, 300_00, { commitments: [share, bill(6_000_000)] }), share)).toBe(
-      200_00,
-    );
-    // Dollars short too ($200 in), or the bills need every dollar.
-    expect(movableNowMinor(two(0, 200_00, { commitments: [share, bill(3_000_000)] }), share)).toBe(100_00);
-    expect(movableNowMinor(two(0, 200_00, { commitments: [share, bill(9_000_000)] }), share)).toBe(0);
-    // Enough for all of it.
-    expect(movableNowMinor(two(0, 450_00, { commitments: [share, bill(6_000_000)] }), share)).toBe(250_00);
-    // No rate to cover rupees at: none is known to be spare.
-    const noRate = { ...e, countingRate: null, reserveRate: null };
-    expect(movableNowMinor(noRate, share)).toBe(0);
-  });
-
-  it("moving what it says and keeping the rest for later leaves every other set-aside covered", () => {
-    const n = (max: number) => fc.integer({ min: 0, max });
-    fc.assert(
-      fc.property(
-        n(9_000_000),
-        n(500_00),
-        n(9_000_000),
-        n(200_00),
-        n(400_00),
-        (rs, usd, rsBill, usdBill, want) => {
-          const others = [bill(rsBill), bill(usdBill, { currency: D })];
-          const share = bill(want, { currency: D, kind: "savings" });
-          const can = movableNowMinor(two(rs, usd, { commitments: [...others, share] }), share);
-          // Covered: no dollars past the dollars held, and rupees short covered by the rest. Rupees never cover dollars.
-          const covered = (minor: number) => {
-            const e = two(rs, usd, { commitments: [...others, bill(minor, { currency: D })] });
-            return freeIn(e, D) >= 0 && freeMoney(e) >= 0;
-          };
-          if (can > 0) expect(covered(can)).toBe(true);
-          if (can < want) expect(covered(can + 1)).toBe(false);
-        },
-      ),
-    );
-  });
-});
-
 describe("the preview before sending (afterFreeSend)", () => {
   const e = {
     ...base(),
@@ -368,5 +300,59 @@ describe("checkFreeSend", () => {
       expect(checkFreeSend({ currency: C, amountMinor }, ctx)).toEqual(["amount"]);
     }
     expect(checkFreeSend({ currency: "EUR", amountMinor: 1 }, ctx)).toEqual(["currency"]);
+  });
+});
+
+describe("money the places hold past what the app counts (SAB-129)", () => {
+  const total = (currency: string, differenceMinor: number | null) =>
+    ({ currency, differenceMinor }) as PlaceTotal;
+
+  it("is known only when every place has a balance and none holds less than counted", () => {
+    expect(notCountedMinor([total(C, 50_000)], C)).toBe(50_000);
+    expect(notCountedMinor([total(C, 50_000), total(D, 0)], C)).toBe(50_000);
+    expect(notCountedMinor([total(C, 0), total(D, 20_00)], D)).toBe(20_00);
+    expect(notCountedMinor([total(C, null), total(D, 20_00)], D)).toBe(0);
+    // Dollars missing next to rupees too many: a change of dollars not entered, not new money.
+    expect(notCountedMinor([total(C, 3_000_000), total(D, -100_00)], C)).toBe(0);
+    expect(notCountedMinor([total(C, -5)], C)).toBe(0);
+    expect(notCountedMinor([], C)).toBe(0);
+  });
+
+  it("only what free money lacks is counted; the set-asides short come first", () => {
+    const e = base({ commitments: [bill(9_000_000)] }); // Rs 10,000 free
+    expect(sendableWithMinor(e, C, 500_000)).toBe(1_500_000);
+    expect(toCountMinor(e, C, 800_000)).toBe(0);
+    expect(toCountMinor(e, C, 1_200_000)).toBe(200_000);
+    const short = base({ commitments: [bill(10_300_000)] }); // Rs 3,000 short
+    expect(sendableWithMinor(short, C, 500_000)).toBe(200_000);
+    expect(sendableWithMinor(short, C, 200_000)).toBe(0);
+    expect(toCountMinor(short, C, 200_000)).toBe(500_000);
+    // Dollars: the rupees short need $100 of them first.
+    const dollars = two(0, 50_00, { commitments: [bill(3_000_000)] });
+    expect(sendableWithMinor(dollars, D, 80_00)).toBe(30_00);
+    expect(toCountMinor(dollars, D, 30_00)).toBe(80_00);
+  });
+
+  it("counted, exactly the amount can be sent and free money ends where it was", () => {
+    const e = base({ commitments: [bill(9_000_000)] });
+    const after = withCounted(e, C, toCountMinor(e, C, 1_200_000), TODAY);
+    expect(sendableMinor(after, C)).toBe(1_200_000);
+    expect(withCounted(e, C, 0, TODAY)).toBe(e);
+  });
+
+  it("finds this cycle's counted money, to ask whether an income entered later is it", () => {
+    const counted = { kind: "extra", currency: C, toSavingsMinor: 0, note: NOT_ENTERED_NOTE, placeId: null };
+    const all = [counted, { ...counted, note: "Refund" }, { ...counted, currency: D }];
+    expect(notEnteredIncomes(all, C)).toEqual([counted]);
+  });
+
+  it("an income that is money counted already takes that much out of it", () => {
+    const [a, b] = [{ amountMinor: 1000 }, { amountMinor: 500 }];
+    const left = (n: number) => takeFromCounted([a, b], n).map((x) => x.leftMinor);
+    expect(left(400)).toEqual([600]);
+    expect(left(1000)).toEqual([0]);
+    expect(left(1200)).toEqual([0, 300]);
+    expect(left(9000)).toEqual([0, 0]);
+    expect(left(0)).toEqual([]);
   });
 });

@@ -24,6 +24,7 @@ import { canSend, roomOf } from "./FreeMoney";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
+import { GoalPutToward } from "./PutToward";
 import { toText } from "./SpendSheet";
 import type { Toaster } from "./toast";
 
@@ -497,6 +498,7 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
             {formatMoney(entry.takenOutMinor ?? 0, g.currency)} taken out of it
           </p>
         )}
+        <GoalPutToward data={data} goalId={g.id} />
         {left > 0 && (
           <a className="btn link" href={`#GoalSpend/${g.id}`}>
             Spend from this goal

@@ -8,8 +8,10 @@ import {
   checkIncomeChange,
   checkIncomeDay,
   checkSavingsMove,
+  notEnteredIncomes,
   placeUsable,
   savingsTotal,
+  takeFromCounted,
 } from "../money";
 import {
   commitment,
@@ -22,6 +24,7 @@ import {
   savingsMovement,
   settings,
 } from "./db/schema";
+import { countedWith } from "./free-money";
 import { json } from "./json";
 import { placeId } from "./place-use";
 import { GOAL_SAVED, type GoalSavedRow, goalSavedOf } from "./savings-goals";
@@ -281,10 +284,25 @@ const newIncome = z.object({
   note: z.string().nullish(),
   /** Its own day when an Undo of a delete puts it back (SAB-90); none: today. */
   receivedOn: z.string().optional(),
+  /**
+   * It is money counted already as "Money not entered" (SAB-129): that much of it goes, so
+   * nothing counts twice. The places hold it already, so it moves none.
+   */
+  counted: z.boolean().optional(),
 });
 
 /** Edit an income in place (SAB-112): the same fields as Add income; its id and day stay. */
-const changeIncome = newIncome.omit({ id: true, receivedOn: true });
+const changeIncome = newIncome.omit({ id: true, receivedOn: true, counted: true });
+
+/** This cycle's extra income, to find money counted already (SAB-129). */
+type ExtraRow = Pick<
+  typeof income.$inferSelect,
+  "id" | "kind" | "currency" | "amountMinor" | "toSavingsMinor" | "note" | "placeId"
+>;
+const EXTRAS_NOW = `select id, kind, currency, amount_minor as amountMinor, to_savings_minor as toSavingsMinor,
+  note, place_id as placeId from income where user_id = ?1 and kind = 'extra'
+  and cycle_id = (select id from cycle where user_id = ?1
+    order by started_on desc, created_at desc limit 1) order by created_at, id`;
 
 /** The income an edit changes (SAB-112), for `readForWrite`; `?2` is its id. */
 const INCOME_NOW = `select cycle_id as cycleId, kind, currency, amount_minor as amountMinor,
@@ -411,18 +429,25 @@ export const savings = new Hono<SignedIn>()
       return c.json({ error: "not_found" as const }, 404);
     }
     if (old.cycleId !== now.cycle.id) return c.json({ error: "locked" as const }, 409);
-    await db.delete(savingsMovement).where(and(mine(savingsMovement), eq(savingsMovement.id, id)));
+    const gone = db.delete(savingsMovement).where(and(mine(savingsMovement), eq(savingsMovement.id, id)));
+    // Money counted with a send of free money (SAB-129) goes with it.
+    if (old.kind === "from_free") {
+      await db.batch([gone, db.delete(income).where(countedWith(mine(income), id))]);
+    } else await gone;
     return c.json({ ok: true as const });
   })
   .post("/incomes", json(newIncome), async (c) => {
-    const { db, userId } = c.var;
+    const { db, userId, mine } = c.var;
     const b = c.req.valid("json");
-    const { now, places } = await readForWrite<{ places: PlaceRow[] }>(c, {
+    const { counted, ...asked } = b;
+    const { now, places, extras } = await readForWrite<{ places: PlaceRow[]; extras: ExtraRow[] }>(c, {
       places: [PLACE, b.placeId ?? null],
+      extras: [EXTRAS_NOW],
     });
     if (!now) return c.json({ error: "not_set_up" as const }, 404);
     const row = {
-      ...b,
+      ...asked,
+      placeId: counted ? null : asked.placeId,
       currency: b.currency ?? now.settings.spendingCurrency,
       note: b.note?.trim() || null,
       receivedOn: b.receivedOn ?? now.today,
@@ -444,8 +469,9 @@ export const savings = new Hono<SignedIn>()
       problems.push("place");
     }
     if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
+    const taken = counted ? takeFromCounted(notEnteredIncomes(extras, row.currency), row.amountMinor) : [];
     try {
-      await db.insert(income).values({
+      const entered = db.insert(income).values({
         ...row,
         // Checked above: extra income or loan money received as cash (item 19).
         kind: row.kind as "extra" | "loan",
@@ -453,6 +479,17 @@ export const savings = new Hono<SignedIn>()
         userId,
         cycleId: now.cycle.id,
       });
+      await db.batch([
+        entered,
+        ...taken.map(({ income: i, leftMinor }) =>
+          leftMinor > 0
+            ? db
+                .update(income)
+                .set({ amountMinor: leftMinor })
+                .where(and(mine(income), eq(income.id, i.id)))
+            : db.delete(income).where(and(mine(income), eq(income.id, i.id))),
+        ),
+      ]);
     } catch {
       // The id is already in use.
       return c.json({ error: "conflict" as const }, 409);
