@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.61](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.60...setaside-v0.1.61) (2026-12-23)
+
+
+### Features
+
+* **goals:** taking savings asks which goal it comes from ([#233](https://github.com/BimsaraGamage/setaside/issues/233)) ([3fd2fe1](https://github.com/BimsaraGamage/setaside/commit/3fd2fe18016048e5fe411b0a265776dfa22af493))
+
 ## [0.1.60](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.59...setaside-v0.1.60) (2026-12-23)
 
 
