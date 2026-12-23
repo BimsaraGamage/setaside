@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.58](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.57...setaside-v0.1.58) (2026-12-23)
+
+
+### Features
+
+* **free-money:** send money left after the set-asides to a goal, bill, pot or savings ([#226](https://github.com/BimsaraGamage/setaside/issues/226)) ([9ec8121](https://github.com/BimsaraGamage/setaside/commit/9ec8121f39e89f9b19b3b7b0a712d640b6ce4d4b))
+
+
+### Bug Fixes
+
+* **free-money:** Move page leaves the dollars the rupee bills need ([#228](https://github.com/BimsaraGamage/setaside/issues/228)) ([f7dfc12](https://github.com/BimsaraGamage/setaside/commit/f7dfc1244b98da02605087a0cc1a5e69d5383d4d))
+
 ## [0.1.57](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.56...setaside-v0.1.57) (2026-12-21)
 
 
