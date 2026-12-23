@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.65](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.64...setaside-v0.1.65) (2026-12-23)
+
+
+### Features
+
+* **goals:** undo of dollars, salary day and spent moves keeps goals right ([#240](https://github.com/BimsaraGamage/setaside/issues/240)) ([76f75c5](https://github.com/BimsaraGamage/setaside/commit/76f75c51ccf79a3ed482d5bf9efe1f12317f2a2b))
+
 ## [0.1.64](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.63...setaside-v0.1.64) (2026-12-23)
 
 
