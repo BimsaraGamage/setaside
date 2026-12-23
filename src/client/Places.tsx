@@ -24,6 +24,8 @@ import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice"
 import { dayLabel, entriesOf, type Place, type Ready } from "./data";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
+import type { SavingsActions } from "./Savings";
+import { SavingsMissing } from "./SavingsMissing";
 import { toText } from "./SpendSheet";
 import type { Toaster } from "./toast";
 
@@ -307,7 +309,15 @@ function differenceLine(t: PlaceTotal): { text: string; bad: boolean } {
  * Where my money is (spec 6, 10; opened from Money): each place with its
  * balance and Can spend, the totals, the difference against what the app counts.
  */
-export function PlacesPage({ data, actions }: { data: Ready; actions: PlaceActions }) {
+export function PlacesPage({
+  data,
+  actions,
+  savings,
+}: {
+  data: Ready;
+  actions: PlaceActions;
+  savings: SavingsActions;
+}) {
   const view = placesOf(data);
   const cur = data.settings.spendingCurrency;
   const tz = data.settings.homeTimeZone;
@@ -332,6 +342,7 @@ export function PlacesPage({ data, actions }: { data: Ready; actions: PlaceActio
           ))}
         </section>
       )}
+      <SavingsMissing data={data} actions={savings} on="places" />
       <MoveMoney places={view.lines.map((l) => l.place)} actions={actions} />
       {view.totals.length > 0 && (
         <section className="card" aria-labelledby="places-total-h">

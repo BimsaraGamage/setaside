@@ -376,7 +376,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
         {tab === "SalaryDay" && <SalaryDayPage key={ready.cycle.id} data={ready} actions={salaryDay} />}
         {tab === "Money" && <Money data={ready} />}
         {tab === "Spends" && <SpendsPage data={ready} onOpen={edit} byPot={id === "pots"} />}
-        {tab === "Savings" && <SavingsPage data={ready} goals={goals} />}
+        {tab === "Savings" && <SavingsPage data={ready} goals={goals} actions={savings} />}
         {tab === "UseFreeMoney" && (
           <UseFreeMoneyPage key={id ?? "any"} data={ready} start={goal} startCurrency={id} actions={free} />
         )}
@@ -473,7 +473,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
               <p className="mute">This card is no longer here.</p>
             </>
           ))}
-        {tab === "Places" && <PlacesPage data={ready} actions={places} />}
+        {tab === "Places" && <PlacesPage data={ready} actions={places} savings={savings} />}
         {tab === "Place" &&
           (!id || place ? (
             <PlacePage key={id ?? "new"} data={ready} editing={place} actions={places} />

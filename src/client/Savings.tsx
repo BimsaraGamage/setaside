@@ -38,6 +38,7 @@ import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
 import type { PeopleActions } from "./People";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
+import { SavingsMissing } from "./SavingsMissing";
 import { toText } from "./SpendSheet";
 import type { Toaster } from "./toast";
 
@@ -45,7 +46,7 @@ const ok = async (res: Promise<Response | { ok: boolean }>) => (await res.catch(
 
 const addMove = (
   id: string,
-  kind: "put_in" | "take_out",
+  kind: "put_in" | "take_out" | "gone",
   amountMinor: number,
   currency: string,
   placeId: string | null,
@@ -193,6 +194,16 @@ export function savingsActions({ done }: Toaster) {
         }),
       );
     },
+    /** Lower savings by what the places do not hold (SAB-136): gone, not into free money. */
+    lower: (amountMinor: number, currency: string, fromGoal: FromGoal | null) => {
+      const id = newId();
+      return addMove(id, "gone", amountMinor, currency, null, fromGoal).then((ok) =>
+        done(ok, {
+          text: `Savings lowered by ${formatMoney(amountMinor, currency)}`,
+          undo: () => undoMove(id, "Undo this Lower savings?"),
+        }),
+      );
+    },
     /** Take out "for a prepayment" (item 14): out of savings, with this cycle's payback set aside. */
     prepay: (p: {
       name: string;
@@ -283,6 +294,7 @@ const lineName: Record<SavingsLine["kind"], string> = {
   plan_extra: "Paid off a plan",
   goal_spend: "Goal spend",
   from_free: "From free money",
+  gone: "No longer in savings",
 };
 
 /** A take-out's goal (SAB-69): "From Trip to Japan"; a goal spend's (SAB-75): "Spent from Trip to Japan · Flights". */
@@ -341,7 +353,15 @@ function Back({ to }: { to: string }) {
 }
 
 /** Savings (spec 5, 10): the total, Take out, Put in, and every movement, newest first. */
-export function SavingsPage({ data, goals }: { data: Ready; goals: GoalActions }) {
+export function SavingsPage({
+  data,
+  goals,
+  actions,
+}: {
+  data: Ready;
+  goals: GoalActions;
+  actions: SavingsActions;
+}) {
   const cur = data.settings.spendingCurrency;
   const list = currenciesOf(data.settings);
   const total = combinedSavingsMinor(data.savings, {
@@ -388,6 +408,7 @@ export function SavingsPage({ data, goals }: { data: Ready; goals: GoalActions }
           </a>
         )}
       </section>
+      <SavingsMissing data={data} actions={actions} on="savings" />
       <GoalsCard data={data} actions={goals} />
       {data.prepayments.length > 0 && (
         <section className="card" aria-labelledby="prepay-h">
