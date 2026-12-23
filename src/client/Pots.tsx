@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import {
   checkPot,
   formatMoney,
@@ -13,6 +13,7 @@ import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice"
 import { entriesOf, type Pot, potEntry, type Ready, type Spend, useToday } from "./data";
 import { newId } from "./id";
 import { BackLink, goBack } from "./nav";
+import { Envelope, Money, paperOf } from "./Paper";
 import type { PotActions } from "./pot-actions";
 import { toText } from "./SpendSheet";
 import { SpendRow } from "./Spends";
@@ -37,21 +38,8 @@ export function leftLine(p: Pot, spends: Spend[]): { text: string; over: boolean
   };
 }
 
-/**
- * One pot: name, amount left and a bar (spec 4, 10), and its verdict when given
- * (Today; "Used up" already shows in the amount line). A link to its page when `href` is given.
- */
-export function PotRow({
-  pot,
-  spends,
-  href,
-  verdict,
-}: {
-  pot: Pot;
-  spends: Spend[];
-  href?: string;
-  verdict?: Verdict;
-}) {
+/** One pot: name, amount left and a bar (spec 4, 10). A link to its page when `href` is given. */
+export function PotRow({ pot, spends, href }: { pot: Pot; spends: Spend[]; href?: string }) {
   const line = leftLine(pot, spends);
   const body = (
     <>
@@ -59,7 +47,6 @@ export function PotRow({
         <span className="grow" data-testid="pot-name">
           {pot.name}
         </span>
-        {verdict && verdict.kind !== "used_up" && <VerdictChip verdict={verdict} currency={pot.currency} />}
         <span className={`small${line.over ? " bad" : " mute"}`}>{line.text}</span>
       </span>
       <span
@@ -82,6 +69,48 @@ export function PotRow({
     <div className="li pot" data-testid="pot">
       {body}
     </div>
+  );
+}
+
+/**
+ * One pot on Today: an envelope whose note is what is left and stands higher the more there is, with the pot's
+ * name, its amount this cycle and its verdict on it.
+ */
+export function PotEnvelope({ pot, spends, verdict }: { pot: Pot; spends: Spend[]; verdict: Verdict }) {
+  const v = potView(potEntry(pot), spends);
+  const amount = pot.amountMinor ?? 0;
+  const money = (m: number) => formatMoney(m, pot.currency);
+  return (
+    <Envelope
+      paper={paperOf(pot.name)}
+      up={v.usedUp ? 0 : v.leftMinor / amount}
+      data-testid="pot"
+      note={
+        v.usedUp ? (
+          <b className="bad">Used up</b>
+        ) : (
+          <div className="fit">
+            <b style={{ "--chars": money(v.leftMinor).length } as CSSProperties}>
+              <Money>{money(v.leftMinor)}</Money>
+            </b>
+          </div>
+        )
+      }
+    >
+      {/* Read out as one line: "Rs 12,000 left of Rs 18,000 Groceries". */}{" "}
+      <span className="tiny block">
+        {v.usedUp ? "of" : "left of"} <Money>{money(amount)}</Money>
+      </span>
+      <b className="block" data-testid="pot-name">
+        {pot.name}
+      </b>
+      {v.overMinor > 0 && (
+        <span className="tiny bad block">
+          over by <Money>{money(v.overMinor)}</Money>
+        </span>
+      )}
+      {verdict.kind !== "used_up" && <VerdictChip verdict={verdict} currency={pot.currency} />}
+    </Envelope>
   );
 }
 
@@ -259,7 +288,7 @@ export function PotPage({
         <section className="card" aria-labelledby="pot-spends-h">
           <h3 id="pot-spends-h">Spends from this pot</h3>
           {!stopped && <PotRow pot={editing} spends={data.spends} />}
-          {spends.length === 0 && <p className="tiny mute">None yet. Pick this pot on the + sheet.</p>}
+          {spends.length === 0 && <p className="tiny mute">None yet. Pick this pot when you add a spend.</p>}
           {spends.map((s) => (
             <SpendRow key={s.id} spend={s} onOpen={() => onOpenSpend(s, today)} />
           ))}

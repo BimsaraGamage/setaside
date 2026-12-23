@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   countedMinor,
   formatMoney,
@@ -19,9 +19,10 @@ import { dayLabel, entriesOf, inDaysLabel, potEntry, type Ready, type Spend, use
 import { canSend } from "./FreeMoney";
 import { TodayGoalsOver } from "./Goals";
 import { agoLabel } from "./offline-copy";
-import { TodayCoverCard, TodayPlacesLine } from "./Places";
+import { Envelope, Money, Postmark, paperOf } from "./Paper";
+import { TodayCoverLine, TodayPlacesLine } from "./Places";
 import { commitmentNote, notInBillNote } from "./Plan";
-import { PotRow } from "./Pots";
+import { PotEnvelope } from "./Pots";
 import { TodayPutToward } from "./PutToward";
 import { type ReminderActions, RemindersCard } from "./Reminders";
 import { cardName, partOf, potName, SpendRow } from "./Spends";
@@ -44,8 +45,9 @@ function speedLine(view: ReturnType<typeof todayView>): string {
 }
 
 /**
- * One Next up row: date, weekday and "in N days", the name, an optional note, the amount. A commitment's row
- * opens its page, where Pay is (SAB-96); the salary row opens nothing.
+ * One Next up envelope: its day on a postmark, the name, the weekday and "in N days", an optional note, the
+ * amount. A commitment's opens its page, where Pay is (SAB-96). "coming" is next cycle's: only an outline,
+ * nothing is in it yet. The salary's is a plain slip that opens nothing.
  */
 function NextUpRow({
   name,
@@ -53,7 +55,7 @@ function NextUpRow({
   inDays,
   amount,
   note,
-  coming,
+  kind = "bill",
   href,
 }: {
   name: string;
@@ -61,29 +63,34 @@ function NextUpRow({
   inDays: number;
   amount?: string;
   note?: string;
-  coming?: boolean;
+  kind?: "bill" | "salary" | "coming";
   href?: string;
 }) {
-  const className = `li${coming ? " coming" : ""}${href ? " tap link" : ""}`;
+  const [weekday, date, month = ""] = dayLabel(day).split(" ");
+  const look = { bill: `paper ${paperOf(name)}`, salary: "plain", coming: "paper off" }[kind];
   const inner = (
     <>
-      <span className="date">
-        <b>{dayLabel(day)}</b>
-        <span className={`tiny${inDays < 0 ? " bad" : " mute"}`}>{inDaysLabel(inDays)}</span>
-      </span>
+      <Postmark day={date} word={month} />
       <span className="grow">
-        {name}
+        <b>{name}</b>
+        <span className="tiny block">
+          {weekday}, <span className={inDays < 0 ? "bad" : undefined}>{inDaysLabel(inDays)}</span>
+        </span>
         {note && <span className="tiny mute block">{note}</span>}
       </span>
-      {amount && <b className="small">{amount}</b>}
+      {amount && (
+        <b>
+          <Money>{amount}</Money>
+        </b>
+      )}
     </>
   );
   return href ? (
-    <a className={className} href={href}>
+    <a className={`env-row ${look}`} href={href}>
       {inner}
     </a>
   ) : (
-    <div className={className}>{inner}</div>
+    <div className={`env-row ${look}`}>{inner}</div>
   );
 }
 
@@ -101,8 +108,8 @@ function BeforeGoalsLine({ data }: { data: Ready }) {
         Free before goals
         <span className="tiny block">Not to spend: goals still need {need}</span>
       </span>
-      <span className="small mute" data-testid="free-before-goals-amount">
-        {formatMoney(before.freeMinor, data.settings.spendingCurrency)}
+      <span className="mute" data-testid="free-before-goals-amount">
+        <Money>{formatMoney(before.freeMinor, data.settings.spendingCurrency)}</Money>
       </span>
     </div>
   );
@@ -121,7 +128,7 @@ function ToFinishCard({ data, onOpen }: { data: Ready; onOpen: (spend: Spend) =>
             {dayLabel(s.spentOn)}
             <span className="tiny mute block">{s.note || "no note"}</span>
           </span>
-          <b>{hasNoAmount(s) ? "No amount" : formatMoney(s.amountMinor, s.currency)}</b>
+          <b>{hasNoAmount(s) ? "No amount" : <Money>{formatMoney(s.amountMinor, s.currency)}</Money>}</b>
         </button>
       ))}
     </section>
@@ -129,10 +136,9 @@ function ToFinishCard({ data, onOpen }: { data: Ready; onOpen: (spend: Spend) =>
 }
 
 /**
- * Today (spec 10): header, the reminders list (item 25), the salary-late card (item 13), the underspend card,
- * the spends to finish (SAB-76), main card with the daily
- * allowance, verdict, today's spends and the speed line, Next up, pots with
- * their verdicts, the + button.
+ * Today (spec 10) in the Envelopes look: header, the cards that ask something, the plum envelope with the
+ * daily allowance on its note and Add a spend, today's spends, free money and the speed line, whether the
+ * places cover it, Next up as a pile of envelopes, the pots with their verdicts.
  */
 export function Today({
   data,
@@ -171,7 +177,8 @@ export function Today({
   const money = (m: number) => formatMoney(m, view.currency);
   const pots = data.pots.filter((p) => !p.archived);
   const over = view.leftTodayMinor < 0;
-  const used = view.allowanceMinor > 0 ? Math.min(1, view.spentTodayMinor / view.allowanceMinor) : 1;
+  const allowance = money(view.allowanceMinor);
+  const spentToday = data.spends.filter((s) => s.spentOn === today);
   // Spends to finish with no amount count as zero meanwhile (SAB-83): the numbers may be lower.
   const noAmount = noAmountCount(data.spends);
 
@@ -210,40 +217,62 @@ export function Today({
 
       <ToFinishCard data={data} onOpen={(s) => onEdit(s, today)} />
 
-      <section className="card main" aria-labelledby="today-h">
-        <h3 id="today-h">You can spend today</h3>
-        <p className="big" data-testid="allowance">
-          {money(view.allowanceMinor)}
-        </p>
-        {staleSince !== null && (
-          <p className="tiny mute" data-testid="last-updated">
-            Last updated {agoLabel(staleSince)}
-          </p>
-        )}
-        <VerdictChip verdict={view.verdict} currency={view.currency} />
-        {noAmount > 0 && (
-          <p className="tiny bad" data-testid="no-amount">
-            {noAmountLine(noAmount)}
-          </p>
-        )}
-        <div
-          className={`bar${over ? " over" : ""}`}
-          role="meter"
-          aria-label="Spent today"
-          aria-valuemin={0}
-          aria-valuemax={view.allowanceMinor}
-          aria-valuenow={view.spentTodayMinor}
+      <section aria-labelledby="today-h">
+        <Envelope
+          paper="plum"
+          size="hero"
+          note={
+            <>
+              <h3 id="today-h">You can spend today</h3>
+              <div className="fit">
+                {/* A long amount is written smaller, so it stays on one line. */}
+                <p
+                  className="big"
+                  data-testid="allowance"
+                  style={{ "--chars": allowance.length } as CSSProperties}
+                >
+                  <Money>{allowance}</Money>
+                </p>
+              </div>
+              {staleSince !== null && (
+                <p className="tiny mute" data-testid="last-updated">
+                  Last updated {agoLabel(staleSince)}
+                </p>
+              )}
+              <VerdictChip verdict={view.verdict} currency={view.currency} />
+              {noAmount > 0 && (
+                <p className="tiny bad" data-testid="no-amount">
+                  {noAmountLine(noAmount)}
+                </p>
+              )}
+            </>
+          }
         >
-          <span style={{ width: `${(view.spentTodayMinor > 0 ? used : 0) * 100}%` }} />
-        </div>
-        <p className={`small${over ? " bad" : ""}`} data-testid="spent-today">
-          {over
-            ? `Spent ${money(view.spentTodayMinor)} · Over by ${money(-view.leftTodayMinor)}`
-            : `Spent ${money(view.spentTodayMinor)} · ${money(view.leftTodayMinor)} left today`}
-        </p>
-        {data.spends
-          .filter((s) => s.spentOn === today)
-          .map((s) => (
+          <div className="today-do">
+            <p className="grow" data-testid="spent-today">
+              <span className={`lg block${over ? " bad" : ""}`}>
+                {over ? (
+                  <>
+                    Over by <Money>{money(-view.leftTodayMinor)}</Money>
+                  </>
+                ) : (
+                  <>
+                    <Money>{money(view.leftTodayMinor)}</Money> left today
+                  </>
+                )}
+              </span>{" "}
+              Spent <Money>{money(view.spentTodayMinor)}</Money>
+            </p>
+            <button type="button" className="btn pri" onClick={() => onAdd(today)}>
+              + Add a spend
+            </button>
+          </div>
+        </Envelope>
+      </section>
+
+      {spentToday.length > 0 && (
+        <section className="card" aria-label="Today's spends">
+          {spentToday.map((s) => (
             <SpendRow
               key={s.id}
               spend={s}
@@ -253,22 +282,22 @@ export function Today({
               onOpen={() => onEdit(s, today)}
             />
           ))}
+        </section>
+      )}
+
+      <section className="rows" aria-label="Free money">
         <BeforeGoalsLine data={data} />
         <div className="li">
-          <span className="grow mute">Free money</span>
-          <b data-testid="free-money">{money(view.freeMinor)}</b>
+          <span className="grow">Free money</span>
+          <b className="lg" data-testid="free-money">
+            <Money>{money(view.freeMinor)}</Money>
+          </b>
         </div>
-        {canSend(data) && (
-          <a className="li tap link" href="#UseFreeMoney">
-            <span className="grow">Use free money: a goal, bill, pot or savings</span>
-            <span className="small mute">›</span>
-          </a>
-        )}
         <TodayGoalsOver data={data} />
         <TodayPutToward data={data} />
         <TodayPlacesLine data={data} />
         <div className="li">
-          <span className="grow mute">Days to salary</span>
+          <span className="grow">Days to salary</span>
           <b data-testid="days-left">{view.daysLeft}</b>
         </div>
         {speedLine(view) && (
@@ -276,17 +305,22 @@ export function Today({
             {speedLine(view)}
           </p>
         )}
+        {canSend(data) && (
+          <a className="btn link add" href="#UseFreeMoney">
+            Use free money
+          </a>
+        )}
       </section>
 
-      <TodayCoverCard data={data} />
+      <TodayCoverLine data={data} />
 
-      <section className="card" aria-labelledby="next-h">
-        <div className="row">
+      <section aria-labelledby="next-h">
+        <div className="row head">
           <h3 id="next-h" className="grow">
             Next up · already set aside
           </h3>
-          <b className="small" data-testid="next-up-total">
-            {money(nextUpTotal)}
+          <b data-testid="next-up-total">
+            <Money>{money(nextUpTotal)}</Money>
           </b>
         </div>
         {up.items.length === 0 && (
@@ -294,60 +328,67 @@ export function Today({
             Nothing set aside yet. Add bills on <a href="#Plan">Plan</a>.
           </p>
         )}
-        {up.items.map(({ commitment: c, inDays }) => (
+        <div className="pile next-up">
+          {up.items.map(({ commitment: c, inDays }) => (
+            <NextUpRow
+              key={c.id}
+              name={c.name}
+              day={c.dueOn}
+              inDays={inDays}
+              amount={formatMoney(stillToPayMinor(c), c.currency)}
+              note={commitmentNote(data, c)}
+              href={`#Commitment/${encodeURIComponent(c.id)}`}
+            />
+          ))}
           <NextUpRow
-            key={c.id}
-            name={c.name}
-            day={c.dueOn}
-            inDays={inDays}
-            amount={formatMoney(stillToPayMinor(c), c.currency)}
-            note={commitmentNote(data, c)}
-            href={`#Commitment/${encodeURIComponent(c.id)}`}
+            name="Salary expected"
+            day={cycle.expectedSalaryOn}
+            inDays={up.salaryInDays}
+            kind="salary"
           />
-        ))}
-        <NextUpRow name="Salary expected" day={cycle.expectedSalaryOn} inDays={up.salaryInDays} />
-        {up.comingUp.map(({ commitment: c, inDays }) => (
-          <NextUpRow
-            key={c.id}
-            name={c.name}
-            day={c.dueOn}
-            inDays={inDays}
-            amount={formatMoney(c.plannedMinor, c.currency)}
-            note={[
-              "Coming up · next cycle",
-              (c.keptMinor ?? 0) > 0 ? `${formatMoney(c.keptMinor ?? 0, c.currency)} kept` : "",
-              notInBillNote(data, c),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            coming
-            href={`#Commitment/${encodeURIComponent(c.id)}`}
-          />
-        ))}
+          {up.comingUp.map(({ commitment: c, inDays }) => (
+            <NextUpRow
+              key={c.id}
+              name={c.name}
+              day={c.dueOn}
+              inDays={inDays}
+              amount={formatMoney(c.plannedMinor, c.currency)}
+              note={[
+                "Coming up · next cycle",
+                (c.keptMinor ?? 0) > 0 ? `${formatMoney(c.keptMinor ?? 0, c.currency)} kept` : "",
+                notInBillNote(data, c),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              kind="coming"
+              href={`#Commitment/${encodeURIComponent(c.id)}`}
+            />
+          ))}
+        </div>
       </section>
 
       {pots.length > 0 && (
-        <section className="card" aria-labelledby="pots-today-h">
-          <h3 id="pots-today-h">Pots</h3>
-          {pots.map((p) => (
-            <PotRow
-              key={p.id}
-              pot={p}
-              spends={data.spends}
-              verdict={potVerdict(potEntry(p), data.spends, {
-                startedOn: cycle.startedOn,
-                today,
-                daysLeft: view.daysLeft,
-                lastSpeed: data.lastCycle?.pots[p.id] ?? null,
-              })}
-            />
-          ))}
+        <section aria-labelledby="pots-today-h">
+          <h3 id="pots-today-h" className="head">
+            Pots
+          </h3>
+          <div className="pair">
+            {pots.map((p) => (
+              <PotEnvelope
+                key={p.id}
+                pot={p}
+                spends={data.spends}
+                verdict={potVerdict(potEntry(p), data.spends, {
+                  startedOn: cycle.startedOn,
+                  today,
+                  daysLeft: view.daysLeft,
+                  lastSpeed: data.lastCycle?.pots[p.id] ?? null,
+                })}
+              />
+            ))}
+          </div>
         </section>
       )}
-
-      <button type="button" className="fab" aria-label="Add a spend" onClick={() => onAdd(today)}>
-        +
-      </button>
     </>
   );
 }

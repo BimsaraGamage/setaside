@@ -157,6 +157,16 @@ p {
   padding-top: 40vh;
   text-align: center;
 }
+/* The app or a screen didn't open (SAB-143). */
+.broken-app {
+  padding-top: 20vh;
+}
+.broken-app :is(h1, p) {
+  margin: 0;
+}
+:is(.broken-app, .broken-screen) .btn.link {
+  justify-content: center;
+}
 
 /* A paper slip. */
 .card {
@@ -270,13 +280,6 @@ main.with-tabs p {
 .top h1 {
   font-size: 1.3rem;
 }
-.main .big {
-  font-size: 3rem;
-  font-weight: 780;
-  line-height: 1.1;
-  letter-spacing: -0.03em;
-  margin: 0.25rem 0 0.5rem;
-}
 .date {
   display: grid;
   min-width: 5.5rem;
@@ -324,7 +327,7 @@ main.with-tabs > * {
   min-width: 0;
 }
 
-/* Today: spent-today bar and the + button (spec 10). */
+/* How much of a pot is spent (spec 10). */
 .bar {
   height: 0.5rem;
   border-radius: 1rem;
@@ -340,22 +343,6 @@ main.with-tabs > * {
 .bar.over > span {
   background: var(--bad);
 }
-.fab {
-  position: fixed;
-  right: max(1rem, calc(50vw - 15rem));
-  bottom: calc(5rem + env(safe-area-inset-bottom));
-  width: 3.5rem;
-  height: 3.5rem;
-  border-radius: 50%;
-  border: 0;
-  background: var(--sun);
-  color: var(--paper-ink);
-  font-size: 2rem;
-  line-height: 1;
-  cursor: pointer;
-  box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 0.25);
-}
-
 /* Spend sheet: a bottom sheet over everything. */
 .sheet-back {
   position: fixed;
@@ -441,7 +428,7 @@ main.with-tabs > * {
   z-index: 20;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(9rem + env(safe-area-inset-bottom));
+  bottom: calc(5.5rem + env(safe-area-inset-bottom));
   width: min(30rem, calc(100vw - 2rem));
   display: flex;
   align-items: center;
@@ -463,6 +450,8 @@ a.link {
 a.btn.link {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  text-align: center;
 }
 /* Pages lay their parts out in a grid, which would stretch Back to the full width. */
 a.btn.back {
@@ -486,7 +475,6 @@ main.page {
 .block {
   display: block;
 }
-.li.coming,
 .li.done {
   color: var(--mute);
 }
@@ -660,7 +648,7 @@ textarea {
 .sheet.feedback {
   max-height: 90dvh;
 }
-/* Pick another screen: a small bar at the top (clear of the tabs, the + button and toasts) until the user
+/* Pick another screen: a small bar at the top (clear of the tabs and toasts) until the user
    captures the screen; it is left out of the screenshot (ticket SAB-58). */
 .feedback-pick {
   position: fixed;
@@ -701,76 +689,8 @@ textarea {
   white-space: nowrap;
 }
 
-/* Today's cover glance (SAB-114): one bar, the places split into what is set aside and what is left. */
-a.card.cover {
-  display: block;
-}
-.cover .row {
-  align-items: baseline;
-}
 .good {
   color: var(--ok);
-}
-.cover-bar {
-  position: relative;
-  display: flex;
-  height: 0.7rem;
-  margin: 0.45rem 0 0.35rem;
-  border-radius: 1rem;
-  overflow: hidden;
-  background: var(--chip);
-}
-.cover-bar .seg {
-  height: 100%;
-}
-.cover-bar .seg + .seg {
-  border-left: 2px solid var(--card);
-}
-.seg.bills,
-.dot.bills {
-  background: var(--acc);
-}
-.seg.pots,
-.dot.pots {
-  background: color-mix(in srgb, var(--acc) 55%, var(--card));
-}
-.seg.cards,
-.dot.cards {
-  background: var(--mute);
-}
-.seg.savings,
-.dot.savings {
-  background: color-mix(in srgb, var(--acc) 30%, var(--ink));
-}
-.seg.left,
-.dot.left {
-  background: var(--ok);
-}
-/* Short: past where the places end, the set-aside is not covered. */
-.cover-bar .gap {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  border-left: 2px solid var(--bad);
-  background: repeating-linear-gradient(
-    -45deg,
-    color-mix(in srgb, var(--bad) 70%, transparent) 0 4px,
-    transparent 4px 8px
-  );
-}
-.cover-key {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem 0.75rem;
-  margin: 0;
-}
-.dot {
-  display: inline-block;
-  width: 0.55rem;
-  height: 0.55rem;
-  margin-right: 0.3rem;
-  border-radius: 50%;
 }
 
 /* Day check (SAB-115). */
@@ -1115,6 +1035,94 @@ a.paper {
   border-radius: 0 0 0.375rem 0.375rem;
 }
 
+/* Today (SAB-158). */
+.fit {
+  container-type: inline-size;
+}
+/* As big as fits the note on one line: --chars is how long the amount is. */
+.fit > .big {
+  font-size: clamp(1.25rem, calc(165cqi / var(--chars)), 3.5rem);
+  font-weight: 780;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+}
+.fit > .big .sign {
+  font-size: 0.45em;
+  letter-spacing: 0;
+}
+/* A pot's amount: its usual size, smaller only when a long one would break in two. */
+.fit > b:not(.big) {
+  font-size: clamp(0.7rem, calc(165cqi / var(--chars)), 1rem);
+}
+main.with-tabs .env.hero .big {
+  margin-bottom: 0.5rem;
+}
+/* What is left, and Add a spend beside it, or under it when both do not fit. */
+.today-do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.today-do .btn {
+  flex: 0 1 auto;
+  min-height: 3.25rem;
+  font-weight: 750;
+}
+.head {
+  align-items: baseline;
+  margin-bottom: 0.5rem;
+}
+/* Rows on the page itself, with no slip under them. */
+.rows > .tiny.link {
+  padding-bottom: 0.75rem;
+}
+.rows > .li:first-child {
+  border-top: 0;
+}
+.rows > .btn.add {
+  margin-top: 0.75rem;
+}
+/* A long amount goes under its name rather than squeeze it into bits of words. */
+.next-up > .env-row {
+  flex-wrap: wrap;
+}
+.next-up > .env-row > .grow {
+  flex-basis: 6.5rem;
+}
+.next-up > .env-row > b {
+  margin-left: auto;
+}
+/* Two envelopes side by side. */
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+/* The name is read after its amount ("Rs 560 left of Rs 15,000, Transport") but seen first. */
+.pair .env-pocket {
+  display: flex;
+  flex-direction: column;
+}
+.pair [data-testid="pot-name"] {
+  order: -1;
+}
+p + .pile {
+  margin-top: 0.75rem;
+}
+/* On coloured paper a verdict is plain words: a pill would not fit, nor read. */
+.env-pocket .verdict {
+  padding: 0;
+  background: none;
+  white-space: normal;
+}
+.env-row.plain {
+  background: var(--card);
+}
+a.card.cover {
+  display: grid;
+  gap: 0.15rem;
+}
 /* Savings and goals (SAB-159): an envelope a goal, its note as high as what is saved. */
 .savings-top,
 .goal-front {

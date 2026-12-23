@@ -25,9 +25,9 @@ test("save a spend to finish, see it on Today, finish it, the card goes", async 
   // Today: the card lists it, and today's spends mark it; it already counts.
   await expect(toFinish.getByRole("heading")).toHaveText("1 spend to finish");
   await expect(toFinish.getByRole("button", { name: /no note.*Rs 750/ })).toBeVisible();
-  const card = page.getByRole("region", { name: "You can spend today" });
+  const card = page.getByRole("region", { name: "Today's spends" });
   await expect(card.getByRole("button", { name: /To finish.*Rs 750/ })).toBeVisible();
-  await expect(page.getByTestId("spent-today")).toHaveText(/^Spent Rs 750 · /);
+  await expect(page.getByTestId("spent-today")).toHaveText(/left today Spent Rs 750$/);
 
   // Finish it from the card: the switch starts off, so Save finishes it.
   await toFinish.getByRole("button", { name: /Rs 750/ }).click();
@@ -44,7 +44,7 @@ test("save a spend to finish, see it on Today, finish it, the card goes", async 
 test("save a spend to finish with no amount, see the warning, finish it (SAB-83)", async ({ page }) => {
   await signInFreshToToday(page);
   const toFinish = page.getByRole("region", { name: /spends? to finish/ });
-  const card = page.getByRole("region", { name: "You can spend today" });
+  const card = page.getByRole("region", { name: "Today's spends" });
   const allowance = await page.getByTestId("allowance").textContent();
   await expect(page.getByTestId("no-amount")).toHaveCount(0);
 
@@ -61,7 +61,7 @@ test("save a spend to finish with no amount, see the warning, finish it (SAB-83)
   // Today: counted as zero, with the warning; the card and today's spends say "No amount".
   await expect(page.getByTestId("no-amount")).toHaveText("May be lower: 1 spend has no amount");
   await expect(page.getByTestId("allowance")).toHaveText(allowance ?? "");
-  await expect(page.getByTestId("spent-today")).toHaveText(/^Spent Rs 0 · /);
+  await expect(page.getByTestId("spent-today")).toHaveText(/left today Spent Rs 0$/);
   await expect(toFinish.getByRole("button", { name: /Taxi.*No amount/ })).toBeVisible();
   await expect(card.getByRole("button", { name: /Taxi.*To finish.*No amount/ })).toBeVisible();
 
@@ -77,5 +77,5 @@ test("save a spend to finish with no amount, see the warning, finish it (SAB-83)
   await expect(toFinish).toHaveCount(0);
   await expect(page.getByTestId("no-amount")).toHaveCount(0);
   await expect(card.getByRole("button", { name: "Taxi Rs 1,200" })).toBeVisible();
-  await expect(page.getByTestId("spent-today")).toHaveText(/^Spent Rs 1,200 · /);
+  await expect(page.getByTestId("spent-today")).toHaveText(/left today Spent Rs 1,200$/);
 });
