@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.66](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.65...setaside-v0.1.66) (2026-12-23)
+
+
+### Features
+
+* **today:** show Free before goals ([#243](https://github.com/BimsaraGamage/setaside/issues/243)) ([f3c8924](https://github.com/BimsaraGamage/setaside/commit/f3c89242147064a503a764bf85397bfeb3a25bec))
+
 ## [0.1.65](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.64...setaside-v0.1.65) (2026-12-23)
 
 
