@@ -620,6 +620,10 @@ textarea {
   justify-content: space-between;
   gap: 0.5rem;
 }
+.update-bar .btn {
+  flex: none;
+  white-space: nowrap;
+}
 
 /* Today's cover glance (SAB-114): one bar, the places split into what is set aside and what is left. */
 a.card.cover {

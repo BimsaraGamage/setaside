@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.68](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.67...setaside-v0.1.68) (2026-12-23)
+
+
+### Bug Fixes
+
+* **offline:** a server error shows the saved copy and says from when ([#248](https://github.com/BimsaraGamage/setaside/issues/248)) ([3d18897](https://github.com/BimsaraGamage/setaside/commit/3d1889726d4330851bcf9ac1720e8eb43aa0635a))
+
 ## [0.1.67](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.66...setaside-v0.1.67) (2026-12-23)
 
 
