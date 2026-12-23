@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   checkFromGoal,
@@ -191,8 +191,8 @@ describe("spending from a goal (SAB-75)", () => {
     ).toEqual([]);
   });
 
-  it("left never goes below zero, whatever is spent within the checks", () => {
-    fc.assert(
+  it("left never goes below zero, whatever is spent within the checks", async () => {
+    await fc.assert(
       fc.property(fc.array(fc.integer({ min: 1, max: 30_000_000 }), { maxLength: 8 }), (amounts) => {
         let spentMinor = 0;
         for (const a of amounts) {
@@ -273,8 +273,8 @@ describe("the fair share (spec 5)", () => {
     expect(fairShareMinor(usd, at)).toBe(14_300);
   });
 
-  it("shares at the fair share each cycle always reach the target, never by more than the rounding", () => {
-    fc.assert(
+  it("shares at the fair share each cycle always reach the target, never by more than the rounding", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 100_000_000 }),
         fc.integer({ min: 1, max: 36 }),
@@ -511,12 +511,12 @@ describe("savings in no goal, and goals that show too much (SAB-133)", () => {
       };
     });
 
-  it("goals within savings are never called wrong, and keep the numbers they had before", () => {
+  it("goals within savings are never called wrong, and keep the numbers they had before", async () => {
     // The rules as they were before SAB-133.
     const savedBefore = (g: SavingsGoalEntry) => g.startMinor + g.movedMinor - (g.takenOutMinor ?? 0);
     const leftBefore = (g: SavingsGoalEntry) => Math.max(0, savedBefore(g) - (g.spentMinor ?? 0));
     const at = { startedOn: "2026-11-25", usualPayDay: 25 };
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(goal, { maxLength: 6 }), fc.nat(1_000_000), (goals, spare) => {
         for (const currency of ["LKR", "USD"]) {
           const held = goals.reduce((n, g) => (g.currency === currency ? n + leftBefore(g) : n), 0);
@@ -539,8 +539,8 @@ describe("savings in no goal, and goals that show too much (SAB-133)", () => {
     );
   });
 
-  it("tapping the fix on goals one by one, in any order, always ends with goals = savings", () => {
-    fc.assert(
+  it("tapping the fix on goals one by one, in any order, always ends with goals = savings", async () => {
+    await fc.assert(
       fc.property(fc.array(goal, { minLength: 1, maxLength: 6 }), fc.nat(3_000_000), (goals, total) => {
         const list = goals.map((g) => ({ ...g, currency: "LKR" }));
         const over = goalsOverMinor(list, "LKR", total);
@@ -636,8 +636,8 @@ describe("Money out of savings and the goals (SAB-134)", () => {
   const made = (list: { startMinor: number; movedMinor: number; spentMinor: number }[]) =>
     list.map((g, i) => goal(`g${i}`, g.startMinor, g));
 
-  it("gives the old answer whenever the goals stay within savings (random)", () => {
-    fc.assert(
+  it("gives the old answer whenever the goals stay within savings (random)", async () => {
+    await fc.assert(
       fc.property(
         anyGoals,
         fc.integer({ min: 0, max: 3000 }),
@@ -662,8 +662,8 @@ describe("Money out of savings and the goals (SAB-134)", () => {
     );
   });
 
-  it("goals within savings stay within savings, whatever is taken or changed (random)", () => {
-    fc.assert(
+  it("goals within savings stay within savings, whatever is taken or changed (random)", async () => {
+    await fc.assert(
       fc.property(
         anyGoals,
         fc.integer({ min: 0, max: 1000 }),
@@ -833,14 +833,14 @@ describe("an undo, edit or delete that goals count on (spec 5, SAB-135)", () => 
     ]);
   });
 
-  it("goals within savings stay within savings, whatever is taken, undone or changed (random)", () => {
+  it("goals within savings stay within savings, whatever is taken, undone or changed (random)", async () => {
     const step = fc.record({
       what: fc.constantFrom("put", "take", "spend", "undo", "edit"),
       n: fc.integer({ min: 1, max: 900 }),
       goal: fc.option(fc.nat({ max: 3 }), { nil: undefined }),
       pick: fc.nat({ max: 20 }),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(fc.integer({ min: 0, max: 500 }), { minLength: 1, maxLength: 4 }),
         fc.integer({ min: 0, max: 500 }),

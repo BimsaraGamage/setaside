@@ -44,15 +44,7 @@ export interface PlanInput {
 }
 
 export type PlanProblem =
-  | "name"
-  | "currency"
-  | "price"
-  | "count"
-  | "payment"
-  | "total"
-  | "first_on"
-  | "card"
-  | "monthly";
+  "name" | "currency" | "price" | "count" | "payment" | "total" | "first_on" | "card" | "monthly";
 
 /** The most payments a plan can have (50 years of monthly payments). */
 export const PLAN_COUNT_MAX = 600;

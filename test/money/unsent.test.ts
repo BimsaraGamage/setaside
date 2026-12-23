@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { addDays, moveIntoCycle, unsentOutcome } from "../../src/money";
 
@@ -21,9 +21,9 @@ describe("moveIntoCycle: a spend sent after its cycle ended", () => {
     expect(moveIntoCycle("soon", "2026-11-25")).toEqual({ spentOn: "soon", movedFrom: null });
   });
 
-  it("the day it ends on is never before the cycle's first day, and moves only when it was", () => {
+  it("the day it ends on is never before the cycle's first day, and moves only when it was", async () => {
     const day = fc.integer({ min: -400, max: 400 }).map((n) => addDays("2026-11-25", n));
-    fc.assert(
+    await fc.assert(
       fc.property(day, day, (spentOn, startedOn) => {
         const out = moveIntoCycle(spentOn, startedOn);
         expect(out.spentOn >= startedOn).toBe(true);
