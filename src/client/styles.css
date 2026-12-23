@@ -956,7 +956,7 @@ a.paper {
   line-height: 1.15;
   letter-spacing: -0.04em;
 }
-.fit .sign {
+.fit > .big .sign {
   font-size: 0.45em;
   letter-spacing: 0;
 }

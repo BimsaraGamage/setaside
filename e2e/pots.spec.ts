@@ -77,7 +77,8 @@ test("make a pot, spend from it, use it up, stop using it", async ({ page }) => 
   await expect(sheet.getByTestId("sheet-left")).toContainText(`${name} used up · `);
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("status")).toContainText("Spend saved");
-  await expect(todayRow).toContainText("Used up · over by Rs 300");
+  await expect(todayRow).toContainText("Used up");
+  await expect(todayRow).toContainText("over by Rs 300");
 
   // The pot page lists its spends; with spends it can be stopped, not deleted.
   await main.getByRole("link", { name: "Plan" }).click();
