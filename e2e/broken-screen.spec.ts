@@ -149,6 +149,7 @@ test("the whole app broken: a plain page, and what waits to be sent is kept", as
   await page.reload();
   await expect(brokenApp(page)).toContainText("Setaside didn't open");
   await expect(brokenApp(page)).toContainText("1 not sent yet, kept on this phone.");
+  await page.screenshot({ path: "test-results/broken-app.png" });
   const loads = countLoads(page);
   await page.waitForTimeout(1500);
   expect(loads.n).toBe(0);
