@@ -157,6 +157,16 @@ p {
   padding-top: 40vh;
   text-align: center;
 }
+/* The app or a screen didn't open (SAB-143). */
+.broken-app {
+  padding-top: 20vh;
+}
+.broken-app :is(h1, p) {
+  margin: 0;
+}
+:is(.broken-app, .broken-screen) .btn.link {
+  justify-content: center;
+}
 
 /* A paper slip. */
 .card {
