@@ -276,6 +276,8 @@ const newMove = z.object({
   fromGoal,
   /** A goal spend's note ("Flights"), required there; ignored on the other kinds. */
   note: z.string().optional(),
+  /** Its own day when an Undo of a remove puts it back (SAB-138); none: today. */
+  movedOn: z.string().optional(),
 });
 
 const newIncome = z.object({
@@ -338,7 +340,7 @@ interface PlaceRow {
 const UNDONE_HERE = ["put_in", "take_out", "goal_spend", "from_free"];
 
 /** A savings movement or an income an Undo deletes (SAB-78), for `readForWrite`; `?2` is its id. */
-const MOVEMENT = `select m.cycle_id as cycleId, m.kind, m.currency, m.amount_minor as savedMinor, m.goal_id as goalId,
+const MOVEMENT = `select m.cycle_id as cycleId, m.kind, m.moved_on as movedOn, m.place_id as placeId, m.currency, m.amount_minor as savedMinor, m.goal_id as goalId,
     w.goal_id as fromGoalId, w.amount_minor as fromGoalMinor
   from savings_movement m left join goal_lowered w on w.id = m.id and w.user_id = ?1
   where m.user_id = ?1 and m.id = ?2`;
@@ -348,6 +350,9 @@ const INCOME = `select cycle_id as cycleId, kind, currency, to_savings_minor as 
 interface OldRow {
   cycleId: string;
   kind: string;
+  /** A movement's own day and place, for the Undo of its remove (SAB-138). */
+  movedOn?: string;
+  placeId?: string | null;
   currency: string;
   /** What it put in savings; a take-out is below zero. */
   savedMinor: number;
@@ -426,6 +431,10 @@ export const savings = new Hono<SignedIn>()
         ...checkFromGoal({ currency, amountMinor: b.amountMinor, from: whole ?? part }, goals, totalMinor),
       );
     } else if (goalId && !goalSpend) problems.push("goal");
+    const movedOn = b.movedOn ?? now.today;
+    if (!checkIncomeDay(movedOn, { startedOn: now.cycle.startedOn, today: now.today })) {
+      problems.push("moved_on");
+    }
     if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
     try {
       await db.batch([
@@ -436,7 +445,7 @@ export const savings = new Hono<SignedIn>()
           currency,
           amountMinor: takeOut ? -b.amountMinor : b.amountMinor,
           kind: b.kind,
-          movedOn: now.today,
+          movedOn,
           placeId: inPlace,
           goalId,
           note,
@@ -475,7 +484,8 @@ export const savings = new Hono<SignedIn>()
       // The goal its rest came from gets it back (SAB-134).
       await db.batch([gone, unlowerWith(c.var, id), ...kept.writes]);
     } else await db.batch([gone, ...kept.writes]);
-    return c.json({ ok: true as const, lowered: kept.lowered });
+    const was = { movedOn: old.movedOn, placeId: old.placeId ?? null };
+    return c.json({ ok: true as const, lowered: kept.lowered, was });
   })
   .post("/incomes", json(newIncome), async (c) => {
     const { db, userId, mine } = c.var;

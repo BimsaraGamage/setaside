@@ -48,6 +48,7 @@ import { BackLink, moveOn } from "./nav";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
 import { placesOf } from "./Places";
 import { toText } from "./SpendSheet";
+import { undoSalaryDay } from "./ThisCycle";
 import type { Toaster } from "./toast";
 import { VerdictChip } from "./Verdict";
 
@@ -62,7 +63,7 @@ export function salaryDayActions({ done }: Toaster) {
       ok(api.api["salary-day"].$post({ json: body })).then((started) =>
         done(started, {
           text: "New cycle started",
-          undo: () => ok(api.api["salary-day"].undo.$post({ json: { cycleId: body.cycleId } })),
+          undo: () => undoSalaryDay(body.cycleId),
         }),
       ),
   };
