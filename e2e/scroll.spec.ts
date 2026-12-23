@@ -35,7 +35,7 @@ test("a tab or page opens at its top; going back returns to where he was", async
 
   // Settings scrolled, then Plan: Plan starts at its top.
   await tab("Settings");
-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
   await page.waitForLoadState("networkidle");
   const settings = await scrollDown(page, 400);
   await tab("Plan");
@@ -58,7 +58,10 @@ test("a tab or page opens at its top; going back returns to where he was", async
 
   // A page opened from a scrolled tab starts at its top; "← Back" returns to the spot, after a reload too.
   await tab("Money");
-  await expect(page).toHaveURL(/#Money$/);
+  // The address changes before the screen is drawn: scroll only once Money is there
+  // (level 1: Settings has a "Money" part).
+  await expect(page.getByRole("heading", { name: "Money", exact: true, level: 1 })).toBeVisible();
+  await page.waitForLoadState("networkidle");
   const money = await scrollDown(page, 200);
   await page.evaluate("window.location.hash = 'People'");
   await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
