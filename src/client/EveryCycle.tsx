@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { checkRecurring, formatMoney, NAME_MAX, parseAmount } from "../money";
+import { checkRecurring, dayEnding, formatMoney, NAME_MAX, parseAmount } from "../money";
 import { api } from "./api";
 import { type Ready, type Recurring, usualDayWords } from "./data";
 import { BackLink, goBack } from "./nav";
+import { Envelope, Money, Postmark, paperOf } from "./Paper";
 import { toText } from "./SpendSheet";
 import type { Toaster } from "./toast";
 
@@ -43,6 +44,34 @@ export function everyCycleActions({ done }: Toaster) {
 
 export type EveryCycleActions = ReturnType<typeof everyCycleActions>;
 
+/** Its paper, or only an outline while it is paused. */
+const paperClass = (r: Recurring) => `env-row paper ${paperOf(r.name)}${r.active ? "" : " off"}`;
+
+/** Its day, stamped. The words beside it say the day too, so it is only a picture. */
+function DayStamp({ day }: { day: number }) {
+  return (
+    <span aria-hidden="true">
+      <Postmark day={day} word={dayEnding(day)} />
+    </span>
+  );
+}
+
+/** "Rs 4,500 on the 5th · paused". Short: the full words for the day are under its field on the edit page. */
+function UsualWords({ r }: { r: Recurring }) {
+  return (
+    <span className="tiny block">
+      {r.kind === "card_bill" ? (
+        "From the card balance"
+      ) : (
+        <Money>{formatMoney(r.usualAmountMinor, r.currency)}</Money>
+      )}{" "}
+      {`on the ${r.usualDay}${dayEnding(r.usualDay)}${r.usualDay > 28 ? ", or the month's last day" : ""}`}
+      {r.kind === "savings" ? " · savings" : ""}
+      {r.active ? "" : " · paused"}
+    </span>
+  );
+}
+
 /**
  * Every cycle (spec 10): the usual commitments with amount and day, each opening its
  * edit page and with an on/off (paused) switch, and the usual pots. Filled in on salary day.
@@ -56,53 +85,63 @@ export function EveryCyclePage({ data, actions }: { data: Ready; actions: EveryC
         <BackLink parent="Plan" />
       </div>
       <h1>Every cycle</h1>
-      <section className="card" aria-labelledby="usual-h">
+      <p className="small mute">
+        {data.recurring.length > 0 && "Tap one to change or remove it. "}A paused one is not filled in on
+        salary day.
+      </p>
+      <section className="usual" aria-labelledby="usual-h">
         <h3 id="usual-h">Usual commitments</h3>
         {data.recurring.length === 0 && (
-          <p className="tiny mute">None yet. Switch on "Every cycle" on a commitment to add it here.</p>
+          <p className="small mute">None yet. Switch on "Every cycle" on a commitment to add it here.</p>
         )}
-        {data.recurring.map((r) => (
-          <div key={r.id} className={`li check${r.active ? "" : " done"}`}>
-            <a className="grow tap link" href={`#EveryCycle/${r.id}`}>
-              {r.name}
-              <span className="tiny mute block">
-                {r.kind === "card_bill"
-                  ? "From the card balance"
-                  : formatMoney(r.usualAmountMinor, r.currency)}{" "}
-                {usualDayWords(r.usualDay)}
-                {r.kind === "savings" ? " · savings" : ""}
-                {r.active ? "" : " · paused"}
-              </span>
-            </a>
-            <label className="switch">
-              <input
-                type="checkbox"
-                aria-label={`${r.name} every cycle`}
-                checked={r.active}
-                disabled={busy}
-                onChange={async (e) => {
-                  setBusy(true);
-                  await actions.setActive(r, e.target.checked);
-                  setBusy(false);
-                }}
-              />
-            </label>
-          </div>
-        ))}
-        <p className="tiny mute">
-          {data.recurring.length > 0 && "Tap one to change or remove it. "}A paused one is not filled in on
-          salary day.
-        </p>
+        <div className="pile">
+          {data.recurring.map((r) => (
+            <div key={r.id} className={paperClass(r)}>
+              <a className="grow link" href={`#EveryCycle/${r.id}`}>
+                <DayStamp day={r.usualDay} />
+                <span className="grow">
+                  <b>{r.name}</b>
+                  <UsualWords r={r} />
+                </span>
+              </a>
+              <label className="switch">
+                <input
+                  type="checkbox"
+                  aria-label={`${r.name} every cycle`}
+                  checked={r.active}
+                  disabled={busy}
+                  onChange={async (e) => {
+                    setBusy(true);
+                    await actions.setActive(r, e.target.checked);
+                    setBusy(false);
+                  }}
+                />
+              </label>
+            </div>
+          ))}
+        </div>
       </section>
-      <section className="card" aria-labelledby="usual-pots-h">
+      <section className="usual" aria-labelledby="usual-pots-h">
         <h3 id="usual-pots-h">Usual pots</h3>
-        {pots.length === 0 && <p className="tiny mute">No pots in use.</p>}
-        {pots.map((p) => (
-          <a key={p.id} className="li tap link" href={`#Pot/${p.id}`}>
-            <span className="grow">{p.name}</span>
-            <b className="small">{formatMoney(p.usualAmountMinor, p.currency)}</b>
-          </a>
-        ))}
+        {pots.length === 0 && <p className="small mute">No pots in use.</p>}
+        <div className="usual-pots">
+          {pots.map((p) => (
+            <Envelope
+              key={p.id}
+              href={`#Pot/${p.id}`}
+              paper={paperOf(p.name)}
+              up={p.usualAmountMinor > 0 ? 1 : 0}
+              note={
+                <b>
+                  <Money>{formatMoney(p.usualAmountMinor, p.currency)}</Money>
+                </b>
+              }
+            >
+              <b>{p.name}</b>
+              <span className="tiny block">each cycle</span>
+            </Envelope>
+          ))}
+        </div>
       </section>
     </>
   );
@@ -140,47 +179,55 @@ export function RecurringPage({ editing, actions }: { editing: Recurring; action
       <div className="row">
         <BackLink parent="EveryCycle" />
       </div>
-      <h1>{editing.name}</h1>
-      {!editing.active && <p className="small mute">Paused: not filled in on salary day.</p>}
-      <section className="card stack">
-        <label className="field">
-          Name
-          <input value={name} maxLength={NAME_MAX} onChange={(e) => setName(e.target.value)} />
-        </label>
-        {cardBill ? (
-          <p className="small mute">The amount comes from the card balance on salary day.</p>
-        ) : (
+      <div className="usual-open">
+        <div className={paperClass(editing)}>
+          <DayStamp day={editing.usualDay} />
+          <div className="grow">
+            <h1>{editing.name}</h1>
+            <UsualWords r={editing} />
+          </div>
+        </div>
+        <section className="card stack">
+          {!editing.active && <p className="small mute">Paused: not filled in on salary day.</p>}
           <label className="field">
-            Usual amount ({cur})
+            Name
+            <input value={name} maxLength={NAME_MAX} onChange={(e) => setName(e.target.value)} />
+          </label>
+          {cardBill ? (
+            <p className="small mute">The amount comes from the card balance on salary day.</p>
+          ) : (
+            <label className="field">
+              Usual amount ({cur})
+              <input
+                value={text}
+                inputMode="decimal"
+                placeholder="0"
+                onChange={(e) => {
+                  const t = e.target.value;
+                  if (t === "" || parseAmount(t.replace(/\.$/, ""), cur) !== null) setText(t);
+                }}
+              />
+            </label>
+          )}
+          <label className="field">
+            Day of the month
             <input
-              value={text}
-              inputMode="decimal"
-              placeholder="0"
+              value={day}
+              inputMode="numeric"
+              maxLength={2}
               onChange={(e) => {
-                const t = e.target.value;
-                if (t === "" || parseAmount(t.replace(/\.$/, ""), cur) !== null) setText(t);
+                if (/^\d*$/.test(e.target.value)) setDay(e.target.value);
               }}
             />
+            <span className="tiny mute">
+              {problems.includes("day") ? "From 1 to 31." : `Due ${usualDayWords(draft.usualDay)}.`}
+            </span>
           </label>
-        )}
-        <label className="field">
-          Day of the month
-          <input
-            value={day}
-            inputMode="numeric"
-            maxLength={2}
-            onChange={(e) => {
-              if (/^\d*$/.test(e.target.value)) setDay(e.target.value);
-            }}
-          />
-          <span className="tiny mute">
-            {problems.includes("day") ? "From 1 to 31." : `Due ${usualDayWords(draft.usualDay)}.`}
-          </span>
-        </label>
-        <p className="tiny mute">
-          Used from the next salary day. This cycle's and past ones stay as they are.
-        </p>
-      </section>
+          <p className="tiny mute">
+            Used from the next salary day. This cycle's and past ones stay as they are.
+          </p>
+        </section>
+      </div>
 
       {failed && <p className="error">Not saved. Check the connection and try again.</p>}
 
