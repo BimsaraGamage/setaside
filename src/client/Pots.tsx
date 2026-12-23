@@ -20,7 +20,7 @@ import { SpendRow } from "./Spends";
 import { VerdictChip } from "./Verdict";
 
 /** "Rs 12,000 left of Rs 18,000", or "Used up · over by Rs 3,000". */
-function leftLine(p: Pot, spends: Spend[]): { text: string; over: boolean; used: number } {
+export function leftLine(p: Pot, spends: Spend[]): { text: string; over: boolean; used: number } {
   const v = potView(potEntry(p), spends);
   const amount = p.amountMinor ?? 0;
   const money = (m: number) => formatMoney(m, p.currency);

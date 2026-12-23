@@ -175,14 +175,15 @@ function setOn(place: Place, timeZone: string): string | null {
 export function MoneyPlacesRow({ data }: { data: Ready }) {
   const view = placesOf(data);
   return (
-    <a className="li tap link" href="#Places">
+    <a className="env-row paper sky link" href="#Places">
       <span className="grow">Where my money is</span>
-      <span className="small mute" data-testid="money-places">
-        {view.lines.length
-          ? `${formatMoney(view.totalCountedMinor, data.settings.spendingCurrency)} `
-          : "Add a place "}
-        ›
-      </span>
+      <b className={view.lines.length ? "lg" : "small"} data-testid="money-places">
+        {view.lines.length ? (
+          <Money>{formatMoney(view.totalCountedMinor, data.settings.spendingCurrency)}</Money>
+        ) : (
+          "Add a place"
+        )}
+      </b>
     </a>
   );
 }

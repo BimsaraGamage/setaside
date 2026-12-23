@@ -14,6 +14,7 @@ import type { CommitmentActions } from "./commitment-actions";
 import { type Card, cardBalance, dayLabel, type Ready, type Spend, useToday, usualDayWords } from "./data";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
+import { Envelope, Money, paperOf, Sum } from "./Paper";
 import { dayName, toText } from "./SpendSheet";
 import { SpendRow } from "./Spends";
 import type { Toaster } from "./toast";
@@ -68,24 +69,30 @@ export function balanceLabel(balance: number, currency: string): string {
 /** Money's card rows (spec 10): each card with its balance, and + Add a card. */
 export function MoneyCards({ data }: { data: Ready }) {
   return (
-    <section className="card" aria-labelledby="cards-h">
+    <section aria-labelledby="cards-h">
       <h3 id="cards-h">Cards</h3>
       {data.cards.length === 0 && (
         <p className="tiny mute">
           Card spends are held for the card bill, so paying the bill takes nothing more.
         </p>
       )}
-      {data.cards.map((k) => (
-        <a key={k.id} className="li tap link" href={`#Card/${k.id}`}>
-          <span className="grow">
-            {k.name}
-            {k.archived && <span className="tiny mute block">Not in use</span>}
-          </span>
-          <span className="small mute" data-testid={`card-balance-${k.name}`}>
-            {balanceLabel(cardBalance(data, k), k.currency)} ›
-          </span>
-        </a>
-      ))}
+      <div className="pile">
+        {data.cards.map((k) => (
+          <a
+            key={k.id}
+            className={`env-row paper ${paperOf(k.name)} link${k.archived ? " off" : ""}`}
+            href={`#Card/${k.id}`}
+          >
+            <span className="grow">
+              {k.name}
+              {k.archived && <span className="tiny block">Not in use</span>}
+            </span>
+            <b data-testid={`card-balance-${k.name}`}>
+              <Money>{balanceLabel(cardBalance(data, k), k.currency)}</Money>
+            </b>
+          </a>
+        ))}
+      </div>
       <a className="btn link add" href="#Card">
         {data.cards.length ? "+ Add another card" : "+ Add a card"}
       </a>
@@ -184,18 +191,23 @@ export function CardPage({
     <>
       {back}
       <h1>{k.name}</h1>
-      <section className="card">
-        <h3>Balance</h3>
-        <p className="big" data-testid="card-balance">
-          {balanceLabel(balance, k.currency)}
-        </p>
-        <p className="tiny mute">
+      <Envelope
+        paper={paperOf(k.name)}
+        size="hero"
+        note={
+          <>
+            <h3>Balance</h3>
+            <Sum data-testid="card-balance">{balanceLabel(balance, k.currency)}</Sum>
+          </>
+        }
+      >
+        <p className="small">
           {balance < 0
             ? "In credit: the card owes you this."
             : "Held for the card bill: already out of free money, and not part of the leftover."}
           {k.earlierMinor !== 0 && ` Includes ${money(k.earlierMinor)} from earlier cycles.`}
         </p>
-      </section>
+      </Envelope>
 
       <section className="card" aria-labelledby="bill-h">
         <h3 id="bill-h">Bill</h3>
@@ -206,9 +218,11 @@ export function CardPage({
                 <b>{dayLabel(c.dueOn)}</b>
               </span>
               <span className="grow">{c.name}</span>
-              <b className="small">{money(stillToPayMinor(c))}</b>
+              <b>
+                <Money>{money(stillToPayMinor(c))}</Money>
+              </b>
             </a>
-            <a className="btn pri link" href={`#Pay/${c.id}`}>
+            <a className="btn pri link wide" href={`#Pay/${c.id}`}>
               Pay the bill
             </a>
           </div>
@@ -240,7 +254,9 @@ export function CardPage({
                 {dayLabel(p.paidOn)}
                 <span className="tiny mute block">{p.bill}</span>
               </span>
-              <b className="small">{formatMoney(p.amountMinor, p.currency)}</b>
+              <b>
+                <Money>{formatMoney(p.amountMinor, p.currency)}</Money>
+              </b>
             </a>
           ))}
         </section>
