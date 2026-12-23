@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   type CommitmentState,
   cardBalanceMinor,
@@ -422,40 +422,72 @@ export function verdictLabel(v: Verdict, currency: string): string {
   }
 }
 
+/** The numbers on screen are the ones kept on the phone, because the last load failed. */
+export interface Stale {
+  /** When they were loaded (ms since 1970). */
+  since: number;
+  /** The server couldn't be reached at all; false: it answered, but with an error. */
+  offline: boolean;
+}
+
 /**
  * Settings, current cycle and its entries (GET /api/current). Each load is saved on the phone; when the server
- * can't be reached the saved copy is shown and `offlineSince` is when it was saved (item 23, spec 11).
+ * can't be reached or answers with an error, the saved copy is shown and `stale` says from when and why
+ * (item 23, spec 11). `onEnded`: the session ended while the app was open.
  */
-export function useCurrent(userId: string) {
+export function useCurrent(userId: string, onEnded: () => void) {
   const [data, setData] = useState<Current | null>(null);
   const [error, setError] = useState(false);
-  const [offlineSince, setOfflineSince] = useState<number | null>(null);
+  const [stale, setStale] = useState<Stale | null>(null);
+  const ended = useRef(onEnded);
+  ended.current = onEnded;
+  /** The last good load, for a phone that couldn't save a copy. */
+  const last = useRef<{ savedAt: number; data: Current } | null>(null);
+  /** Loads are numbered as they start; one that ends after a later one has ended is dropped (SAB-142). */
+  const started = useRef(0);
+  const settled = useRef(0);
   const reload = useCallback(async () => {
-    let res: Response;
+    const n = ++started.current;
+    let res: Response | null = null;
+    let fresh: Current | null = null;
     try {
       res = await api.api.current.$get();
+      if (res.ok) fresh = (await res.json()) as Current;
     } catch {
-      // No connection: the saved copy, if any.
-      const copy = readCopy(userId);
-      if (copy) {
-        setData(copy.data);
-        setOfflineSince(copy.savedAt);
-        setError(false);
-      } else setError(true);
+      // No connection (no answer), or an answer that can't be read.
+    }
+    if (n < settled.current) return;
+    settled.current = n;
+    if (fresh) {
+      const now = Date.now();
+      saveCopy(userId, fresh, now);
+      last.current = { savedAt: now, data: fresh };
+      setData(fresh);
+      setStale(null);
+      setError(false);
       return;
     }
-    try {
-      // Signed out or cut off on the server: the saved copy is no longer this user's to see.
-      if (res.status === 401 || res.status === 403) clearCopy();
-      if (!res.ok) throw new Error(String(res.status));
-      const fresh = (await res.json()) as Current;
-      saveCopy(userId, fresh);
-      setData(fresh);
-      setOfflineSince(null);
-      setError(false);
-    } catch {
+    if (res?.status === 401 || res?.status === 403) {
+      // Signed out or cut off on the server: what this phone holds is no longer this user's to see.
+      clearCopy();
+      const open = last.current !== null;
+      last.current = null;
+      setData(null);
+      setStale(null);
       setError(true);
+      // Only when it was open: a fresh start has just checked the sign-in.
+      if (open) ended.current();
+      return;
     }
+    // The newer of the two: a phone with full storage still has an older copy.
+    const copy = readCopy(userId);
+    const kept = copy && copy.savedAt >= (last.current?.savedAt ?? 0) ? copy : last.current;
+    // A copy from before first use was finished has no numbers to show.
+    if (kept?.data.cycle) {
+      setData(kept.data);
+      setStale({ since: kept.savedAt, offline: res === null });
+      setError(false);
+    } else setError(true);
   }, [userId]);
   useEffect(() => {
     reload();
@@ -467,9 +499,11 @@ export function useCurrent(userId: string) {
     return () => {
       window.removeEventListener("online", back);
       document.removeEventListener("visibilitychange", shown);
+      // Loads still under way belong to a screen that is gone: they must not save a copy after sign out.
+      settled.current = ++started.current;
     };
   }, [reload]);
-  return { data, error, offlineSince, reload };
+  return { data, error, stale, reload };
 }
 
 /** Today's date in the home time zone; moves on at midnight there. */
