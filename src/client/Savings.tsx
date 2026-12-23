@@ -30,7 +30,7 @@ import { api } from "./api";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
 import { dayLabel, entriesOf, type Ready, type SavingsLine, useToday } from "./data";
 import { canSend } from "./FreeMoney";
-import { GoalsCard, goalEntry } from "./Goals";
+import { type GoalActions, GoalsCard, goalEntry } from "./Goals";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
 import type { PeopleActions } from "./People";
@@ -305,7 +305,7 @@ function Back({ to }: { to: string }) {
 }
 
 /** Savings (spec 5, 10): the total, Take out, Put in, and every movement, newest first. */
-export function SavingsPage({ data }: { data: Ready }) {
+export function SavingsPage({ data, goals }: { data: Ready; goals: GoalActions }) {
   const cur = data.settings.spendingCurrency;
   const list = currenciesOf(data.settings);
   const total = combinedSavingsMinor(data.savings, {
@@ -352,7 +352,7 @@ export function SavingsPage({ data }: { data: Ready }) {
           </a>
         )}
       </section>
-      <GoalsCard data={data} />
+      <GoalsCard data={data} actions={goals} />
       {data.prepayments.length > 0 && (
         <section className="card" aria-labelledby="prepay-h">
           <h3 id="prepay-h">Prepayments</h3>

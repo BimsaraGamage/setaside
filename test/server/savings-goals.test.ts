@@ -582,3 +582,91 @@ describe("spending from a goal (spec 5)", () => {
     ).toBe(200);
   });
 });
+
+describe("a goal that shows more than savings hold (SAB-133)", () => {
+  interface Lowered {
+    goals: (Goal & { lowered: { id: string; amountMinor: number; on: string }[] })[];
+  }
+  const goalsOf = async (cookie: string) =>
+    (await (await call("/api/current", {}, cookie)).json<Lowered>()).goals;
+
+  /** Rs 50,000 in savings, a Laptop goal holding `startMinor` of it, then Rs 20,000 out "not from a goal". */
+  async function wrong(startMinor = 5_000_000) {
+    const u = await setUp();
+    const laptop = japan({ name: "Laptop", startMinor });
+    expect((await send("POST", "/api/savings-goals", laptop, u.cookie)).status).toBe(201);
+    const out = { id: id(), kind: "take_out", amountMinor: 2_000_000 };
+    expect((await send("POST", "/api/savings-movements", out, u.cookie)).status).toBe(201);
+    return { ...u, laptop };
+  }
+  const lower = (goalId: string, amountMinor: number, cookie: string, rowId = id()) =>
+    send("POST", `/api/savings-goals/${goalId}/lowered`, { id: rowId, amountMinor }, cookie);
+
+  it("lowers it by what is not there, with a dated line; Undo puts it back", async () => {
+    const { cookie, laptop } = await wrong();
+    const row = id();
+    expect((await lower(laptop.id, 2_000_000, cookie, row)).status).toBe(201);
+    expect(await goalsOf(cookie)).toMatchObject([
+      { startMinor: 5_000_000, movedMinor: 0, lowered: [{ id: row, amountMinor: 2_000_000, on: today() }] },
+    ]);
+    // Right now: nothing more to lower.
+    expect((await lower(laptop.id, 1, cookie)).status).toBe(400);
+    expect((await send("DELETE", `/api/goal-lowered/${row}`, undefined, cookie)).status).toBe(200);
+    expect((await goalsOf(cookie))[0]?.lowered).toEqual([]);
+    expect((await send("DELETE", `/api/goal-lowered/${row}`, undefined, cookie)).status).toBe(404);
+  });
+
+  it("never by more than is not there, and never a goal that is right", async () => {
+    const { cookie, laptop } = await wrong();
+    expect((await lower(laptop.id, 2_000_001, cookie)).status).toBe(400);
+    expect((await lower(laptop.id, 0, cookie)).status).toBe(400);
+    expect((await lower(id(), 1, cookie)).status).toBe(404);
+    const right = await wrong(3_000_000);
+    expect((await lower(right.laptop.id, 1, right.cookie)).status).toBe(400);
+    expect((await goalsOf(right.cookie))[0]?.lowered).toEqual([]);
+  });
+
+  it("counts every goal of the currency, stopped ones too", async () => {
+    const { cookie, laptop } = await wrong(4_000_000);
+    // Rs 30,000 held, the Laptop shows Rs 40,000; a stopped Trip holds Rs 20,000 more.
+    const trip = japan({ startMinor: 2_000_000 });
+    expect((await send("POST", "/api/savings-goals", trip, cookie)).status).toBe(201);
+    expect((await send("PATCH", `/api/savings-goals/${trip.id}`, { stopped: true }, cookie)).status).toBe(
+      200,
+    );
+    expect((await lower(laptop.id, 3_000_001, cookie)).status).toBe(400);
+    // At most what is left in the goal itself.
+    expect((await lower(trip.id, 2_000_001, cookie)).status).toBe(400);
+    expect((await lower(trip.id, 2_000_000, cookie)).status).toBe(201);
+    expect((await lower(laptop.id, 1_000_001, cookie)).status).toBe(400);
+    expect((await lower(laptop.id, 1_000_000, cookie)).status).toBe(201);
+  });
+
+  it("the lowered money can't be taken out of the goal again", async () => {
+    const { cookie, laptop } = await wrong();
+    expect((await lower(laptop.id, 2_000_000, cookie)).status).toBe(201);
+    const out = (amountMinor: number) =>
+      send(
+        "POST",
+        "/api/savings-movements",
+        { id: id(), kind: "take_out", amountMinor, goalId: laptop.id },
+        cookie,
+      );
+    expect((await out(3_000_001)).status).toBe(400);
+    expect((await out(3_000_000)).status).toBe(201);
+    // Already saved can't go below what was lowered and taken out.
+    const start = (startMinor: number) =>
+      send("PATCH", `/api/savings-goals/${laptop.id}`, { startMinor }, cookie);
+    expect((await start(4_999_999)).status).toBe(400);
+  });
+
+  it("deleting the goal deletes its lines", async () => {
+    const { cookie, laptop, id: userId } = await wrong();
+    expect((await lower(laptop.id, 2_000_000, cookie)).status).toBe(201);
+    expect((await send("DELETE", `/api/savings-goals/${laptop.id}`, undefined, cookie)).status).toBe(200);
+    const left = await env.DB.prepare("select count(*) as n from goal_lowered where user_id = ?")
+      .bind(userId)
+      .first<{ n: number }>();
+    expect(left?.n).toBe(0);
+  });
+});

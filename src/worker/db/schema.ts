@@ -471,6 +471,27 @@ export const savingsGoal = sqliteTable(
 );
 
 /**
+ * A savings goal lowered (SAB-133, spec 5): savings held less than the goals
+ * showed, and the user tapped the fix. It takes `amount_minor` off what is saved
+ * toward the goal and moves no money. Undo deletes it; it goes with its goal.
+ */
+export const goalLowered = sqliteTable(
+  "goal_lowered",
+  {
+    id: text("id").primaryKey(),
+    userId: ownerColumn(),
+    goalId: text("goal_id")
+      .notNull()
+      .references(() => savingsGoal.id, { onDelete: "cascade" }),
+    /** Above zero, in the goal's currency. */
+    amountMinor: integer("amount_minor").notNull(),
+    loweredOn: text("lowered_on").notNull(),
+    ...appTimestamps,
+  },
+  (t) => [index("goal_lowered_user_id_idx").on(t.userId)],
+);
+
+/**
  * A counting rate the user typed (item 15, spec 8): spending-currency units for
  * one salary-currency unit, as typed. The newest one counts. A conversion
  * (item 16) writes one too, with the conversion's id and rate, so the last

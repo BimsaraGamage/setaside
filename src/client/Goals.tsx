@@ -8,13 +8,17 @@ import {
   formatMoney,
   GOAL_SPEND_NOTE_MAX,
   type GoalStatus,
+  goalLowerMinor,
   goalSavedMinor,
   goalStatus,
+  goalsOverMinor,
   goalUnspentMinor,
   NAME_MAX,
+  nextGoalShareMinor,
   parseAmount,
   type SavingsGoalEntry,
   savingsTotal,
+  stillToPayMinor,
   todayView,
 } from "../money";
 import { api } from "./api";
@@ -53,6 +57,10 @@ const addSpend = (id: string, goalId: string, amountMinor: number, note: string,
     }),
   );
 const removeSpend = (id: string) => ok(api.api["savings-movements"][":id"].$delete({ param: { id } }));
+
+const lower = (id: string, goalId: string, amountMinor: number) =>
+  ok(api.api["savings-goals"][":id"].lowered.$post({ param: { id: goalId }, json: { id, amountMinor } }));
+const removeLowered = (id: string) => ok(api.api["goal-lowered"][":id"].$delete({ param: { id } }));
 
 /** Add, change, stop, start again and delete savings goals (SAB-68); each success shows a toast. */
 export function goalActions({ done }: Toaster) {
@@ -98,6 +106,16 @@ export function goalActions({ done }: Toaster) {
         }),
       );
     },
+    /** Lower a goal to what savings hold (SAB-133); it moves no money. Undo puts the goal back. */
+    lower: (g: Goal, amountMinor: number) => {
+      const id = newId();
+      return lower(id, g.id, amountMinor).then((ok) =>
+        done(ok, {
+          text: `${g.name} lowered by ${formatMoney(amountMinor, g.currency)}`,
+          undo: () => removeLowered(id),
+        }),
+      );
+    },
   };
 }
 
@@ -136,12 +154,19 @@ export function spentOf(data: Pick<Ready, "savings">, g: Pick<Goal, "id">) {
   return n;
 }
 
+/** What a goal was lowered by (SAB-133), all cycles, or only this cycle's. */
+function loweredOf(data: Pick<Ready, "cycle">, g: Pick<Goal, "lowered">, thisCycle = false) {
+  let n = 0;
+  for (const l of g.lowered ?? []) if (!thisCycle || l.on >= data.cycle.startedOn) n += l.amountMinor;
+  return n;
+}
+
 type GoalData = Pick<Ready, "commitments" | "cycle" | "savings">;
 
 /**
  * A goal as the money rules need it: moved toward it = earlier cycles' shares (from the server)
  * plus this cycle's, counted from this cycle's commitments and their payments, plus free money
- * sent to it (SAB-128); less take-outs from it (SAB-69).
+ * sent to it (SAB-128); less take-outs from it (SAB-69) and what it was lowered by (SAB-133).
  */
 export function goalEntry(data: GoalData, g: Goal): SavingsGoalEntry {
   const earlier = g.shares.filter((s) => s.cycleId !== data.cycle.id);
@@ -154,6 +179,7 @@ export function goalEntry(data: GoalData, g: Goal): SavingsGoalEntry {
       sentTo(data, g),
     takenOutMinor: takenOutOf(data, g),
     spentMinor: spentOf(data, g),
+    loweredMinor: loweredOf(data, g),
     shareCount: earlier.length + now.length,
   };
 }
@@ -174,6 +200,8 @@ export function statusOf(data: Ready, g: Goal, today: string): GoalStatus {
     takenOutNowMinor: takenOutOf(data, g, true),
     // Free money sent this cycle counts with this cycle's share (SAB-128).
     sentNowMinor: sentTo(data, g, true),
+    // Lowered this cycle: as a take-out, the next share grows (SAB-133).
+    loweredNowMinor: loweredOf(data, g, true),
   });
 }
 
@@ -222,8 +250,144 @@ function Bar({ saved, g }: { saved: number; g: Goal }) {
   );
 }
 
+/** The goals of one currency that show more than its savings hold (SAB-133). */
+interface GoalsOver {
+  currency: string;
+  /** What savings hold, never below zero. */
+  heldMinor: number;
+  /** How much more the goals show. */
+  overMinor: number;
+  /** Every goal that can be lowered, by how much, and its next share before and after. */
+  goals: { g: Goal; byMinor: number; toMinor: number; shareMinor: number; shareAfterMinor: number }[];
+}
+
+/**
+ * Goals that show more than savings hold, per currency (spec 5, SAB-133). Moves not sent yet
+ * raise a goal on this phone but not its savings, so they are left out: they never make a goal wrong.
+ */
+export function goalsOver(data: Ready): GoalsOver[] {
+  const sent = {
+    ...data,
+    commitments: data.commitments.map((c) =>
+      c.goalId ? { ...c, payments: c.payments.filter((p) => !p.unsent) } : c,
+    ),
+  };
+  const entries = data.goals.map((g) => ({ g, entry: goalEntry(sent, g) }));
+  return [...new Set(data.goals.map((g) => g.currency))].flatMap((currency) => {
+    const heldMinor = Math.max(0, savingsTotal(data.savings, currency));
+    const overMinor = goalsOverMinor(
+      entries.map((e) => e.entry),
+      currency,
+      heldMinor,
+    );
+    if (overMinor === 0) return [];
+    const goals = entries.flatMap(({ g, entry }) => {
+      const byMinor = g.currency === currency ? goalLowerMinor(entry, overMinor) : 0;
+      if (byMinor === 0) return [];
+      // As the screen shows it, unsent moves included.
+      const shown = goalEntry(data, g);
+      const at = {
+        startedOn: data.cycle.expectedSalaryOn,
+        usualPayDay: data.settings.usualPayDay,
+        stillMinor: sharesNow(data, g).reduce((n, c) => (c.state === "open" ? n + stillToPayMinor(c) : n), 0),
+      };
+      return [
+        {
+          g,
+          byMinor,
+          toMinor: goalSavedMinor(shown) - byMinor,
+          shareMinor: nextGoalShareMinor(shown, at),
+          shareAfterMinor: nextGoalShareMinor(
+            { ...shown, loweredMinor: (shown.loweredMinor ?? 0) + byMinor },
+            at,
+          ),
+        },
+      ];
+    });
+    return [{ currency, heldMinor, overMinor, goals }];
+  });
+}
+
+/** "Savings hold only Rs 50,000. This goal shows Rs 20,000 that is not there." */
+function overText(o: GoalsOver, goal: string) {
+  const over = formatMoney(o.overMinor, o.currency);
+  return o.goals.length === 1
+    ? `Savings hold only ${formatMoney(o.heldMinor, o.currency)}. ${goal} shows ${over} that is not there.`
+    : `Your goals show ${over} more than your savings, which hold ${formatMoney(o.heldMinor, o.currency)}.`;
+}
+
+/**
+ * Goals that show too much (spec 10, SAB-133): by how much, and one button a goal that lowers it,
+ * with its next share before the tap. On a goal's page only that goal's button. Nothing changes by itself.
+ */
+function GoalsOverFix({ data, actions, goalId }: { data: Ready; actions: GoalActions; goalId?: string }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return goalsOver(data).map((o) => {
+    const rows = o.goals.filter((r) => !goalId || r.g.id === goalId);
+    if (rows.length === 0) return null;
+    const money = (n: number) => formatMoney(n, o.currency);
+    return (
+      <div key={o.currency} className="stack" role="alert" data-testid="goals-over">
+        <p className="small bad">{overText(o, goalId ? "This goal" : (rows[0]?.g.name ?? ""))}</p>
+        {rows.map((r) => (
+          <div key={r.g.id} className="stack">
+            {(r.shareMinor > 0 || r.shareAfterMinor > 0) && (
+              <p className="tiny mute" data-testid="goals-over-share">
+                {r.shareMinor === r.shareAfterMinor
+                  ? `Its next share stays ${money(r.shareMinor)}.`
+                  : `Its next share then goes from ${money(r.shareMinor)} to ${money(r.shareAfterMinor)}.`}
+              </p>
+            )}
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setFailed(!(await actions.lower(r.g, r.byMinor)));
+                setBusy(false);
+              }}
+            >
+              Set {r.g.name} to {money(r.toMinor)}
+            </button>
+          </div>
+        ))}
+        {goalId && o.goals.length > 1 && <p className="tiny mute">Or lower another goal in Savings.</p>}
+        {failed && <p className="error">Not saved. Check the connection and try again.</p>}
+      </div>
+    );
+  });
+}
+
+/** Today (SAB-133): one line a currency when its goals show more than savings hold; opens the fix. */
+export function TodayGoalsOver({ data }: { data: Ready }) {
+  return goalsOver(data).map((o) => {
+    const only = o.goals.length === 1 ? o.goals[0]?.g : undefined;
+    return (
+      <a
+        key={o.currency}
+        className="li tap link"
+        href={only ? `#Goal/${only.id}` : "#Savings"}
+        data-testid="today-goals-over"
+      >
+        <span className="grow">
+          <span className="bad">
+            {only?.name ?? "Your goals"} {only ? "shows" : "show"} {formatMoney(o.overMinor, o.currency)} that
+            is not in savings
+          </span>
+          <span className="tiny mute block">
+            Savings hold only {formatMoney(o.heldMinor, o.currency)}. Open to fix it.
+          </span>
+        </span>
+        <span className="small mute">›</span>
+      </a>
+    );
+  });
+}
+
 /** Money › Savings: the Goals list (+ New goal), each with progress, a bar, the by date and its status. */
-export function GoalsCard({ data }: { data: Ready }) {
+export function GoalsCard({ data, actions }: { data: Ready; actions: GoalActions }) {
   const today = useToday(data.settings.homeTimeZone);
   return (
     <section className="card" aria-labelledby="goals-h">
@@ -238,6 +402,7 @@ export function GoalsCard({ data }: { data: Ready }) {
       {data.goals.length === 0 && (
         <p className="tiny mute">Save up for something by a day: each salary day sets aside a fair share.</p>
       )}
+      <GoalsOverFix data={data} actions={actions} />
       {data.goals.map((g) => {
         const entry = goalEntry(data, g);
         const saved = goalSavedMinor(entry);
@@ -460,11 +625,27 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
   const saved = goalSavedMinor(entry);
   const takenOut = entry.takenOutMinor ?? 0;
   const spent = entry.spentMinor ?? 0;
+  const lowered = entry.loweredMinor ?? 0;
   const left = goalUnspentMinor(entry);
-  // Its spends, take-outs and free money sent to it, newest first (`data.savings` is newest first).
-  const outs = data.savings.filter(
-    (l) => l.goalId === g.id && ["goal_spend", "take_out", "from_free"].includes(l.kind),
-  );
+  // Its spends, take-outs, free money sent to it and the times it was lowered (SAB-133), newest first.
+  const outs = [
+    ...(g.lowered ?? []).map((l) => ({
+      ...l,
+      amountMinor: -l.amountMinor,
+      text: `${formatMoney(l.amountMinor, g.currency)} no longer in savings`,
+    })),
+    ...data.savings
+      .filter((l) => l.goalId === g.id && ["goal_spend", "take_out", "from_free"].includes(l.kind))
+      .map((l) => ({
+        ...l,
+        text:
+          l.kind === "goal_spend"
+            ? (l.note ?? "Spent")
+            : l.kind === "from_free"
+              ? "From free money"
+              : "Taken out",
+      })),
+  ].sort((a, b) => (a.on < b.on ? 1 : a.on > b.on ? -1 : 0));
   const status = statusOf(data, g, today);
   const changed =
     fields.name !== g.name || targetMinor !== g.targetMinor || byOn !== g.byOn || startMinor !== g.startMinor;
@@ -498,6 +679,7 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
             {formatMoney(entry.takenOutMinor ?? 0, g.currency)} taken out of it
           </p>
         )}
+        <GoalsOverFix data={data} actions={actions} goalId={g.id} />
         <GoalPutToward data={data} goalId={g.id} />
         {left > 0 && (
           <a className="btn link" href={`#GoalSpend/${g.id}`}>
@@ -522,6 +704,12 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
             <b className="small">{formatMoney(takenOut, g.currency)}</b>
           </div>
         )}
+        {lowered > 0 && (
+          <div className="li" data-testid="goal-lowered">
+            <span className="grow">No longer in savings</span>
+            <b className="small">{formatMoney(lowered, g.currency)}</b>
+          </div>
+        )}
         <div className="li" data-testid="goal-spent">
           <span className="grow">Spent</span>
           <b className="small">{formatMoney(spent, g.currency)}</b>
@@ -535,13 +723,7 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
             <span className="date">
               <b>{dayLabel(l.on)}</b>
             </span>
-            <span className="grow">
-              {l.kind === "goal_spend"
-                ? (l.note ?? "Spent")
-                : l.kind === "from_free"
-                  ? "From free money"
-                  : "Taken out"}
-            </span>
+            <span className="grow">{l.text}</span>
             {l.amountMinor > 0 ? (
               <b className="small">+{formatMoney(l.amountMinor, g.currency)}</b>
             ) : (

@@ -21,7 +21,7 @@ import type { SignedIn } from "./user-check";
  * - D1 caps bound values at 100 a statement: read by subquery, never `in (...ids)`.
  * - Every later read added to Today goes into this same batch (and its row type
  *   into `TodayRows`), not a query of its own. A batch counts each statement
- *   against the 50 queries a request on the free plan; this is 33 (was ~40).
+ *   against the 50 queries a request on the free plan; this is 34 (was ~40).
  */
 const CUR = `with cur as (select id, created_at from cycle where user_id = ?1 order by started_on desc, created_at desc limit 1)`;
 const LAST = `with last as (select id from cycle where user_id = ?1 order by started_on desc, created_at desc limit 1 offset 1)`;
@@ -210,6 +210,9 @@ const SQL = {
     from commitment k join cycle y on y.id = k.cycle_id
     where k.user_id = ?1 and y.user_id = ?1 and k.goal_id is not null
     order by y.started_on desc, k.created_at, k.id`,
+  // Each time a goal was lowered to what savings hold (SAB-133).
+  goalLowered: `select id, goal_id as goalId, amount_minor as amountMinor, lowered_on as "on"
+    from goal_lowered where user_id = ?1 order by lowered_on desc, created_at desc, id`,
   // Places with the balance last typed (ticket SAB-50) and what the entries saved since it was typed
   // moved (SAB-51; money out is below zero), all in one statement.
   places: `select p.id, p.name, p.currency, p.kind, p.archived, p.alert_below_minor as alertBelowMinor,
@@ -331,6 +334,7 @@ export interface TodayRows {
   splits: Omit<typeof split.$inferSelect, "userId" | "createdAt" | "updatedAt">;
   goals: Row<GoalRows["goals"][number], "stopped">;
   goalShares: GoalRows["shares"][number];
+  goalLowered: GoalRows["lowered"][number];
   places: {
     id: string;
     name: string;

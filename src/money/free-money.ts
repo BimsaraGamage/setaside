@@ -136,7 +136,10 @@ export function afterFreeSend<
 
 /** How much more a goal can take: still to save, less what its open shares set aside already. */
 export function goalRoomMinor(
-  g: Pick<SavingsGoalEntry, "startMinor" | "movedMinor" | "takenOutMinor" | "targetMinor" | "stopped">,
+  g: Pick<
+    SavingsGoalEntry,
+    "startMinor" | "movedMinor" | "takenOutMinor" | "loweredMinor" | "targetMinor" | "stopped"
+  >,
   shareStillMinor: Minor,
 ): Minor {
   return g.stopped ? 0 : Math.max(0, goalLeftMinor(g) - shareStillMinor);

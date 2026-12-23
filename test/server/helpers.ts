@@ -51,6 +51,7 @@ export async function seedEveryTable(ownerId: string, endpoint: string) {
   const px = crypto.randomUUID();
   const pd = crypto.randomUUID();
   const plc = crypto.randomUUID();
+  const goal = crypto.randomUUID();
   const now = Date.now();
   await env.DB.batch([
     env.DB.prepare(
@@ -129,7 +130,10 @@ export async function seedEveryTable(ownerId: string, endpoint: string) {
     ).bind(crypto.randomUUID(), ownerId, plc, plc, now, now),
     env.DB.prepare(
       "insert into savings_goal (id, user_id, name, currency, target_minor, by_on, start_minor, stopped, created_at, updated_at) values (?, ?, 'Trip to Japan', 'LKR', 60000000, '2027-06-01', 0, 0, ?, ?)",
-    ).bind(crypto.randomUUID(), ownerId, now, now),
+    ).bind(goal, ownerId, now, now),
+    env.DB.prepare(
+      "insert into goal_lowered (id, user_id, goal_id, amount_minor, lowered_on, created_at, updated_at) values (?, ?, ?, 100000, '2026-11-12', ?, ?)",
+    ).bind(crypto.randomUUID(), ownerId, goal, now, now),
     env.DB.prepare(
       "insert into push_subscription (id, user_id, endpoint, p256dh, auth, created_at, updated_at) values (?, ?, ?, 'p', 'a', ?, ?)",
     ).bind(crypto.randomUUID(), ownerId, endpoint, now, now),

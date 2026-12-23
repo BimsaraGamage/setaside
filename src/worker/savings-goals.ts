@@ -1,8 +1,15 @@
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import * as z from "zod";
-import { checkSavingsGoal, goalLeftMinor, goalSavedMinor, savingsTotal } from "../money";
-import { commitment, savingsGoal } from "./db/schema";
+import {
+  checkSavingsGoal,
+  goalLeftMinor,
+  goalLowerMinor,
+  goalSavedMinor,
+  goalsOverMinor,
+  savingsTotal,
+} from "../money";
+import { commitment, goalLowered, savingsGoal } from "./db/schema";
 import { json } from "./json";
 import { SAVINGS_READS, type SavingsReadRows, savingsLinesFrom } from "./savings";
 import type { Bit } from "./today-read";
@@ -31,6 +38,14 @@ export interface GoalShareLine {
   coveredMinor: number;
 }
 
+/** One time a goal was lowered to what savings hold (SAB-133), any cycle. */
+export interface GoalLoweredLine {
+  id: string;
+  goalId: string;
+  amountMinor: number;
+  on: string;
+}
+
 /** The rows Today's one read gives for goals. */
 export interface GoalRows {
   goals: {
@@ -43,6 +58,7 @@ export interface GoalRows {
     stopped: boolean;
   }[];
   shares: GoalShareLine[];
+  lowered: GoalLoweredLine[];
 }
 
 /** One goal as D1 gives it (`stopped` 0 or 1). */
@@ -53,10 +69,12 @@ export type GoalLine = GoalRows["goals"][number] & {
   movedMinor: number;
   shareCount: number;
   shares: GoalShareLine[];
+  /** When it was lowered (SAB-133), newest first. */
+  lowered: GoalLoweredLine[];
 };
 
 /** Goal lines from Today's rows: moved = what its shares' payments cover, all cycles. */
-export function goalLinesOf(goals: GoalRows["goals"], shares: GoalShareLine[]): GoalLine[] {
+export function goalLinesOf({ goals, shares, lowered }: GoalRows): GoalLine[] {
   return goals.map((g) => {
     const mine = shares
       .filter((s) => s.goalId === g.id)
@@ -66,6 +84,7 @@ export function goalLinesOf(goals: GoalRows["goals"], shares: GoalShareLine[]): 
       movedMinor: mine.reduce((n, s) => n + s.coveredMinor, 0),
       shareCount: mine.length,
       shares: mine,
+      lowered: lowered.filter((l) => l.goalId === g.id),
     };
   });
 }
@@ -99,6 +118,8 @@ const changeGoal = z
   })
   .partial();
 
+const newLowered = z.object({ id: z.uuid(), amountMinor: z.number().int().positive() });
+
 /** What is saved toward a goal `g` (`GOAL_SAVED`), as columns: salary day reads several goals at once. */
 export const GOAL_SAVED_COLUMNS = `g.currency, g.start_minor as startMinor,
     (select coalesce(sum(case when p.currency = k.currency then p.amount_minor
@@ -110,16 +131,22 @@ export const GOAL_SAVED_COLUMNS = `g.currency, g.start_minor as startMinor,
     (select coalesce(sum(-m.amount_minor), 0) from savings_movement m
       where m.user_id = ?1 and m.goal_id = g.id and m.kind = 'take_out') as takenOutMinor,
     (select coalesce(sum(-m.amount_minor), 0) from savings_movement m
-      where m.user_id = ?1 and m.goal_id = g.id and m.kind = 'goal_spend') as spentMinor`;
+      where m.user_id = ?1 and m.goal_id = g.id and m.kind = 'goal_spend') as spentMinor,
+    (select coalesce(sum(w.amount_minor), 0) from goal_lowered w
+      where w.user_id = ?1 and w.goal_id = g.id) as loweredMinor`;
 
 /**
  * One of the user's goals with what is saved toward it (SAB-69), as one statement for
  * `readForWrite` (SAB-73: Drizzle reads one after another took goal delete to 16 ms
  * live): already saved, what its shares' payments cover (spec 5: saved toward it, less
- * already saved) and free money sent to it (SAB-128), and what take-outs from it took, all cycles. `?2` is the goal id.
+ * already saved) and free money sent to it (SAB-128), what take-outs from it
+ * took and what it was lowered by (SAB-133), all cycles. `?2` is the goal id.
  */
 export const GOAL_SAVED = `select ${GOAL_SAVED_COLUMNS}
   from savings_goal g where g.user_id = ?1 and g.id = ?2`;
+
+/** Every goal with what is saved toward it, stopped ones too: what the goals hold together (SAB-133). */
+const GOALS_SAVED = `select g.id, ${GOAL_SAVED_COLUMNS} from savings_goal g where g.user_id = ?1`;
 
 /** A `GOAL_SAVED` row; `spentMinor` is what goal spends from it spent (SAB-75). */
 export interface GoalSavedRow {
@@ -128,20 +155,22 @@ export interface GoalSavedRow {
   movedMinor: number;
   takenOutMinor: number;
   spentMinor: number;
+  loweredMinor: number;
 }
 
 /** The goal `GOAL_SAVED` read, sums as numbers; undefined when it is not the user's. */
 export function goalSavedOf(rows: GoalSavedRow[]): GoalSavedRow | undefined {
   const g = rows[0];
-  return (
-    g && {
-      ...g,
-      movedMinor: Number(g.movedMinor),
-      takenOutMinor: Number(g.takenOutMinor),
-      spentMinor: Number(g.spentMinor),
-    }
-  );
+  return g && numbers(g);
 }
+
+const numbers = <G extends GoalSavedRow>(g: G): G => ({
+  ...g,
+  movedMinor: Number(g.movedMinor),
+  takenOutMinor: Number(g.takenOutMinor),
+  spentMinor: Number(g.spentMinor),
+  loweredMinor: Number(g.loweredMinor),
+});
 
 /**
  * Savings goals (ticket SAB-68, spec 5): add (with its first share set aside at
@@ -223,7 +252,7 @@ export const savingsGoals = new Hono<SignedIn>()
       keepByOn: old.byOn,
     });
     // Already saved can't go below what take-outs from it took and spends from it spent, less its
-    // moves (SAB-69, SAB-75): left in it never goes below zero.
+    // moves (SAB-69, SAB-75), and what it was lowered by (SAB-133): left in it never goes below zero.
     const goal = goalSavedOf(saved);
     if (b.startMinor !== undefined && !problems.includes("start") && goal) {
       if (goalSavedMinor({ ...goal, startMinor: next.startMinor }) - goal.spentMinor < 0)
@@ -259,7 +288,43 @@ export const savingsGoals = new Hono<SignedIn>()
       db
         .delete(commitment)
         .where(and(mine(commitment), eq(commitment.goalId, id), eq(commitment.cycleId, now.cycle.id))),
+      // The times it was lowered cascade with it (SAB-133).
       db.delete(savingsGoal).where(where),
     ]);
+    return c.json({ ok: true as const });
+  })
+  // Lower a goal (SAB-133, spec 5): only by what the goals of its currency show and savings do not hold.
+  .post("/savings-goals/:id/lowered", json(newLowered), async (c) => {
+    const { db, userId } = c.var;
+    const b = c.req.valid("json");
+    const goalId = c.req.param("id");
+    const { now, saved, ...r } = await readForWrite<
+      SavingsReadRows & { saved: (GoalSavedRow & { id: string })[] }
+    >(c, { ...SAVINGS_READS, saved: [GOALS_SAVED] });
+    const goals = saved.map(numbers);
+    const goal = goals.find((g) => g.id === goalId);
+    if (!now || !goal) return c.json({ error: "not_found" as const }, 404);
+    const total = savingsTotal(savingsLinesFrom(r, now.settings.spendingCurrency), goal.currency);
+    if (b.amountMinor > goalLowerMinor(goal, goalsOverMinor(goals, goal.currency, total))) {
+      return c.json({ error: "invalid" as const, problems: ["amount"] }, 400);
+    }
+    try {
+      await db
+        .insert(goalLowered)
+        .values({ id: b.id, userId, goalId, amountMinor: b.amountMinor, loweredOn: now.today });
+    } catch {
+      // The id is already in use.
+      return c.json({ error: "conflict" as const }, 409);
+    }
+    return c.json({ ok: true as const }, 201);
+  })
+  // Its Undo: the goal shows what it did before.
+  .delete("/goal-lowered/:id", async (c) => {
+    const { db, mine } = c.var;
+    const gone = await db
+      .delete(goalLowered)
+      .where(and(mine(goalLowered), eq(goalLowered.id, c.req.param("id"))))
+      .returning({ id: goalLowered.id });
+    if (!gone.length) return c.json({ error: "not_found" as const }, 404);
     return c.json({ ok: true as const });
   });

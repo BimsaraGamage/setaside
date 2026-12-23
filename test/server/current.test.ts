@@ -440,6 +440,12 @@ async function seedFullMonth(userId: string, p: string) {
     stopped: 1,
     created_at: T0 + 1,
   });
+  add("goal_lowered", {
+    id: id("lowered-japan"),
+    goal_id: id("goal-japan"),
+    amount_minor: 40_000,
+    lowered_on: "2026-11-05",
+  });
   commit("k-l-japan", L, "Trip to Japan", "savings", "LKR", 8_000_000, "2026-10-25", {
     goal_id: id("goal-japan"),
     state: "finished",

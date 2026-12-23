@@ -219,10 +219,11 @@ export async function currentData(c: TodayReader) {
     // Split bills, all cycles (SAB-100): "part of <what>" on their entries, and People's split view.
     splits: now(r.splits),
     // Savings goals with what is moved toward each and their shares, all cycles (SAB-68).
-    goals: goalLinesOf(
-      now(r.goals).map((g) => ({ ...g, stopped: bool(g.stopped) })),
-      r.goalShares,
-    ),
+    goals: goalLinesOf({
+      goals: now(r.goals).map((g) => ({ ...g, stopped: bool(g.stopped) })),
+      shares: r.goalShares,
+      lowered: r.goalLowered,
+    }),
     // Places in list order, each with the balance last typed and when (ticket SAB-50).
     places: now(r.places).map((p) => ({ ...p, archived: bool(p.archived) })),
     // This cycle's conversions (item 16): free money and Change dollars' list.

@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { signInFreshToToday } from "./helpers";
+import { expect, type Page, test } from "@playwright/test";
+import { keepForOffline, signInFreshToToday } from "./helpers";
 
 // Savings goals (ticket SAB-68, spec 5 and 10). A fresh demo user of its own: free money starts at Rs 90,000.
 
@@ -162,4 +162,120 @@ test("move a goal's share to savings: its progress grows and it can no longer be
   await page.getByRole("link", { name: "← Back" }).click();
   await tabs.getByRole("link", { name: "Today" }).click();
   await expect(page.getByTestId("free-money")).toHaveText(freeBefore);
+});
+
+// SAB-133: goals never show more than savings hold; one tap lowers one, with Undo.
+
+/** Money put in savings, then goals that hold it from the start (`startMinor`), with no share yet. */
+async function savingsAndGoals(page: Page, putInMinor: number, goals: Record<string, number>) {
+  const put = { id: crypto.randomUUID(), kind: "put_in", amountMinor: putInMinor };
+  expect((await page.request.post("/api/savings-movements", { data: put })).ok()).toBe(true);
+  for (const [name, startMinor] of Object.entries(goals)) {
+    const goal = {
+      id: crypto.randomUUID(),
+      name,
+      targetMinor: 20_000_000,
+      byOn: "2999-01-01",
+      startMinor,
+    };
+    expect((await page.request.post("/api/savings-goals", { data: goal })).ok()).toBe(true);
+  }
+}
+
+/** Take out of savings, "Not from a goal". */
+async function takeOut(page: Page, amount: string) {
+  await page.goto("/#SavingsMove/take_out");
+  await page.getByLabel("Amount (LKR)").fill(amount);
+  await page.getByRole("button", { name: "Take out", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("taken out of savings");
+}
+
+test("a goal that shows more than savings hold says so; one tap lowers it, with Undo", async ({ page }) => {
+  await signInFreshToToday(page);
+  await savingsAndGoals(page, 7_000_000, { Laptop: 7_000_000 });
+  await page.reload();
+  // Right: nothing says otherwise.
+  await expect(page.getByTestId("free-money")).toBeVisible();
+  await expect(page.getByTestId("today-goals-over")).toHaveCount(0);
+
+  await takeOut(page, "20000");
+  // Savings says it too, with the same button.
+  await expect(page.getByTestId("goals-over")).toContainText(
+    "Savings hold only Rs 50,000. Laptop shows Rs 20,000 that is not there.",
+  );
+  await expect(page.getByRole("button", { name: "Set Laptop to Rs 50,000" })).toBeVisible();
+
+  // Today's line opens the goal; its next share is shown before the tap.
+  await page.goto("/#Today");
+  await expect(page.getByTestId("today-goals-over")).toContainText(
+    "Laptop shows Rs 20,000 that is not in savings",
+  );
+  await page.getByTestId("today-goals-over").click();
+  await expect(page.getByTestId("goal-progress")).toHaveText("Rs 70,000 of Rs 200,000");
+  await expect(page.getByTestId("goals-over")).toContainText(
+    "Savings hold only Rs 50,000. This goal shows Rs 20,000 that is not there.",
+  );
+  await expect(page.getByTestId("goals-over-share")).toContainText("Its next share");
+  await page.getByRole("button", { name: "Set Laptop to Rs 50,000" }).click();
+  await expect(page.getByRole("status")).toContainText("Laptop lowered by Rs 20,000");
+  await expect(page.getByTestId("goal-progress")).toHaveText("Rs 50,000 of Rs 200,000");
+  await expect(page.getByTestId("goals-over")).toHaveCount(0);
+  await expect(page.getByTestId("goal-out")).toContainText("Rs 20,000 no longer in savings");
+  await expect(page.getByTestId("goal-left")).toContainText("Rs 50,000");
+
+  // Undo puts the goal, and the warning, back.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByTestId("goal-progress")).toHaveText("Rs 70,000 of Rs 200,000");
+  await expect(page.getByTestId("goals-over")).toBeVisible();
+  await expect(page.getByTestId("goal-out")).toHaveCount(0);
+});
+
+test("several goals that show too much: one button each in Savings, until they are right", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  await savingsAndGoals(page, 7_000_000, { Laptop: 5_500_000, Trip: 1_500_000 });
+  await page.reload();
+  await expect(page.getByTestId("free-money")).toBeVisible();
+  await takeOut(page, "20000");
+  const over = page.getByTestId("goals-over");
+  await expect(over).toContainText("Your goals show Rs 20,000 more than your savings, which hold Rs 50,000.");
+  await expect(over.getByRole("button")).toHaveText(["Set Laptop to Rs 35,000", "Set Trip to Rs 0"]);
+  await over.getByRole("button", { name: "Set Trip to Rs 0" }).click();
+  await expect(over).toContainText("Laptop shows Rs 5,000 that is not there");
+  await over.getByRole("button", { name: "Set Laptop to Rs 50,000" }).click();
+  await expect(over).toHaveCount(0);
+  await page.goto("/#Today");
+  await expect(page.getByTestId("free-money")).toBeVisible();
+  await expect(page.getByTestId("today-goals-over")).toHaveCount(0);
+});
+
+test.describe("offline", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  test("a share moved offline, not sent yet, never makes its goal look wrong", async ({ page, context }) => {
+    await signInFreshToToday(page);
+    const share = { id: crypto.randomUUID(), plannedMinor: 1_000_000 };
+    const goal = {
+      id: crypto.randomUUID(),
+      name: "Laptop",
+      targetMinor: 20_000_000,
+      byOn: "2999-01-01",
+      share,
+    };
+    expect((await page.request.post("/api/savings-goals", { data: goal })).ok()).toBe(true);
+    await keepForOffline(page);
+    await page.goto(`/#Pay/${share.id}`);
+    await expect(page.getByRole("button", { name: "Move", exact: true })).toBeVisible();
+    await context.setOffline(true);
+    await page.getByRole("button", { name: "Move", exact: true }).click();
+    await expect(page.getByRole("status")).toContainText("saved on this phone");
+    await page.goto(`/#Goal/${goal.id}`);
+    await expect(page.getByTestId("goal-progress")).toHaveText("Rs 10,000 of Rs 200,000");
+    await expect(page.getByTestId("goals-over")).toHaveCount(0);
+    await context.setOffline(false);
+    await expect(page.getByTestId("offline")).toHaveCount(0);
+    await expect(page.getByTestId("goal-progress")).toHaveText("Rs 10,000 of Rs 200,000");
+    await expect(page.getByTestId("goals-over")).toHaveCount(0);
+  });
 });

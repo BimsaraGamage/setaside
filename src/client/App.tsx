@@ -375,7 +375,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
         {tab === "SalaryDay" && <SalaryDayPage key={ready.cycle.id} data={ready} actions={salaryDay} />}
         {tab === "Money" && <Money data={ready} />}
         {tab === "Spends" && <SpendsPage data={ready} onOpen={edit} byPot={id === "pots"} />}
-        {tab === "Savings" && <SavingsPage data={ready} />}
+        {tab === "Savings" && <SavingsPage data={ready} goals={goals} />}
         {tab === "UseFreeMoney" && (
           <UseFreeMoneyPage key={id ?? "any"} data={ready} start={goal} startCurrency={id} actions={free} />
         )}
