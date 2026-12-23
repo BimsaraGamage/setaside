@@ -17,7 +17,8 @@ const keepFiles = ts.transpile(readFileSync("src/client/keep-files.ts", "utf8"),
   target: ts.ScriptTarget.ES2022,
   module: ts.ModuleKind.ESNext,
 });
-const guard = readFileSync("index.html", "utf8").match(/<script>[\s\S]*?<\/script>/)?.[0] ?? "";
+const html = readFileSync("index.html", "utf8");
+const guard = html.slice(html.indexOf("<script>"), html.indexOf("</script>") + "</script>".length);
 
 const css = (r: Release) => `/assets/index-${r}.css`;
 const js = (r: Release) => `/assets/index-${r}.js`;
