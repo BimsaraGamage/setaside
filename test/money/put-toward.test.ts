@@ -115,10 +115,52 @@ describe("not enough on the Move page (putToward), by the app's count alone", ()
             return freeIn(e, D) >= 0 && freeMoney(e) >= 0;
           };
           if (can > 0) expect(covered(can)).toBe(true);
-          if (can < want) expect(covered(can + 1)).toBe(false);
+          // Nothing to offer: not even one whole dollar is spare, or all of a share smaller than that.
+          if (can < want) expect(covered(can > 0 ? can + 1 : Math.min(want, 1_00))).toBe(false);
         },
       ),
     );
+  });
+});
+
+describe("an amount too small to be worth a move (putToward, SAB-141)", () => {
+  /** A dollar share, no rupees held, and a rupee bill that needs all but `spare` of the $300. */
+  const spareOf = (spare: number, share: FreeCommitment) =>
+    putToward(
+      {
+        entries: two(0, 300_00, { commitments: [share, bill((300_00 - spare) * 300)] }),
+        savings: [],
+        cards: [],
+      },
+      share,
+      [],
+    );
+  const usdShare = (minor: number) => bill(minor, { currency: D, kind: "savings" });
+
+  it("under one whole unit: nothing goes now, and all of the share stays", () => {
+    const p = spareOf(5, usdShare(250_00));
+    expect(p).toMatchObject({ nowMinor: 0, staysMinor: 250_00 });
+    // The working still adds up to the few cents.
+    expect(p.steps.reduce((t, s) => t + s.minor, 0)).toBe(5);
+    expect(spareOf(99, usdShare(250_00)).nowMinor).toBe(0);
+  });
+
+  it("one whole unit or more: offered as it is", () => {
+    expect(spareOf(1_00, usdShare(250_00)).nowMinor).toBe(1_00);
+    expect(spareOf(1_05, usdShare(250_00)).nowMinor).toBe(1_05);
+  });
+
+  it("a few cents that finish the share: offered", () => {
+    expect(spareOf(5, usdShare(5))).toMatchObject({ nowMinor: 5, staysMinor: 0 });
+    expect(spareOf(5, usdShare(6)).nowMinor).toBe(0);
+    const almost = { ...usdShare(250_00), payments: [{ amountMinor: 249_95, paidOn: TODAY, currency: D }] };
+    expect(spareOf(249_95 + 5, almost as FreeCommitment)).toMatchObject({ stillMinor: 5, nowMinor: 5 });
+  });
+
+  it("the spending currency by the same rule", () => {
+    const share = bill(5_000_000, { kind: "savings" });
+    expect(movableNowMinor(base({ commitments: [share, bill(9_999_950)] }), share)).toBe(0);
+    expect(movableNowMinor(base({ commitments: [share, bill(9_999_900)] }), share)).toBe(1_00);
   });
 });
 
@@ -218,7 +260,9 @@ describe("against what the places really hold (putToward)", () => {
           const held = heldOf(rs, usd, [bill(rb), bill(db, { currency: D })]);
           const p = put(held, [place(D, dp), place(C, rp)]);
           const sum = p.steps.reduce((t, s) => t + s.minor, 0);
-          expect(p.nowMinor).toBe(Math.min(p.stillMinor, Math.max(0, sum)));
+          const can = Math.min(p.stillMinor, Math.max(0, sum));
+          // Under a dollar that does not finish the share is not offered (SAB-141).
+          expect(p.nowMinor).toBe(can < 1_00 && can < p.stillMinor ? 0 : can);
           expect(p.nowMinor + p.staysMinor).toBe(p.stillMinor);
           expect(p.nowMinor).toBeLessThanOrEqual(dp);
           expect(p.nowMinor).toBeLessThanOrEqual(putToward(held, share, []).nowMinor);
