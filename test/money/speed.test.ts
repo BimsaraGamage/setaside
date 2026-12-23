@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   type CycleEntries,
@@ -280,8 +280,8 @@ describe("speed and verdict hold for any cycle (spec 16)", () => {
       { pots: e.pots.map((a, i) => pot(`p${i}`, a)) },
     );
 
-  it("speed never counts more than the free-money spends of the finished days, nor below zero", () => {
-    fc.assert(
+  it("speed never counts more than the free-money spends of the finished days, nor below zero", async () => {
+    await fc.assert(
       fc.property(entries, (e) => {
         const c = build(e);
         const s = speedNow(c, TODAY) as Speed;
@@ -294,8 +294,8 @@ describe("speed and verdict hold for any cycle (spec 16)", () => {
     );
   });
 
-  it("marking a spend one-off never raises the speed", () => {
-    fc.assert(
+  it("marking a spend one-off never raises the speed", async () => {
+    await fc.assert(
       fc.property(entries, fc.nat(), (e, pick) => {
         if (e.spends.length === 0) return true;
         const c = build(e);
@@ -310,8 +310,8 @@ describe("speed and verdict hold for any cycle (spec 16)", () => {
     );
   });
 
-  it("On track means free money lasts; Runs out is always before the expected salary day", () => {
-    fc.assert(
+  it("On track means free money lasts; Runs out is always before the expected salary day", async () => {
+    await fc.assert(
       fc.property(entries, (e) => {
         const v = todayView(build(e), TODAY).verdict;
         if (v.kind === "runs_out") return v.on >= TODAY && v.on < SALARY;

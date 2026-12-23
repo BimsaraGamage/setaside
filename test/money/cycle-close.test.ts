@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   broughtIn,
@@ -123,9 +123,9 @@ describe("the leftover (spec 6: free money left + unused pot money + dropped com
     expect(leftoverOf(entries, []).leftoverMinor).toBe(-400_000);
   });
 
-  it("whatever the choices, leftover + carried = free money + pots + every unpaid one's still to pay", () => {
+  it("whatever the choices, leftover + carried = free money + pots + every unpaid one's still to pay", async () => {
     const choice = fc.constantFrom("paid" as const, "carry" as const, "drop" as const);
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(fc.tuple(fc.integer({ min: 1, max: 5_000_000 }), choice), { maxLength: 6 }),
         fc.integer({ min: 0, max: 20_000_000 }),

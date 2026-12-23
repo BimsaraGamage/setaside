@@ -153,6 +153,14 @@ h3 + .li {
   display: flex;
   gap: 0.75rem;
 }
+/* A choice group has no box of the browser's own (a card's box comes from .card), and may shrink to its card,
+   so its row wraps on phones. */
+fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
 .field {
   display: grid;
   gap: 0.35rem;
@@ -387,6 +395,10 @@ a.btn.link {
   display: inline-flex;
   align-items: center;
 }
+/* Pages lay their parts out in a grid, which would stretch Back to the full width. */
+a.btn.back {
+  justify-self: start;
+}
 main.page {
   padding-bottom: calc(2rem + env(safe-area-inset-bottom));
 }
@@ -545,17 +557,6 @@ header.top {
 a.btn.link.grow,
 .sheet a.btn.link {
   justify-content: center;
-}
-fieldset.card {
-  margin: 0;
-  min-width: 0;
-}
-/* A choice group (fieldset) sits flush in its card and may shrink to it, so its row wraps on phones. */
-fieldset.stack {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
 }
 .row.wrap {
   flex-wrap: wrap;

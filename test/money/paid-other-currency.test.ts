@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   type CommitmentEntry,
@@ -86,8 +86,8 @@ describe("what a payment in the other currency covers (spec 8)", () => {
     expect(paymentCovers(610_000, "LKR", "USD", AT(null))).toBe(0);
   });
 
-  it("never covers more than the payment is worth at the rate (property)", () => {
-    fc.assert(
+  it("never covers more than the payment is worth at the rate (property)", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 1e9 }), (rupees) => {
         const dollars = paymentCovers(rupees, "LKR", "USD", AT(RATE));
         return dollars * 300 <= rupees && (dollars + 1) * 300 > rupees;

@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   type CommitmentEntry,
@@ -66,12 +66,12 @@ describe("usual day and the due date it makes (spec 3: filled with the last day)
     expect(dueOnFrom("2026-11-25", 31)).toBe("2026-11-30");
   });
 
-  it("is never before the start and less than about a month after it", () => {
+  it("is never before the start and less than about a month after it", async () => {
     const day = fc.integer({ min: 1, max: 31 });
     const start = fc
       .integer({ min: 0, max: 3650 })
       .map((n) => new Date(Date.UTC(2026, 0, 1) + n * 86_400_000).toISOString().slice(0, 10));
-    fc.assert(
+    await fc.assert(
       fc.property(start, day, (s, d) => {
         const due = dueOnFrom(s, d);
         const gap = (Date.parse(due) - Date.parse(s)) / 86_400_000;

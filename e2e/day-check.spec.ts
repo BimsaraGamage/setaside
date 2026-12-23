@@ -54,6 +54,9 @@ test("day check: events of a day, recorded or not", async ({ page }) => {
 
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Past" }).click();
   await page.getByTestId("day-check-link").click();
+  // Back is as wide as its words, not the screen (SAB-145).
+  const back = await page.getByRole("link", { name: "← Back" }).boundingBox();
+  expect(back?.width).toBeLessThan(150);
   const summary = page.getByTestId("day-summary");
   await expect(summary).toContainText("2 not recorded");
   await expect(summary).toContainText("Today · 3 events · 1 recorded");
