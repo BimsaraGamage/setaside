@@ -153,7 +153,7 @@ test("the new styling never comes: the kept release opens whole, and the new one
   wrong[css("new")] = 1000;
   const page = await context.newPage();
   await page.goto(url);
-  // Polled: on a very busy computer Safari can pass the service worker by; the page then loads itself again.
+  // Polled: seen unstyled here once in Safari on a very busy computer, cause not found; the page then loads itself again.
   await expect.poll(() => look(page).catch(() => "loading"), { timeout: 15_000 }).toBe("old styled");
   wrong = {};
   await page.reload();
