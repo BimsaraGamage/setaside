@@ -29,6 +29,8 @@ const setOpen = (next: Open | null) => {
   open = next;
   for (const l of listeners) l();
 };
+/** Ends an open question as "Keep it": for when it could not be shown (SAB-143). */
+export const keepAsIs = () => open?.answer(null);
 const question = (what: KeepAsk, ask: InGoals | GoalUsedFirst) =>
   new Promise<FromGoal[] | null>((resolve) => {
     // Only one at a time: a second one keeps the first as it is.
