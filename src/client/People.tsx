@@ -23,9 +23,11 @@ import {
   type SplitRow,
   useToday,
 } from "./data";
+import { type KeepAsk, keepGoals, raise, unlessKept } from "./GoalsKept";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
+import { removeIncome } from "./Savings";
 import { toText } from "./SpendSheet";
 import { partOf } from "./Spends";
 import type { Toaster } from "./toast";
@@ -65,7 +67,9 @@ const add = (id: string, d: PersonDraft) =>
       },
     }),
   );
-const remove = (id: string) => ok(api.api.people[":id"].$delete({ param: { id } }));
+/** Borrowed money's sent-to-savings part goes with it, so it may ask first (SAB-135). */
+const remove = async (id: string, ask: KeepAsk) =>
+  (await keepGoals(ask, (lower) => api.api.people[":id"].$delete({ param: { id }, json: { lower } }))).ok;
 const addBack = (
   personId: string,
   id: string,
@@ -80,10 +84,9 @@ const addBack = (
       json: { id, amountMinor, toSavingsMinor, placeId, keep },
     }),
   );
-const removeIncome = (id: string) => ok(api.api.incomes[":id"].$delete({ param: { id } }));
 const addPayback = (personId: string, id: string, plannedMinor: number, dueOn: string) =>
   ok(api.api.people[":id"].payback.$post({ param: { id: personId }, json: { id, plannedMinor, dueOn } }));
-const removeCommitment = (id: string) => ok(api.api.commitments[":id"].$delete({ param: { id } }));
+const removeCommitment = (id: string) => ok(api.api.commitments[":id"].$delete({ param: { id }, json: {} }));
 /** What a fix to an entry sends (SAB-122): direction and currency stay. */
 export interface PersonChange {
   personName: string;
@@ -99,8 +102,10 @@ export interface BackChange {
   toSavingsMinor: number;
   placeId: string | null;
 }
-const changeBack = (id: string, incomeId: string, json: BackChange) =>
-  ok(api.api.people[":id"].back[":incomeId"].$patch({ param: { id, incomeId }, json }));
+const changeBack = (id: string, incomeId: string, json: BackChange, ask: KeepAsk) =>
+  keepGoals(ask, (lower) =>
+    api.api.people[":id"].back[":incomeId"].$patch({ param: { id, incomeId }, json: { ...json, lower } }),
+  );
 /** An entry as it is now, as a fix sends it (its Undo). */
 const asChange = (p: Person): PersonChange => ({
   personName: p.personName,
@@ -123,7 +128,7 @@ export function peopleActions({ done }: Toaster) {
             d.direction === "lent"
               ? `Lent ${formatMoney(d.amountMinor, d.currency)} to ${d.personName}`
               : `Borrowed ${formatMoney(d.amountMinor, d.currency)} from ${d.personName}`,
-          undo: () => remove(id),
+          undo: () => remove(id, { title: "Undo this entry?", yes: "Undo" }),
         }),
       );
     },
@@ -134,19 +139,22 @@ export function peopleActions({ done }: Toaster) {
       ),
     /** Fixes one Got it back in place (SAB-122): its day stays; Undo puts the old values back. */
     changeBack: (p: Person, old: BackChange & { id: string }, next: BackChange) =>
-      changeBack(p.id, old.id, next).then((ok) =>
+      changeBack(p.id, old.id, next, { title: "Save this change?", yes: "Save" }).then(({ ok, lowered }) =>
         done(ok, {
           text: `Got back from ${p.personName} changed`,
-          undo: () =>
-            changeBack(p.id, old.id, {
-              amountMinor: old.amountMinor,
-              toSavingsMinor: old.toSavingsMinor,
-              placeId: old.placeId,
-            }),
+          undo: async () => {
+            const { amountMinor, toSavingsMinor, placeId } = old;
+            const back = { amountMinor, toSavingsMinor, placeId };
+            const undone = await changeBack(p.id, old.id, back, { title: "Undo this change?", yes: "Undo" });
+            return undone.ok && raise(lowered);
+          },
         }),
       ),
     /** Only in the cycle it was made, while nothing is back. */
-    remove: (p: Person) => remove(p.id).then((ok) => done(ok, { text: `${p.personName} deleted` })),
+    remove: (p: Person) =>
+      remove(p.id, { title: `Delete ${p.personName}?`, yes: "Delete" }).then((ok) =>
+        done(ok, { text: `${p.personName} deleted` }),
+      ),
     gotBack: (
       p: Person,
       amountMinor: number,
@@ -161,7 +169,7 @@ export function peopleActions({ done }: Toaster) {
           text:
             `Got ${formatMoney(amountMinor, p.currency)} back from ${p.personName}` +
             (keep ? ` · ${formatMoney(keep.minor, p.currency)} kept for ${keep.name}` : ""),
-          undo: () => removeIncome(id),
+          undo: async () => (await removeIncome(id, { title: "Undo this Got it back?", yes: "Undo" })).ok,
         }),
       );
     },
@@ -456,8 +464,9 @@ export function PersonPage({
   async function run(f: () => Promise<boolean>, to?: string) {
     setBusy(true);
     setFailed(false);
-    const done = await f();
+    const done = await unlessKept(f);
     setBusy(false);
+    if (done === "kept") return;
     if (!done) setFailed(true);
     else if (to) moveOn(to);
   }
@@ -777,8 +786,9 @@ function EditBack({
   async function save() {
     setBusy(true);
     setFailed(false);
-    const done = await actions.changeBack(p, back, next);
+    const done = await unlessKept(() => actions.changeBack(p, back, next));
     setBusy(false);
+    if (done === "kept") return;
     if (done) onClose();
     else setFailed(true);
   }

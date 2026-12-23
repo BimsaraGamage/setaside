@@ -187,6 +187,83 @@ export function checkFromGoal(
   return (from?.amountMinor ?? 0) < rest ? ["in_goals"] : [];
 }
 
+/**
+ * What an undo, an edit or a delete does to savings (SAB-135), signed: `amountMinor`
+ * to the currency's total, and `goal` to the goal the money was put in, if any.
+ */
+export interface SavingsChange {
+  currency: string;
+  amountMinor: Minor;
+  goal?: FromGoal | null;
+}
+
+/** What to ask first (SAB-135): `needMinor` of the money gone is counted in these goals, fullest first. */
+export interface GoalsAsk {
+  currency: string;
+  needMinor: Minor;
+  goals: { id: string; leftMinor: Minor }[];
+}
+
+/**
+ * An undo, an edit or a delete that takes money out of savings (spec 5, SAB-135):
+ * `ask` when the goals would then hold more than savings, by more than they do now, and
+ * `lower` does not take exactly that off them. With no ask, `lower` is what to write; for
+ * a currency with nothing to ask, what was sent is left out.
+ */
+export function checkGoalsKept<L extends FromGoal>(
+  goals: (Held & { id: string })[],
+  changes: SavingsChange[],
+  totalOf: (currency: string) => Minor,
+  lower: L[] = [],
+): { ask: GoalsAsk; lower?: undefined } | { ask?: undefined; lower: L[] } {
+  const after = goals.map((g) => {
+    const own = changes.filter((c) => c.goal?.goalId === g.id);
+    return { ...g, movedMinor: own.reduce((sum, c) => sum + (c.goal?.amountMinor ?? 0), g.movedMinor) };
+  });
+  const write: L[] = [];
+  for (const currency of new Set(changes.map((c) => c.currency))) {
+    const total = totalOf(currency);
+    const change = changes.reduce((sum, c) => sum + (c.currency === currency ? c.amountMinor : 0), 0);
+    const needMinor =
+      goalsOverMinor(after, currency, total + change) - goalsOverMinor(goals, currency, total);
+    if (needMinor <= 0) continue;
+    const held = after
+      .filter((g) => g.currency === currency && goalUnspentMinor(g) > 0)
+      .map((g) => ({ id: g.id, leftMinor: goalUnspentMinor(g) }))
+      .sort((a, b) => b.leftMinor - a.leftMinor);
+    const parts = lower.filter((l) => held.some((g) => g.id === l.goalId));
+    const fits =
+      new Set(parts.map((l) => l.goalId)).size === parts.length &&
+      parts.every((l) => {
+        const leftMinor = held.find((g) => g.id === l.goalId)?.leftMinor ?? 0;
+        return whole(l.amountMinor) && l.amountMinor <= leftMinor;
+      }) &&
+      parts.reduce((sum, l) => sum + l.amountMinor, 0) === needMinor;
+    if (!fits) return { ask: { currency, needMinor, goals: held } };
+    write.push(...parts);
+  }
+  return { lower: write };
+}
+
+/** The goals that can give all of it alone (SAB-135): one is named at once, several are picked from. */
+export const goalsCanGive = <G extends { leftMinor: Minor }>(ask: { needMinor: Minor; goals: G[] }): G[] =>
+  ask.goals.filter((g) => g.leftMinor >= ask.needMinor);
+
+/** What comes off which goal (SAB-135): all off the picked one when it can; else the fullest first until it is covered. */
+export function lowerFor(ask: Pick<GoalsAsk, "needMinor" | "goals">, pickedId?: string): FromGoal[] {
+  const can = goalsCanGive(ask);
+  const one = can.find((g) => g.id === pickedId) ?? can[0];
+  if (one) return [{ goalId: one.id, amountMinor: ask.needMinor }];
+  let need = ask.needMinor;
+  const lower: FromGoal[] = [];
+  for (const g of [...ask.goals].sort((a, b) => b.leftMinor - a.leftMinor)) {
+    const amountMinor = Math.min(g.leftMinor, need);
+    if (amountMinor > 0) lower.push({ goalId: g.id, amountMinor });
+    need -= amountMinor;
+  }
+  return lower;
+}
+
 export type GoalTakeOutProblem = "goal" | "goal_too_much";
 
 /**

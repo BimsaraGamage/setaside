@@ -27,6 +27,7 @@ import { newId } from "./id";
 import { BackLink, goBack } from "./nav";
 import { placesOf } from "./Places";
 import { balancesAge, FREE_MONEY_IS } from "./PutToward";
+import { undoMove } from "./Savings";
 import { toText } from "./SpendSheet";
 import type { Toaster } from "./toast";
 
@@ -126,7 +127,7 @@ export function freeMoneyActions({ done }: Toaster) {
                   },
                 }),
               )
-            : ok(api.api["savings-movements"][":id"].$delete({ param: { id } })),
+            : undoMove(id, `Undo sending this to ${t.name}?`),
       });
     },
   };

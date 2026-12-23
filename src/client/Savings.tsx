@@ -33,6 +33,7 @@ import { dayLabel, entriesOf, type Ready, type SavingsLine, useToday } from "./d
 import { canSend } from "./FreeMoney";
 import { useGoalPick, WhichGoal } from "./FromGoal";
 import { type GoalActions, GoalsCard, goalEntry } from "./Goals";
+import { type KeepAsk, keepGoals, raise, unlessKept } from "./GoalsKept";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
 import type { PeopleActions } from "./People";
@@ -55,7 +56,13 @@ const addMove = (
       json: { id, kind, amountMinor, currency, placeId, ...(fromGoal ? { fromGoal } : {}) },
     }),
   );
-const removeMove = (id: string) => ok(api.api["savings-movements"][":id"].$delete({ param: { id } }));
+/** Undoes a savings move; what goals count on asks first (SAB-135). */
+export const undoMove = async (id: string, title: string) =>
+  (
+    await keepGoals({ title, yes: "Undo" }, (lower) =>
+      api.api["savings-movements"][":id"].$delete({ param: { id }, json: { lower } }),
+    )
+  ).ok;
 const addIncome = (
   id: string,
   kind: IncomeKindAdded,
@@ -76,14 +83,18 @@ const addIncome = (
 /** Puts counted money back as it was before an income took from it (SAB-129's Undo). */
 async function putCountedBack(taken: { income: IncomeRow; leftMinor: number }[]): Promise<boolean> {
   for (const { income: i, leftMinor } of taken) {
-    if (!(await (leftMinor > 0 ? changeIncome(i.id, asChange(i)) : putIncomeBack(i)))) return false;
+    if (!(await (leftMinor > 0 ? undoIncomeChange(i) : putIncomeBack(i)))) return false;
   }
   return true;
 }
 
 /** What Add income records (spec 5): extra income, loan money received as cash (item 19), borrowed and paid back to me (item 20). */
 type IncomeKindAdded = (typeof ADD_INCOME_KINDS)[number];
-const removeIncome = (id: string) => ok(api.api.incomes[":id"].$delete({ param: { id } }));
+/** An income's sent-to-savings part goes with it, so it may ask first (SAB-135). */
+export const removeIncome = (id: string, ask: KeepAsk) =>
+  keepGoals(ask, (lower) => api.api.incomes[":id"].$delete({ param: { id }, json: { lower } }));
+const undoIncome = async (id: string) =>
+  (await removeIncome(id, { title: "Undo this income?", yes: "Undo" })).ok;
 /** What an income edit sends (SAB-112): Add income's fields; the id and day stay. */
 interface IncomeChange {
   kind: "extra" | "loan";
@@ -93,8 +104,10 @@ interface IncomeChange {
   placeId: string | null;
   note: string | null;
 }
-const changeIncome = (id: string, json: IncomeChange) =>
-  ok(api.api.incomes[":id"].$patch({ param: { id }, json }));
+const changeIncome = (id: string, json: IncomeChange, ask: KeepAsk) =>
+  keepGoals(ask, (lower) => api.api.incomes[":id"].$patch({ param: { id }, json: { ...json, lower } }));
+const undoIncomeChange = async (i: IncomeRow) =>
+  (await changeIncome(i.id, asChange(i), { title: "Undo this change?", yes: "Undo" })).ok;
 /** An income as it is now, as an edit sends it (its Undo). */
 const asChange = (i: IncomeRow): IncomeChange => ({
   kind: i.kind as "extra" | "loan",
@@ -176,7 +189,7 @@ export function savingsActions({ done }: Toaster) {
             kind === "take_out"
               ? `${formatMoney(amountMinor, currency)} taken out of savings`
               : `${formatMoney(amountMinor, currency)} put in savings`,
-          undo: () => removeMove(id),
+          undo: () => undoMove(id, kind === "take_out" ? "Undo this Take out?" : "Undo this Put in?"),
         }),
       );
     },
@@ -226,7 +239,7 @@ export function savingsActions({ done }: Toaster) {
       ).then((ok) =>
         done(ok, {
           text: kind === "loan" ? "Loan money added" : "Income added",
-          undo: async () => (await removeIncome(id)) && putCountedBack(taken),
+          undo: async () => (await undoIncome(id)) && putCountedBack(taken),
         }),
       );
     },
@@ -234,17 +247,25 @@ export function savingsActions({ done }: Toaster) {
     countNotEntered: (amountMinor: number, currency: string) => {
       const id = newId();
       return addIncome(id, "extra", amountMinor, 0, currency, null, NOT_ENTERED_NOTE).then((ok) =>
-        done(ok, { text: `${formatMoney(amountMinor, currency)} counted`, undo: () => removeIncome(id) }),
+        done(ok, { text: `${formatMoney(amountMinor, currency)} counted`, undo: () => undoIncome(id) }),
       );
     },
     /** Edits extra income or loan money in place (SAB-112); Undo puts the old values back. */
     editIncome: (i: IncomeRow, next: IncomeChange) =>
-      changeIncome(i.id, next).then((ok) =>
-        done(ok, { text: "Income changed", undo: () => changeIncome(i.id, asChange(i)) }),
+      changeIncome(i.id, next, { title: "Save this change?", yes: "Save" }).then(({ ok, lowered }) =>
+        done(ok, {
+          text: "Income changed",
+          undo: async () => (await undoIncomeChange(i)) && raise(lowered),
+        }),
       ),
     /** Deletes extra income, loan money or a Got it back from the Income list (SAB-90); Undo puts it back. */
     deleteIncome: (i: IncomeRow) =>
-      removeIncome(i.id).then((ok) => done(ok, { text: "Income deleted", undo: () => putIncomeBack(i) })),
+      removeIncome(i.id, { title: "Delete this income?", yes: "Delete" }).then(({ ok, lowered }) =>
+        done(ok, {
+          text: "Income deleted",
+          undo: async () => (await putIncomeBack(i)) && raise(lowered),
+        }),
+      ),
   };
 }
 
@@ -868,7 +889,15 @@ export function AddIncomePage({
     setBusy(true);
     setFailed(false);
     place.remember();
-    const ok = editing
+    const saved = await unlessKept(send);
+    setBusy(false);
+    if (saved === "kept") return;
+    if (saved) moveOn(editing ? "Incomes" : kind === "borrowed" || kind === "paid_back" ? "People" : "Money");
+    else setFailed(true);
+  }
+
+  async function send(): Promise<boolean> {
+    return editing
       ? await actions.editIncome(editing, {
           kind: kind as "extra" | "loan",
           amountMinor,
@@ -907,9 +936,6 @@ export function AddIncomePage({
               undefined,
               fromCounted ? counted : [],
             );
-    setBusy(false);
-    if (ok) moveOn(editing ? "Incomes" : kind === "borrowed" || kind === "paid_back" ? "People" : "Money");
-    else setFailed(true);
   }
 
   return (

@@ -12,6 +12,7 @@ import {
 import { CurrencyChoice } from "./CurrencyChoice";
 import type { CommitmentActions } from "./commitment-actions";
 import { type Commitment, dayLabel, entriesOf, type Payment, type Ready, useToday } from "./data";
+import { unlessKept } from "./GoalsKept";
 import { newId } from "./id";
 import { lastPlace, placesFor, rememberPlace } from "./last-place";
 import { BackLink, moveOn } from "./nav";
@@ -119,8 +120,9 @@ export function PayPage({
   async function run(job: () => Promise<boolean>) {
     setBusy(true);
     setFailed(false);
-    const ok = await job();
+    const ok = await unlessKept(job);
     setBusy(false);
+    if (ok === "kept") return;
     if (ok) back();
     else setFailed(true);
   }

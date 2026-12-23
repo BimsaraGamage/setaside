@@ -57,7 +57,8 @@ const addSpend = (id: string, goalId: string, amountMinor: number, note: string,
       json: { id, kind: "goal_spend", goalId, amountMinor, note, placeId },
     }),
   );
-const removeSpend = (id: string) => ok(api.api["savings-movements"][":id"].$delete({ param: { id } }));
+const removeSpend = (id: string) =>
+  ok(api.api["savings-movements"][":id"].$delete({ param: { id }, json: {} }));
 
 const lower = (id: string, goalId: string, amountMinor: number) =>
   ok(api.api["savings-goals"][":id"].lowered.$post({ param: { id: goalId }, json: { id, amountMinor } }));

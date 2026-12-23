@@ -16,6 +16,8 @@ import {
 } from "../money";
 import { current } from "./current";
 import { commitment, commitmentPayment, income, personDebt } from "./db/schema";
+import { goneBody, lowerGoals } from "./from-goal";
+import { goalsKept } from "./goals-kept";
 import { json } from "./json";
 import { placeId, placesUsable } from "./place-use";
 import type { SignedIn } from "./user-check";
@@ -180,7 +182,12 @@ const newBack = z.object({
 });
 
 /** A fix to one Got it back (SAB-122): its day and the part kept for a payback stay. */
-const changeBack = z.object({ amountMinor: z.number().int(), toSavingsMinor: z.number().int(), placeId });
+const changeBack = z.object({
+  amountMinor: z.number().int(),
+  toSavingsMinor: z.number().int(),
+  placeId,
+  lower: lowerGoals,
+});
 
 const newPayback = z.object({ id: z.uuid(), plannedMinor: z.number().int(), dueOn: z.string() });
 
@@ -276,7 +283,7 @@ export const addPersonDebt = new Hono<SignedIn>().post("/people", json(newDebt),
  */
 export const people = new Hono<SignedIn>()
   .route("/", addPersonDebt)
-  .delete("/people/:id", async (c) => {
+  .delete("/people/:id", json(goneBody), async (c) => {
     const { db, mine } = c.var;
     const id = c.req.param("id");
     const now = await current(c);
@@ -290,12 +297,17 @@ export const people = new Hono<SignedIn>()
       columns: { cycleId: true },
     });
     if (paybacks.some((k) => k.cycleId !== now.cycle.id)) return c.json({ error: "locked" as const }, 409);
+    // Borrowed money put in savings goes with it (SAB-135).
+    const change = { currency: d.currency, amountMinor: -d.toSavingsMinor };
+    const kept = await goalsKept(c, [change], c.req.valid("json").lower);
+    if (kept.refused) return c.json(kept.refused, 409);
     await db.batch([
       db.delete(commitment).where(and(mine(commitment), eq(commitment.personDebtId, id))),
       db.delete(income).where(and(mine(income), eq(income.personDebtId, id))),
       db.delete(personDebt).where(and(mine(personDebt), eq(personDebt.id, id))),
+      ...kept.writes,
     ]);
-    return c.json({ ok: true as const });
+    return c.json({ ok: true as const, lowered: kept.lowered });
   })
   .put("/people/:id", json(changeDebt), async (c) => {
     const { db, mine } = c.var;
@@ -465,11 +477,15 @@ export const people = new Hono<SignedIn>()
     });
     if (!(await placesUsable(c, [{ placeId: b.placeId, currency: d.currency }]))) problems.push("place");
     if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
-    await db
+    const byMinor = b.toSavingsMinor - old.toSavingsMinor;
+    const kept = await goalsKept(c, [{ currency: old.currency, amountMinor: byMinor }], b.lower);
+    if (kept.refused) return c.json(kept.refused, 409);
+    const change = db
       .update(income)
       .set({ amountMinor: b.amountMinor, toSavingsMinor: b.toSavingsMinor, placeId: b.placeId ?? null })
       .where(and(mine(income), eq(income.id, old.id)));
-    return c.json({ ok: true as const });
+    await db.batch([change, ...kept.writes]);
+    return c.json({ ok: true as const, lowered: kept.lowered });
   })
   .post("/people/:id/payback", json(newPayback), async (c) => {
     const { db, mine, userId } = c.var;

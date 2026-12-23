@@ -23,6 +23,7 @@ import {
   usualDayWords,
 } from "./data";
 import { goalShareNote } from "./Goals";
+import { unlessKept } from "./GoalsKept";
 import { newId } from "./id";
 import { NextCycleCard } from "./NextCycle";
 import { BackLink, goBack } from "./nav";
@@ -328,8 +329,9 @@ export function CommitmentPage({
   async function run(job: () => Promise<boolean>) {
     setBusy(true);
     setFailed(false);
-    const ok = await job();
+    const ok = await unlessKept(job);
     setBusy(false);
+    if (ok === "kept") return;
     if (ok) back();
     else setFailed(true);
   }

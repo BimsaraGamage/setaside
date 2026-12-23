@@ -25,7 +25,8 @@ import {
   settings,
 } from "./db/schema";
 import { countedWith } from "./free-money";
-import { fromGoal, lowerWith, unlowerWith } from "./from-goal";
+import { fromGoal, goneBody, lowerGoals, lowerWith, unlowerWith } from "./from-goal";
+import { goalsKept } from "./goals-kept";
 import { json } from "./json";
 import { placeId } from "./place-use";
 import { GOALS_SAVED, type GoalsSavedRow, goalsSavedOf } from "./savings-goals";
@@ -298,7 +299,9 @@ const newIncome = z.object({
 });
 
 /** Edit an income in place (SAB-112): the same fields as Add income; its id and day stay. */
-const changeIncome = newIncome.omit({ id: true, receivedOn: true, counted: true });
+const changeIncome = newIncome
+  .omit({ id: true, receivedOn: true, counted: true })
+  .extend({ lower: lowerGoals });
 
 /** This cycle's extra income, to find money counted already (SAB-129). */
 type ExtraRow = Pick<
@@ -335,13 +338,23 @@ interface PlaceRow {
 const UNDONE_HERE = ["put_in", "take_out", "goal_spend", "from_free"];
 
 /** A savings movement or an income an Undo deletes (SAB-78), for `readForWrite`; `?2` is its id. */
-const MOVEMENT = `select cycle_id as cycleId, kind from savings_movement where user_id = ?1 and id = ?2`;
-const INCOME = `select cycle_id as cycleId, kind, kept_for_id as keptForId, kept_minor as keptMinor
+const MOVEMENT = `select m.cycle_id as cycleId, m.kind, m.currency, m.amount_minor as savedMinor, m.goal_id as goalId,
+    w.goal_id as fromGoalId, w.amount_minor as fromGoalMinor
+  from savings_movement m left join goal_lowered w on w.id = m.id and w.user_id = ?1
+  where m.user_id = ?1 and m.id = ?2`;
+const INCOME = `select cycle_id as cycleId, kind, currency, to_savings_minor as savedMinor, kept_for_id as keptForId, kept_minor as keptMinor
   from income where user_id = ?1 and id = ?2`;
 
 interface OldRow {
   cycleId: string;
   kind: string;
+  currency: string;
+  /** What it put in savings; a take-out is below zero. */
+  savedMinor: number;
+  /** A movement's own goal (SAB-69), and the goal its rest came from (SAB-134). */
+  goalId?: string | null;
+  fromGoalId?: string | null;
+  fromGoalMinor?: number | null;
   /** An income: money kept for a payback (SAB-100), taken back off it when the income goes. */
   keptForId?: string | null;
   keptMinor?: number;
@@ -350,7 +363,8 @@ interface OldRow {
 /**
  * Savings and Add income (backlog item 10, spec 5): Put in, Take out (into free
  * money) and extra income (or loan money received as cash, item 19) split to savings and free money, dated today in the
- * current cycle. Deletes are the toasts' Undo, current cycle only. Income and Put
+ * current cycle. Deletes are the toasts' Undo, current cycle only; one that goals count on
+ * is refused until the goals go down with it (`goalsKept`, SAB-135). Income and Put
  * in may name the place the money landed in (SAB-52). A take-out may name the
  * savings goal it takes from (SAB-69); its Undo puts it back toward the goal. Past what
  * is in no goal it has to: the whole of it, or the rest (`fromGoal`, SAB-134). A
@@ -435,7 +449,7 @@ export const savings = new Hono<SignedIn>()
     }
     return c.json({ ok: true as const }, 201);
   })
-  .delete("/savings-movements/:id", async (c) => {
+  .delete("/savings-movements/:id", json(goneBody), async (c) => {
     const { db, mine } = c.var;
     const id = c.req.param("id");
     // One D1 batch for the checks (SAB-78): `current()` and a Drizzle read were 3 D1 calls.
@@ -445,15 +459,23 @@ export const savings = new Hono<SignedIn>()
       return c.json({ error: "not_found" as const }, 404);
     }
     if (old.cycleId !== now.cycle.id) return c.json({ error: "locked" as const }, 409);
+    const goal = old.goalId
+      ? { goalId: old.goalId, amountMinor: -old.savedMinor }
+      : old.fromGoalId
+        ? { goalId: old.fromGoalId, amountMinor: old.fromGoalMinor ?? 0 }
+        : null;
+    const change = { currency: old.currency, amountMinor: -old.savedMinor, goal };
+    const kept = await goalsKept(c, [change], c.req.valid("json").lower);
+    if (kept.refused) return c.json(kept.refused, 409);
     const gone = db.delete(savingsMovement).where(and(mine(savingsMovement), eq(savingsMovement.id, id)));
     // Money counted with a send of free money (SAB-129) goes with it.
     if (old.kind === "from_free") {
-      await db.batch([gone, db.delete(income).where(countedWith(mine(income), id))]);
+      await db.batch([gone, db.delete(income).where(countedWith(mine(income), id)), ...kept.writes]);
     } else if (old.kind === "take_out") {
       // The goal its rest came from gets it back (SAB-134).
-      await db.batch([gone, unlowerWith(c.var, id)]);
-    } else await gone;
-    return c.json({ ok: true as const });
+      await db.batch([gone, unlowerWith(c.var, id), ...kept.writes]);
+    } else await db.batch([gone, ...kept.writes]);
+    return c.json({ ok: true as const, lowered: kept.lowered });
   })
   .post("/incomes", json(newIncome), async (c) => {
     const { db, userId, mine } = c.var;
@@ -518,7 +540,7 @@ export const savings = new Hono<SignedIn>()
   .patch("/incomes/:id", json(changeIncome), async (c) => {
     const { db, mine } = c.var;
     const id = c.req.param("id");
-    const b = c.req.valid("json");
+    const { lower, ...b } = c.req.valid("json");
     // One D1 batch for every read (SAB-73): the income, savings now and the place named.
     const { now, olds, places, ...r } = await readForWrite<
       SavingsReadRows & { olds: IncomeNowRow[]; places: PlaceRow[] }
@@ -551,7 +573,16 @@ export const savings = new Hono<SignedIn>()
       problems.push("place");
     }
     if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
-    await db
+    const kept = await goalsKept(
+      c,
+      [
+        { currency: old.currency, amountMinor: -old.toSavingsMinor },
+        { currency: row.currency, amountMinor: row.toSavingsMinor },
+      ],
+      lower,
+    );
+    if (kept.refused) return c.json(kept.refused, 409);
+    const change = db
       .update(income)
       .set({
         kind: row.kind as "extra" | "loan",
@@ -562,9 +593,10 @@ export const savings = new Hono<SignedIn>()
         note: row.note,
       })
       .where(and(mine(income), eq(income.id, id)));
-    return c.json({ ok: true as const });
+    await db.batch([change, ...kept.writes]);
+    return c.json({ ok: true as const, lowered: kept.lowered });
   })
-  .delete("/incomes/:id", async (c) => {
+  .delete("/incomes/:id", json(goneBody), async (c) => {
     const { db, mine } = c.var;
     const id = c.req.param("id");
     const { now, olds } = await readForWrite<{ olds: OldRow[] }>(c, { olds: [INCOME, id] });
@@ -575,18 +607,22 @@ export const savings = new Hono<SignedIn>()
       return c.json({ error: "not_found" as const }, 404);
     }
     if (old.cycleId !== now.cycle.id) return c.json({ error: "locked" as const }, 409);
-    const kept = old.keptMinor ?? 0;
+    const change = { currency: old.currency, amountMinor: -old.savedMinor };
+    const kept = await goalsKept(c, [change], c.req.valid("json").lower);
+    if (kept.refused) return c.json(kept.refused, 409);
+    const keptMinor = old.keptMinor ?? 0;
     await db.batch([
       db.delete(income).where(and(mine(income), eq(income.id, id))),
       // Money it kept for a payback (SAB-100) goes with it.
-      ...(old.keptForId && kept > 0
+      ...(old.keptForId && keptMinor > 0
         ? [
             db
               .update(commitment)
-              .set({ keptMinor: sql`max(0, ${commitment.keptMinor} - ${kept})` })
+              .set({ keptMinor: sql`max(0, ${commitment.keptMinor} - ${keptMinor})` })
               .where(and(mine(commitment), eq(commitment.id, old.keptForId))),
           ]
         : []),
+      ...kept.writes,
     ]);
-    return c.json({ ok: true as const });
+    return c.json({ ok: true as const, lowered: kept.lowered });
   });

@@ -147,10 +147,10 @@ export const GOAL_SAVED = `select ${GOAL_SAVED_COLUMNS}
   from savings_goal g where g.user_id = ?1 and g.id = ?2`;
 
 /** Every goal with what is saved toward it, stopped ones too: what the goals hold together (SAB-133). */
-export const GOALS_SAVED = `select g.id, ${GOAL_SAVED_COLUMNS} from savings_goal g where g.user_id = ?1`;
+export const GOALS_SAVED = `select g.id, g.name, ${GOAL_SAVED_COLUMNS} from savings_goal g where g.user_id = ?1`;
 
 /** A `GOALS_SAVED` row. */
-export type GoalsSavedRow = GoalSavedRow & { id: string };
+export type GoalsSavedRow = GoalSavedRow & { id: string; name: string };
 
 /** Every goal `GOALS_SAVED` read, sums as numbers. */
 export const goalsSavedOf = (rows: GoalsSavedRow[]): GoalsSavedRow[] => rows.map(numbers);

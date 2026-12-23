@@ -13,6 +13,18 @@ import type { SignedIn } from "./user-check";
 export const fromGoal = z.object({ goalId: z.uuid(), amountMinor: z.number().int().positive() }).nullish();
 
 /**
+ * What the user said to take off goals that count on money an undo, an edit or a delete
+ * takes away (SAB-135); checked by `goalsKept`. Not sent: the server says what to ask.
+ */
+export const lowerGoals = z
+  .array(z.object({ goalId: z.uuid(), amountMinor: z.number().int().positive() }))
+  .max(200)
+  .optional();
+
+/** The body of a delete that may lower goals (SAB-135); an older app sends none. */
+export const goneBody = z.object({ lower: lowerGoals });
+
+/**
  * Lowers the goal by its part of money out of savings (SAB-134), in the same batch as the
  * movement and with its id, so the movement's Undo (`unlowerWith`) gives the goal its part back.
  */
