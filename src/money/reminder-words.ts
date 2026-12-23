@@ -192,10 +192,13 @@ export function planExtras(data: Pick<CurrentData, "plans" | "cycle">) {
   );
 }
 
-/** This cycle's take-outs from savings, as the money rules need them (they are free money). */
+/**
+ * This cycle's take-outs from savings, as the money rules need them (they are free
+ * money), and free money sent to savings (SAB-128): the same the other way, below zero.
+ */
 export function takenOut(data: Pick<CurrentData, "savings" | "cycle">) {
   return data.savings
-    .filter((l) => l.kind === "take_out" && l.cycleId === data.cycle.id)
+    .filter((l) => (l.kind === "take_out" || l.kind === "from_free") && l.cycleId === data.cycle.id)
     .map((l) => ({ currency: l.currency, amountMinor: -l.amountMinor, movedOn: l.on }));
 }
 

@@ -20,6 +20,7 @@ import {
 import { api } from "./api";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
 import { type Commitment, dayLabel, entriesOf, type Goal, type Ready, useToday } from "./data";
+import { canSend, roomOf } from "./FreeMoney";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
@@ -116,6 +117,17 @@ export function takenOutOf(data: Pick<Ready, "savings" | "cycle">, g: Pick<Goal,
   return n;
 }
 
+/** Free money sent to a goal (SAB-128), all cycles, or only this cycle's. */
+export function sentTo(data: Pick<Ready, "savings" | "cycle">, g: Pick<Goal, "id">, thisCycle = false) {
+  let n = 0;
+  for (const l of data.savings) {
+    if (l.kind === "from_free" && l.goalId === g.id && (!thisCycle || l.cycleId === data.cycle.id)) {
+      n += l.amountMinor;
+    }
+  }
+  return n;
+}
+
 /** What goal spends from a goal spent (SAB-75), all cycles. */
 export function spentOf(data: Pick<Ready, "savings">, g: Pick<Goal, "id">) {
   let n = 0;
@@ -127,8 +139,8 @@ type GoalData = Pick<Ready, "commitments" | "cycle" | "savings">;
 
 /**
  * A goal as the money rules need it: moved toward it = earlier cycles' shares (from the server)
- * plus this cycle's, counted from this cycle's commitments and their payments; less take-outs
- * from it (SAB-69).
+ * plus this cycle's, counted from this cycle's commitments and their payments, plus free money
+ * sent to it (SAB-128); less take-outs from it (SAB-69).
  */
 export function goalEntry(data: GoalData, g: Goal): SavingsGoalEntry {
   const earlier = g.shares.filter((s) => s.cycleId !== data.cycle.id);
@@ -136,7 +148,9 @@ export function goalEntry(data: GoalData, g: Goal): SavingsGoalEntry {
   return {
     ...g,
     movedMinor:
-      earlier.reduce((n, s) => n + s.coveredMinor, 0) + now.reduce((n, c) => n + coveredMinor(c), 0),
+      earlier.reduce((n, s) => n + s.coveredMinor, 0) +
+      now.reduce((n, c) => n + coveredMinor(c), 0) +
+      sentTo(data, g),
     takenOutMinor: takenOutOf(data, g),
     spentMinor: spentOf(data, g),
     shareCount: earlier.length + now.length,
@@ -157,6 +171,8 @@ export function statusOf(data: Ready, g: Goal, today: string): GoalStatus {
     today,
     // A take-out this cycle grows the next salary day's share, not this one (SAB-69).
     takenOutNowMinor: takenOutOf(data, g, true),
+    // Free money sent this cycle counts with this cycle's share (SAB-128).
+    sentNowMinor: sentTo(data, g, true),
   });
 }
 
@@ -444,9 +460,9 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
   const takenOut = entry.takenOutMinor ?? 0;
   const spent = entry.spentMinor ?? 0;
   const left = goalUnspentMinor(entry);
-  // Its spends and take-outs, newest first (`data.savings` is newest first).
+  // Its spends, take-outs and free money sent to it, newest first (`data.savings` is newest first).
   const outs = data.savings.filter(
-    (l) => l.goalId === g.id && (l.kind === "goal_spend" || l.kind === "take_out"),
+    (l) => l.goalId === g.id && ["goal_spend", "take_out", "from_free"].includes(l.kind),
   );
   const status = statusOf(data, g, today);
   const changed =
@@ -486,6 +502,11 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
             Spend from this goal
           </a>
         )}
+        {canSend(data, g.currency) && roomOf(data, g) > 0 && (
+          <a className="btn link" href={`#UseFreeMoney/${g.id}`}>
+            Send free money to this goal
+          </a>
+        )}
       </section>
       <section className="card" aria-labelledby="goal-money-h">
         <h3 id="goal-money-h">Saved · Spent · Left</h3>
@@ -512,8 +533,18 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
             <span className="date">
               <b>{dayLabel(l.on)}</b>
             </span>
-            <span className="grow">{l.kind === "goal_spend" ? (l.note ?? "Spent") : "Taken out"}</span>
-            <b className="small bad">−{formatMoney(-l.amountMinor, g.currency)}</b>
+            <span className="grow">
+              {l.kind === "goal_spend"
+                ? (l.note ?? "Spent")
+                : l.kind === "from_free"
+                  ? "From free money"
+                  : "Taken out"}
+            </span>
+            {l.amountMinor > 0 ? (
+              <b className="small">+{formatMoney(l.amountMinor, g.currency)}</b>
+            ) : (
+              <b className="small bad">−{formatMoney(-l.amountMinor, g.currency)}</b>
+            )}
           </div>
         ))}
       </section>

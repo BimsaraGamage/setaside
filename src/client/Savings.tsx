@@ -26,6 +26,7 @@ import {
 import { api } from "./api";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
 import { dayLabel, entriesOf, type Ready, type SavingsLine, useToday } from "./data";
+import { canSend } from "./FreeMoney";
 import { GoalsCard, goalEntry } from "./Goals";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
@@ -224,6 +225,7 @@ const lineName: Record<SavingsLine["kind"], string> = {
   rate_gain: "Rate gain",
   plan_extra: "Paid off a plan",
   goal_spend: "Goal spend",
+  from_free: "From free money",
 };
 
 /** A take-out's goal (SAB-69): "From Trip to Japan"; a goal spend's (SAB-75): "Spent from Trip to Japan · Flights". */
@@ -231,6 +233,7 @@ const goalName = (data: Ready, l: SavingsLine) => {
   const g = l.goalId ? data.goals.find((x) => x.id === l.goalId) : undefined;
   if (l.kind === "goal_spend")
     return [`Spent from ${g?.name ?? "a goal"}`, l.note].filter(Boolean).join(" · ");
+  if (l.kind === "from_free") return g ? `To ${g.name}` : null;
   return g ? `From ${g.name}` : null;
 };
 
@@ -312,6 +315,11 @@ export function SavingsPage({ data }: { data: Ready }) {
             Put in
           </a>
         </div>
+        {canSend(data) && (
+          <a className="btn link" href="#UseFreeMoney">
+            Save from free money
+          </a>
+        )}
       </section>
       <GoalsCard data={data} />
       {data.prepayments.length > 0 && (

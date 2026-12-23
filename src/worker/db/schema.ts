@@ -377,6 +377,8 @@ export const dayChoice = sqliteTable(
  * (commitment payments, `income.to_savings_minor`). A prepayment's money out
  * is kind `prepayment`, linked to its `prepayment` row (item 14). Pay extra on a
  * plan from savings is kind `plan_extra`, with its `plan_extra_payment`'s id (item 19).
+ * Free money sent to savings or a goal is kind `from_free` (+, SAB-128): it lowers that
+ * cycle's free money and moves no place.
  */
 export const savingsMovement = sqliteTable(
   "savings_movement",
@@ -390,7 +392,7 @@ export const savingsMovement = sqliteTable(
     /** Above zero: into savings; below zero: out of savings. */
     amountMinor: integer("amount_minor").notNull(),
     kind: text("kind", {
-      enum: ["put_in", "take_out", "opening", "prepayment", "plan_extra", "goal_spend"],
+      enum: ["put_in", "take_out", "opening", "prepayment", "plan_extra", "goal_spend", "from_free"],
     }).notNull(),
     movedOn: text("moved_on").notNull(),
     /** A prepayment's money out of savings (item 14). */
@@ -404,7 +406,8 @@ export const savingsMovement = sqliteTable(
     /**
      * Take out "from a goal" (SAB-69): the savings goal it takes from, lowering what is saved toward
      * it; none takes from no goal. A `goal_spend` (SAB-75) always names its goal: money spent on the
-     * goal straight out of savings, still counted as saved toward it. Only on those two kinds.
+     * goal straight out of savings, still counted as saved toward it. A `from_free` may name the
+     * goal it was sent to (SAB-128), raising what is saved toward it. Only on those three kinds.
      */
     goalId: text("goal_id"),
     /** What a goal spend bought ("Flights", SAB-75); only on a `goal_spend`. */

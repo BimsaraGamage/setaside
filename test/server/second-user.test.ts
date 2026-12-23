@@ -148,6 +148,26 @@ const probes: Record<string, Probe> = {
     path: "/api/savings-movements",
     init: { body: JSON.stringify({ id: firstRow(o, "savings_movement"), kind: "put_in", amountMinor: 1 }) },
   }),
+  // Aimed at the first user's pot: must not send free money to it, or take any back out.
+  "POST /api/free-money": (o) => ({
+    path: "/api/free-money",
+    init: {
+      body: JSON.stringify({
+        id: crypto.randomUUID(),
+        to: "pot",
+        targetId: firstRow(o, "pot"),
+        currency: "LKR",
+        amountMinor: 1,
+        freeMinor: 0,
+      }),
+    },
+  }),
+  "POST /api/free-money/undo": (o) => ({
+    path: "/api/free-money/undo",
+    init: {
+      body: JSON.stringify({ to: "pot", targetId: firstRow(o, "pot"), nowMinor: 2, backMinor: 1 }),
+    },
+  }),
   "DELETE /api/savings-movements/:id": (o) => ({
     path: `/api/savings-movements/${firstRow(o, "savings_movement")}`,
   }),

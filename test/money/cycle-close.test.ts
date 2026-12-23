@@ -237,6 +237,33 @@ describe("checks on the closing choices (spec 6 steps 2 and 3)", () => {
   });
 });
 
+describe("parts of the leftover sent to things (SAB-128, spec 6 step 3)", () => {
+  const ctx = (sentMinor: number, more = {}) => ({
+    unpaidIds: [],
+    leftover: left(1_000_000),
+    sentMinor,
+    ...more,
+  });
+  it("savings and things together: at most what is in hand", () => {
+    expect(checkCycleClose(close({ toSavingsMinor: 400_000 }), ctx(600_000))).toEqual([]);
+    expect(checkCycleClose(close({ toSavingsMinor: 400_000 }), ctx(600_001))).toEqual(["sent"]);
+    expect(checkCycleClose(close({ inHandMinor: 500_000 }), ctx(500_001))).toEqual(["sent"]);
+  });
+  it("none of an overspend", () => {
+    const over = { unpaidIds: [], leftover: left(-5_000), sentMinor: 1 };
+    expect(checkCycleClose(close({ overspend: "ignore" }), over)).toEqual(["sent"]);
+  });
+  it("the salary currency's part comes out of its own leftover", () => {
+    const dollars = (salaryLeftoverMinor: number | null, salarySentMinor: number) =>
+      ctx(0, { salaryLeftoverMinor, salarySentMinor });
+    const half = close({ salaryToSavingsMinor: 50_00 });
+    expect(checkCycleClose(half, dollars(100_00, 50_00))).toEqual([]);
+    expect(checkCycleClose(half, dollars(100_00, 50_01))).toEqual(["salary_sent"]);
+    expect(checkCycleClose(close(), dollars(-100, 1))).toEqual(["salary_sent"]);
+    expect(checkCycleClose(close(), dollars(null, 1))).toEqual(["salary_sent"]);
+  });
+});
+
 describe("what the old cycle brings into the new one (spec 6)", () => {
   it("the leftover split into savings and the new cycle, plus carried ones' set-aside money", () => {
     expect(broughtIn(close({ toSavingsMinor: 300_000 }), left(1_000_000, 200_000, 50_000))).toEqual({

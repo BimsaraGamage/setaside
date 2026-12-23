@@ -3,6 +3,7 @@ import {
   checkPayment,
   coveredMinor,
   formatMoney,
+  movableNowMinor,
   otherCurrency,
   parseAmount,
   paymentCovers,
@@ -60,10 +61,13 @@ export function PayPage({
   // A card bill pays its card in the card's currency (item 18): its money is held from card spends.
   const cardBill = c.kind === "card_bill";
   const other = two === null || saving || cardBill ? null : cur === spendCur ? two : spendCur;
+  // A move with the set-asides past the money there is (SAB-128): what can move now with the rest covered.
+  const movable = saving && !editing ? movableNowMinor(entriesOf(data), c) : still;
+  const short = movable < still;
   const [payCur, setPayCur] = useState(editing?.currency ?? cur);
   const [text, setText] = useState(() => {
     if (editing) return toText(editing.amountMinor, editing.currency);
-    return still > 0 ? toText(still, cur) : "";
+    return movable > 0 ? toText(movable, cur) : "";
   });
   const [paidOn, setPaidOn] = useState(editing?.paidOn ?? today);
   const [finishChoice, setFinishChoice] = useState<boolean | null>(null);
@@ -133,6 +137,25 @@ export function PayPage({
           </>
         )}
       </p>
+      {short && (
+        <section className="card stack" data-testid="not-enough">
+          <b>Not enough to move all of it yet</b>
+          <div className="li">
+            <span className="grow">
+              You can move now
+              <span className="tiny mute block">The rest of what you set aside stays covered.</span>
+            </span>
+            <b data-testid="move-now">{formatMoney(movable, cur)}</b>
+          </div>
+          <div className="li">
+            <span className="grow">
+              Stays to move
+              <span className="tiny mute block">Move it later, when there is more money.</span>
+            </span>
+            <b data-testid="stays-to-move">{formatMoney(still - movable, cur)}</b>
+          </div>
+        </section>
+      )}
       <section className="card stack">
         {other && (
           <CurrencyChoice

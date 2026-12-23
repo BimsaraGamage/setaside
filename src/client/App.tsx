@@ -19,6 +19,7 @@ import { type Spend, useCurrent } from "./data";
 import { EveryCyclePage, everyCycleActions } from "./EveryCycle";
 import { FeedbackHost, openFeedback } from "./Feedback";
 import { FirstUse } from "./FirstUse";
+import { freeMoneyActions, UseFreeMoneyPage } from "./FreeMoney";
 import { GoalPage, GoalSpendPage, goalActions } from "./Goals";
 import { IncomesPage } from "./Incomes";
 import { BackLink } from "./nav";
@@ -55,6 +56,7 @@ const tabs = ["Today", "Plan", "Money", "Past", "Settings"] as const;
 const pages = {
   Spends: "Money",
   Savings: "Money",
+  UseFreeMoney: "Today",
   SavingsMove: "Money",
   Goal: "Money",
   GoalSpend: "Money",
@@ -165,6 +167,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
   const plans = planActions(toaster);
   const places = placeActions(toaster);
   const goals = goalActions(toaster);
+  const free = freeMoneyActions(toaster);
   const people = peopleActions(toaster);
   const split = splitActions(toaster);
   const salaryDay = salaryDayActions(toaster);
@@ -279,7 +282,9 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
   const place = tab === "Place" && id ? ready.places.find((p) => p.id === id) : undefined;
   // "#Goal" makes a savings goal; "#Goal/<id>" opens one (SAB-68).
   const goal =
-    (tab === "Goal" || tab === "GoalSpend") && id ? ready.goals.find((g) => g.id === id) : undefined;
+    (tab === "Goal" || tab === "GoalSpend" || tab === "UseFreeMoney") && id
+      ? ready.goals.find((g) => g.id === id)
+      : undefined;
   // "#Instalments" makes a plan; "#Instalments/<id>" opens one (item 19).
   const plan = tab === "Instalments" && id ? ready.plans.find((p) => p.id === id) : undefined;
   // "#Person/<id>" opens one person entry (item 20).
@@ -370,6 +375,9 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
         {tab === "Money" && <Money data={ready} />}
         {tab === "Spends" && <SpendsPage data={ready} onOpen={edit} byPot={id === "pots"} />}
         {tab === "Savings" && <SavingsPage data={ready} />}
+        {tab === "UseFreeMoney" && (
+          <UseFreeMoneyPage key={id ?? "any"} data={ready} start={goal} actions={free} />
+        )}
         {tab === "SavingsMove" && (
           <SavingsMovePage
             key={id}

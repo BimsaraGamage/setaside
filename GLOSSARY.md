@@ -16,7 +16,7 @@ Working terms from charting (2026-11-10), sharpened by tickets 04, 11, 08 and 10
 - **Set aside**: to reserve money for a commitment on salary day, before it is due.
 - **Free money**: what is left of the salary after everything essential is set aside; the money for non-essential spending. Shown in the spending currency; free dollars not yet converted count at the counting rate.
 - **Spend**: one purchase, entered by hand. It reduces free money unless the user assigns it to a pot.
-- **Leftover**: what is unspent when a pay cycle ends: free money, unused pot money, and the money of dropped commitments. On salary day the user splits it between savings and the new pay cycle.
+- **Leftover**: what is unspent when a pay cycle ends: free money, unused pot money, and the money of dropped commitments. On salary day the user splits it between savings, things they pick (a goal, bill or pot) and the new pay cycle.
 - **Overspend**: the amount spent beyond free money when a pay cycle ends. On salary day the user chooses to take it from the new pay cycle or ignore it.
 - **Prepayment**: a cost paid for a long period up front (a year of gym). Funded from savings, a commitment in each later pay cycle pays the savings back; funded by an instalment plan, its payments are the commitments.
 - **Daily allowance**: free money at the start of the day divided over the days left in the pay cycle (today included, up to the day before the expected salary day). Fixed for the day: spends show against it and change the following days; new money or changed commitments update it at once.
