@@ -161,3 +161,24 @@ test("many pots leave the number pad and Save on a small screen", async ({ page 
   expect((await key.boundingBox())?.y).toBe(top);
   await expect(sheet.getByTestId("sheet-left")).toContainText("Rs 95 left in it");
 });
+
+// SAB-162: the message about the last spend floats low on the screen, where the number pad now is. It waits
+// behind the sheet, so a second spend can be typed at once, and its Undo is there again when the sheet closes.
+test("the last message never covers the number pad", async ({ page }) => {
+  await signInFreshToToday(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sheet = page.getByRole("dialog", { name: "Add a spend" });
+  await page.getByRole("button", { name: "Add a spend" }).click();
+  await sheet.getByRole("button", { name: "5", exact: true }).click();
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole("status")).toContainText("Spend saved");
+  await page.getByRole("button", { name: "Add a spend" }).click();
+  // Well inside the 6 seconds the message stays.
+  for (const name of ["7", "0", "Delete digit"]) {
+    await sheet.getByRole("button", { name, exact: true }).click({ timeout: 1000 });
+  }
+  await sheet.getByRole("button", { name: "Close" }).click({ timeout: 1000 });
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click({ timeout: 2000 });
+  await expect(page.getByRole("status")).toHaveCount(0);
+});

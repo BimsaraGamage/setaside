@@ -1219,6 +1219,10 @@ p.li {
   padding: 0;
   overflow: hidden;
 }
+/* The message about the last change floats where the number pad is: it waits behind the open sheet. */
+body:has(.spend-sheet) .toast {
+  z-index: 5;
+}
 .spend-top {
   position: relative;
   display: grid;
