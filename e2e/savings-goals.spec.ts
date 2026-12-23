@@ -566,6 +566,9 @@ test("savings the places do not hold: said on both screens, lowered from a goal,
   await page.goto("/#Places");
   await expect(missing).toContainText("Rs 50,000 of your Rs 120,000 savings is not in your places.");
   await expect(missing).toContainText("Your place's balance was set");
+  // Only the card says what is missing from savings: the count below can also hold an overspend.
+  await expect(page.getByTestId("places-cover-LKR")).toContainText("is Rs 50,000 short once savings count");
+  await expect(page.getByText(/of savings is not in your places/)).toHaveCount(0);
   await missing.getByRole("link", { name: "Check Bank" }).click();
   await expect(page.getByTestId("place-balance")).toHaveText("Rs 70,000");
 
