@@ -551,6 +551,19 @@ describe("an undo, edit or delete that goals count on (SAB-135)", () => {
         const g = n.goals[next(n.goals.length)] as GoalsSavedRow;
         const sent = await give(u, 1 + next(500_000), g.id);
         waiting.push(["DELETE", `/api/savings-movements/${sent}`]);
+      } else if (what === 4 && next(4) === 0 && inNone >= 0 && n.goals.some((g) => goalUnspentMinor(g) > 0)) {
+        // Savings said to be gone, some of it a goal's (SAB-136): no spend or take-out of that goal.
+        const full = n.goals.filter((g) => goalUnspentMinor(g) > 0);
+        const g = full[next(full.length)] as GoalsSavedRow;
+        const part = 1 + next(goalUnspentMinor(g));
+        const b = {
+          id: id(),
+          kind: "gone",
+          amountMinor: inNone + part,
+          fromGoal: { goalId: g.id, amountMinor: part },
+        };
+        await u.post("/api/savings-movements", b);
+        waiting.push(["DELETE", `/api/savings-movements/${b.id}`]);
       } else if (what === 4 && n.goals.some((g) => goalUnspentMinor(g) > 0)) {
         // Spent from a goal, or taken out of it: often all it holds.
         const full = n.goals.filter((g) => goalUnspentMinor(g) > 0);

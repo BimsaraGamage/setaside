@@ -48,7 +48,8 @@ export interface SavingsLine {
     | "payback"
     | "rate_gain"
     | "plan_extra"
-    | "goal_spend";
+    | "goal_spend"
+    | "gone";
   cycleId: string;
   currency: string;
   amountMinor: number;
@@ -206,7 +207,8 @@ export function savingsLinesOf(
       m.kind === "from_free" ||
       m.kind === "prepayment" ||
       m.kind === "plan_extra" ||
-      m.kind === "goal_spend"
+      m.kind === "goal_spend" ||
+      m.kind === "gone"
         ? [
             {
               id: m.id,
@@ -253,8 +255,11 @@ export function savingsLinesOf(
 
 const newMove = z.object({
   id: z.uuid(),
-  /** `goal_spend`: Spend from this goal (SAB-75), straight out of savings, not via free money. */
-  kind: z.enum(["put_in", "take_out", "goal_spend"]),
+  /**
+   * `goal_spend`: Spend from this goal (SAB-75), straight out of savings, not via free money.
+   * `gone`: Lower savings (SAB-136), money the places do not hold; it reaches no free money either.
+   */
+  kind: z.enum(["put_in", "take_out", "goal_spend", "gone"]),
   /** Either of the user's currencies (spec 8); none: the spending currency. */
   currency: z.string().optional(),
   /** Above zero; a take-out is stored below zero. */
@@ -271,7 +276,8 @@ const newMove = z.object({
   goalId: z.uuid().nullish(),
   /**
    * A take-out past what is in no goal (SAB-134): the goal the rest comes from and how much it goes
-   * down by; `goalId` instead takes the whole amount from its goal.
+   * down by; `goalId` instead takes the whole amount from its goal. Lower savings (SAB-136) says a
+   * goal only here, the whole amount too: the goal goes down, nothing was taken out of it.
    */
   fromGoal,
   /** A goal spend's note ("Flights"), required there; ignored on the other kinds. */
@@ -337,7 +343,7 @@ interface PlaceRow {
 }
 
 /** The savings movements an Undo deletes; the other kinds go with their own rows. */
-const UNDONE_HERE = ["put_in", "take_out", "goal_spend", "from_free"];
+const UNDONE_HERE = ["put_in", "take_out", "goal_spend", "from_free", "gone"];
 
 /** A savings movement or an income an Undo deletes (SAB-78), for `readForWrite`; `?2` is its id. */
 const MOVEMENT = `select m.cycle_id as cycleId, m.kind, m.moved_on as movedOn, m.place_id as placeId, m.currency, m.amount_minor as savedMinor, m.goal_id as goalId,
@@ -375,6 +381,8 @@ interface OldRow {
  * is in no goal it has to: the whole of it, or the rest (`fromGoal`, SAB-134). A
  * goal spend (SAB-75) is money spent on a goal straight out of savings, not via
  * free money: it names its goal, a note and maybe the place it was paid from.
+ * Lower savings (SAB-136) says savings the places do not hold are gone: out of
+ * savings and out of the app, with the same goal rules as a take-out.
  * The phone works out every number with the money rules.
  */
 export const savings = new Hono<SignedIn>()
@@ -382,12 +390,14 @@ export const savings = new Hono<SignedIn>()
     const { db, userId } = c.var;
     const b = c.req.valid("json");
     const goalSpend = b.kind === "goal_spend";
-    const takeOut = b.kind === "take_out" || goalSpend;
-    // Taken out into free money, the money stays in its place (spec 6); a goal spend leaves its place.
-    const inPlace = b.kind === "take_out" ? null : (b.placeId ?? null);
+    const gone = b.kind === "gone";
+    const takeOut = b.kind === "take_out" || goalSpend || gone;
+    // Taken out into free money, the money stays in its place (spec 6); a goal spend leaves its
+    // place; money that is gone was in none (SAB-136).
+    const inPlace = b.kind === "take_out" || gone ? null : (b.placeId ?? null);
     const from = goalSpend || !takeOut || b.goalId ? null : (b.fromGoal ?? null);
-    // All of it from one goal is a take-out from that goal (SAB-69).
-    const allOfIt = from?.amountMinor === b.amountMinor;
+    // All of it from one goal is a take-out from that goal (SAB-69); savings gone only lower it.
+    const allOfIt = !gone && from?.amountMinor === b.amountMinor;
     const goalId = b.goalId ?? (allOfIt && from ? from.goalId : null);
     const part = allOfIt ? null : from;
     const note = goalSpend ? (b.note ?? "").trim() : null;
@@ -412,7 +422,7 @@ export const savings = new Hono<SignedIn>()
         ? ["goal"]
         : checkGoalSpend({ currency, amountMinor: b.amountMinor, note: note ?? "" }, goal, totalMinor)
       : checkSavingsMove(
-          { ...b, kind: b.kind as "put_in" | "take_out", currency, totalMinor },
+          { ...b, kind: takeOut ? "take_out" : "put_in", currency, totalMinor },
           now.currencies,
         );
     if (
@@ -425,7 +435,8 @@ export const savings = new Hono<SignedIn>()
     ) {
       problems.push("place");
     }
-    if (b.kind === "take_out") {
+    if (gone && b.goalId) problems.push("goal");
+    else if (b.kind === "take_out" || gone) {
       const whole = goalId ? { goalId, amountMinor: b.amountMinor } : null;
       problems.push(
         ...checkFromGoal({ currency, amountMinor: b.amountMinor, from: whole ?? part }, goals, totalMinor),
@@ -476,14 +487,14 @@ export const savings = new Hono<SignedIn>()
     const change = { currency: old.currency, amountMinor: -old.savedMinor, goal };
     const kept = await goalsKept(c, [change], c.req.valid("json").lower);
     if (kept.refused) return c.json(kept.refused, 409);
-    const gone = db.delete(savingsMovement).where(and(mine(savingsMovement), eq(savingsMovement.id, id)));
+    const deleted = db.delete(savingsMovement).where(and(mine(savingsMovement), eq(savingsMovement.id, id)));
     // Money counted with a send of free money (SAB-129) goes with it.
     if (old.kind === "from_free") {
-      await db.batch([gone, db.delete(income).where(countedWith(mine(income), id)), ...kept.writes]);
-    } else if (old.kind === "take_out") {
+      await db.batch([deleted, db.delete(income).where(countedWith(mine(income), id)), ...kept.writes]);
+    } else if (old.kind === "take_out" || old.kind === "gone") {
       // The goal its rest came from gets it back (SAB-134).
-      await db.batch([gone, unlowerWith(c.var, id), ...kept.writes]);
-    } else await db.batch([gone, ...kept.writes]);
+      await db.batch([deleted, unlowerWith(c.var, id), ...kept.writes]);
+    } else await db.batch([deleted, ...kept.writes]);
     const was = { movedOn: old.movedOn, placeId: old.placeId ?? null };
     return c.json({ ok: true as const, lowered: kept.lowered, was });
   })

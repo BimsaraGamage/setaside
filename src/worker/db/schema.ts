@@ -392,7 +392,7 @@ export const savingsMovement = sqliteTable(
     /** Above zero: into savings; below zero: out of savings. */
     amountMinor: integer("amount_minor").notNull(),
     kind: text("kind", {
-      enum: ["put_in", "take_out", "opening", "prepayment", "plan_extra", "goal_spend", "from_free"],
+      enum: ["put_in", "take_out", "opening", "prepayment", "plan_extra", "goal_spend", "from_free", "gone"],
     }).notNull(),
     movedOn: text("moved_on").notNull(),
     /** A prepayment's money out of savings (item 14). */

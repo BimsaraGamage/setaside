@@ -279,6 +279,47 @@ export function notCountedMinor(totals: PlaceTotal[], currency: string): Minor {
   return totals.find((t) => t.currency === currency)?.differenceMinor ?? 0;
 }
 
+/**
+ * Savings the places do not hold (spec 5, 6, SAB-136), in one currency. What is
+ * missing from the places comes off free money first (spends not entered); only
+ * past that is it savings that are gone. An overspend the app knows of is not
+ * missing. The other currency's spare money counts at the counting rate: it can
+ * cover this one, or is this one changed and not entered. Zero while any place in
+ * use, of either currency, has no balance, or the spare money has no rate.
+ */
+export function savingsNotInPlacesMinor(
+  totals: PlaceTotal[],
+  currency: string,
+  entries: CycleEntries,
+): Minor {
+  const mine = totals.find((t) => t.currency === currency);
+  if (!mine || mine.differenceMinor === null || mine.afterMinor === null) return 0;
+  if (totals.some((t) => t.differenceMinor === null)) return 0;
+  const cur = entries.spendingCurrency;
+  const salary = otherCurrency(entries);
+  const other = currency === cur ? salary : cur;
+  let spareMinor = 0;
+  let extraMinor = 0;
+  if (salary && other) {
+    const theirs = totals.find((t) => t.currency === other);
+    // With no place in the other currency, its free money is taken as the app counts it.
+    const spare = Math.max(0, theirs ? (theirs.afterMinor ?? 0) : freeIn(entries, other));
+    const extra = Math.max(0, theirs?.differenceMinor ?? 0);
+    const rate = entries.countingRate;
+    if (!rate) {
+      if (spare > 0 || extra > 0) return 0;
+    } else if (other === salary) {
+      spareMinor = atRate(spare, rate, salary, cur);
+      extraMinor = atRate(extra, rate, salary, cur);
+    } else {
+      spareMinor = minorAtLeast(spare, rate, salary, cur);
+      extraMinor = minorAtLeast(extra, rate, salary, cur);
+    }
+  }
+  const missing = Math.min(-mine.afterMinor - spareMinor, -mine.differenceMinor - extraMinor);
+  return Math.max(0, Math.min(mine.setAside.savingsMinor, missing));
+}
+
 /** One place in use, as Where my money is shows it (spec 6). */
 export interface PlaceLine<P> {
   place: P;

@@ -650,3 +650,88 @@ test("Undo salary day asks when a goal counts on the leftover saved that day", a
   await expect(page.getByTestId("savings-total")).toHaveText("Rs 10,000");
   await expect(page.getByTestId("goals-over")).toHaveCount(0);
 });
+
+// SAB-136: savings the places do not hold.
+
+async function setPlace(page: Page, name: string, holds: string) {
+  await page.goto("/#Place");
+  await page.getByLabel("Name").fill(name);
+  await page.getByLabel("It holds now (LKR)").fill(holds);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText(`${name} added`);
+}
+
+test("savings the places do not hold: said on both screens, lowered from a goal, not into free money, Undo", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  await savingsAndGoals(page, 12_000_000, { Laptop: 7_000_000, Trip: 2_000_000 });
+  await page.reload();
+  const missing = page.getByTestId("savings-missing-LKR");
+
+  // Free money Rs 90,000 and savings Rs 120,000. Rs 90,000 missing could all be spends not entered.
+  await setPlace(page, "Bank", "120,000");
+  await expect(page.getByTestId("places-difference-LKR")).toContainText("Rs 90,000 less than the app counts");
+  await expect(missing).toHaveCount(0);
+
+  // Rs 50,000 less: that much is savings. Where my money is leads to the place to check.
+  await page.getByRole("link", { name: /Bank/ }).click();
+  await page.getByLabel("It holds now (LKR)").fill("70000");
+  await page.getByRole("button", { name: "Set balance" }).click();
+  await expect(page.getByTestId("place-balance")).toHaveText("Rs 70,000");
+  await page.goto("/#Places");
+  await expect(missing).toContainText("Rs 50,000 of your Rs 120,000 savings is not in your places.");
+  await expect(missing).toContainText("Your place's balance was set");
+  await missing.getByRole("link", { name: "Check Bank" }).click();
+  await expect(page.getByTestId("place-balance")).toHaveText("Rs 70,000");
+
+  // Savings says it too; Rs 20,000 of it is a goal's, so it waits for a pick.
+  await page.goto("/#Savings");
+  const lower = missing.getByRole("button", { name: "Lower savings by Rs 50,000" });
+  await expect(lower).toBeDisabled();
+  await missing.getByRole("button", { name: "Laptop" }).click();
+  await expect(missing).toContainText("Laptop Rs 70,000 → Rs 50,000.");
+  await lower.click();
+  await expect(page.getByRole("status")).toContainText("Savings lowered by Rs 50,000");
+  await expect(page.getByTestId("savings-total")).toHaveText("Rs 70,000");
+  await expect(missing).toHaveCount(0);
+  await expect(page.getByText("No longer in savings")).toBeVisible();
+  await expect(page.getByText("Rs 20,000 from Laptop")).toBeVisible();
+
+  // Undo puts both back, and the warning.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByTestId("savings-total")).toHaveText("Rs 120,000");
+  await expect(page.getByTestId("goal").filter({ hasText: "Laptop" })).toContainText("Rs 70,000 of");
+  await expect(missing).toBeVisible();
+
+  // Gone, not free: free money stays; the goal says it is no longer in savings, not taken out.
+  await missing.getByRole("button", { name: "Laptop" }).click();
+  await lower.click();
+  await expect(missing).toHaveCount(0);
+  await page.getByTestId("goal").filter({ hasText: "Laptop" }).click();
+  await expect(page.getByTestId("goal-out")).toContainText("Rs 20,000 no longer in savings");
+  await expect(page.getByTestId("goal-taken-out")).toHaveCount(0);
+  await page.goto("/#Today");
+  await expect(page.getByTestId("free-money")).toHaveText("Rs 90,000");
+});
+
+test("savings missing past what one goal has: lowered in two goes; Check my places from Savings", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  await savingsAndGoals(page, 12_000_000, { Laptop: 7_000_000, Trip: 5_000_000 });
+  await page.reload();
+  await setPlace(page, "Bank", "20,000");
+  await page.goto("/#Savings");
+  const missing = page.getByTestId("savings-missing-LKR");
+  await expect(missing).toContainText("Rs 100,000 of your Rs 120,000 savings is not in your places.");
+  // Only the Laptop has Rs 70,000: picked already.
+  await missing.getByRole("button", { name: "Lower savings by Rs 70,000" }).click();
+  await expect(missing).toContainText("Rs 30,000 of your Rs 50,000 savings is not in your places.");
+  await missing.getByRole("button", { name: "Lower savings by Rs 30,000" }).click();
+  await expect(missing).toHaveCount(0);
+  await expect(page.getByTestId("savings-total")).toHaveText("Rs 20,000");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await missing.getByRole("link", { name: "Check my places" }).click();
+  await expect(page.getByRole("heading", { name: "Where my money is" })).toBeVisible();
+});
