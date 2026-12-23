@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.64](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.63...setaside-v0.1.64) (2026-12-23)
+
+
+### Bug Fixes
+
+* **places:** one amount for savings missing from the places ([#239](https://github.com/BimsaraGamage/setaside/issues/239)) ([0e4d985](https://github.com/BimsaraGamage/setaside/commit/0e4d9858f804bcebfe951fb2bc28c533787cc498))
+
 ## [0.1.63](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.62...setaside-v0.1.63) (2026-12-23)
 
 
