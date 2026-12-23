@@ -4,6 +4,7 @@ import {
   checkCommitment,
   inThisCycle,
   keptLeftMinor,
+  NAME_MAX,
   type PaymentEntry,
   setAsideMinor,
   stillToPayMinor,
@@ -36,6 +37,28 @@ export interface RecurringEntry {
 /** The day of the month a due date falls on: what "Every cycle" keeps (spec 3). */
 export function usualDayOf(dueOn: Day): number {
   return Number(dueOn.slice(8, 10));
+}
+
+export interface RecurringChange {
+  name: string;
+  kind: RecurringKind;
+  usualAmountMinor: number;
+  usualDay: number;
+}
+
+/**
+ * What is wrong with an Every cycle one as changed on its page (spec 10); empty when it can be saved.
+ * A card bill's amount comes from the card's balance, so it is not checked.
+ */
+export function checkRecurring(r: RecurringChange): ("name" | "amount" | "day")[] {
+  const out: ("name" | "amount" | "day")[] = [];
+  const name = r.name.trim();
+  if (!name || name.length > NAME_MAX) out.push("name");
+  if (r.kind !== "card_bill" && (!Number.isSafeInteger(r.usualAmountMinor) || r.usualAmountMinor <= 0)) {
+    out.push("amount");
+  }
+  if (!Number.isInteger(r.usualDay) || r.usualDay < 1 || r.usualDay > 31) out.push("day");
+  return out;
 }
 
 function lastDayOfMonth(year: number, month0: number): number {

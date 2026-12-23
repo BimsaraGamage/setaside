@@ -11,6 +11,38 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" href="/src/client/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin />
     <title>Setaside</title>
+    <script>
+      // Opened in the middle of a release (SAB-139): when the app's styling or code did not come, load the page
+      // again, a few times at most. With the service worker running this is not needed; it is for a first visit.
+      (() => {
+        const KEY = "setaside-load-tries";
+        const WAITS_MS = [300, 1000, 2000, 4000, 8000];
+        let failed = false;
+        const again = () => {
+          if (failed) return;
+          failed = true;
+          try {
+            const tries = Number(sessionStorage.getItem(KEY));
+            if (tries >= WAITS_MS.length) return;
+            sessionStorage.setItem(KEY, String(tries + 1));
+            setTimeout(() => location.reload(), WAITS_MS[tries]);
+          } catch {
+            // No session storage: tries can't be counted, so no reload (it could go on for ever).
+          }
+        };
+        const isBuilt = (el) => (el.src || el.href || "").startsWith(`${location.origin}/assets/`);
+        addEventListener("error", (e) => e.target instanceof Element && isBuilt(e.target) && again(), true);
+        addEventListener("load", () => {
+          const styles = [...document.querySelectorAll('link[rel="stylesheet"]')].filter(isBuilt);
+          // Chrome gives a refused style file an empty sheet, Safari none.
+          if (styles.some((link) => !link.sheet?.cssRules.length)) again();
+          if (failed) return;
+          try {
+            sessionStorage.removeItem(KEY);
+          } catch {}
+        });
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
