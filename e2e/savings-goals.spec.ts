@@ -753,3 +753,31 @@ test("savings missing past what one goal has: lowered in two goes; Check my plac
   await missing.getByRole("link", { name: "Check my places" }).click();
   await expect(page.getByRole("heading", { name: "Where my money is" })).toBeVisible();
 });
+
+test("a goal's envelope: 99% until all of it is there, Behind on a slip under it", async ({ page }) => {
+  await signInFreshToToday(page);
+  const put = { id: crypto.randomUUID(), kind: "put_in", amountMinor: 10_000_000 };
+  expect((await page.request.post("/api/savings-movements", { data: put })).ok()).toBe(true);
+  const add = async (name: string, startMinor: number, share?: number) => {
+    const goal = {
+      id: crypto.randomUUID(),
+      name,
+      targetMinor: 3_000_000,
+      byOn: "2999-07-01",
+      startMinor,
+      ...(share ? { share: { id: crypto.randomUUID(), plannedMinor: share } } : {}),
+    };
+    expect((await page.request.post("/api/savings-goals", { data: goal })).ok()).toBe(true);
+  };
+  await add("Dentist", 3_000_000);
+  await add("Laptop", 2_999_900);
+  await add("Bicycle", 600_000, 100);
+  await page.goto("/#Savings");
+  await page.reload();
+  await expect(page.getByRole("meter", { name: "Dentist saved" })).toHaveText("100%");
+  await expect(page.getByRole("meter", { name: "Laptop saved" })).toHaveText("99%");
+  const bicycle = page.getByTestId("goal").filter({ hasText: "Bicycle" });
+  await expect(bicycle.getByRole("link")).toContainText("By 1 Jul 2999");
+  await expect(bicycle.getByRole("link")).not.toContainText("Behind");
+  await expect(bicycle).toContainText("Behind:");
+});
