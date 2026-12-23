@@ -240,7 +240,7 @@ test("Every cycle: a paused one is changed and removed, each with Undo; this cyc
   await page.getByLabel("Usual amount (LKR)").fill("4500");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("heading", { name: "Every cycle" })).toBeVisible();
-  await expect(page.getByText("Rs 4,500 on the 5th of each month · paused")).toBeVisible();
+  await expect(page.getByText("Rs 4,500 on the 5th · paused")).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByText(/Rs 3,000 on the .* · paused/)).toBeVisible();
 
