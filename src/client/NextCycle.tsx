@@ -1,6 +1,7 @@
 import { formatMoney, type NextCycleGroup, nextCyclePreview } from "../money";
 import { dayLabel, type Ready } from "./data";
 import { goalEntry } from "./Goals";
+import { Envelope, Money } from "./Paper";
 
 const LABELS: [NextCycleGroup, string][] = [
   ["bills", "Bills"],
@@ -11,9 +12,9 @@ const LABELS: [NextCycleGroup, string][] = [
 ];
 
 /**
- * Plan's Next cycle card (spec 6, Next cycle preview): what the next cycle will set
- * aside, by group with its items, the free money left from this cycle's salary, and
- * Within budget or Over by.
+ * Plan's Next cycle (spec 6, Next cycle preview), Plan's one plum envelope: on its note what the next cycle will
+ * set aside, by group with its items; on the envelope the free money left from this cycle's salary, and Within
+ * budget or Over by.
  */
 export function NextCycleCard({ data }: { data: Ready }) {
   const cur = data.settings.spendingCurrency;
@@ -34,57 +35,69 @@ export function NextCycleCard({ data }: { data: Ready }) {
   });
   const money = (m: number) => formatMoney(m, cur);
   return (
-    <section className="card" aria-labelledby="next-cycle-h" data-testid="next-cycle">
-      <div className="row">
+    <section aria-labelledby="next-cycle-h" data-testid="next-cycle">
+      <div className="row head">
         <h3 id="next-cycle-h" className="grow">
           Next cycle
         </h3>
         <span className="tiny mute">from {dayLabel(p.startsOn)}</span>
       </div>
-      {p.items.length === 0 && <p className="tiny mute">Nothing to set aside yet.</p>}
-      {LABELS.filter(([g]) => p.items.some((i) => i.group === g)).map(([g, label]) => (
-        <details key={g} className="li group" data-testid={`next-cycle-${g}`}>
-          <summary className="row tap">
-            <span className="grow">{label}</span>
-            <b className="small">{money(p.groups[g])}</b>
-          </summary>
-          {p.items
-            .filter((i) => i.group === g)
-            .map((i, n) => (
-              <div key={`${i.name}-${n}`} className="row tiny mute item">
-                <span className="grow">{i.name}</span>
-                <span>{formatMoney(i.minor, i.currency)}</span>
-              </div>
+      <Envelope
+        paper="plum"
+        size="hero"
+        className="next-cycle"
+        note={
+          <>
+            {p.items.length === 0 && <p className="tiny mute">Nothing to set aside yet.</p>}
+            {LABELS.filter(([g]) => p.items.some((i) => i.group === g)).map(([g, label]) => (
+              <details key={g} className="li group" data-testid={`next-cycle-${g}`}>
+                <summary className="row tap">
+                  <span className="grow">{label}</span>
+                  <b className="small">{money(p.groups[g])}</b>
+                </summary>
+                {p.items
+                  .filter((i) => i.group === g)
+                  .map((i, n) => (
+                    <div key={`${i.name}-${n}`} className="row tiny mute item">
+                      <span className="grow">{i.name}</span>
+                      <span>{formatMoney(i.minor, i.currency)}</span>
+                    </div>
+                  ))}
+              </details>
             ))}
-        </details>
-      ))}
-      <div className="li row">
-        <b className="grow">To set aside</b>
-        <b data-testid="next-cycle-total">{money(p.totalMinor)}</b>
-      </div>
-      {p.salaryMinor !== null && p.freeMinor !== null && (
-        <>
-          <div className="li row">
-            <span className="grow">Salary (this cycle's)</span>
-            <span className="small">{money(p.salaryMinor)}</span>
-          </div>
-          <div className="li row">
-            <b className="grow">Free money left</b>
-            <b className={p.freeMinor < 0 ? "bad" : ""} data-testid="next-cycle-free">
-              {money(p.freeMinor)}
-            </b>
-          </div>
-          <p>
-            <span className={`verdict ${p.freeMinor < 0 ? "bad" : "ok"}`} data-testid="next-cycle-verdict">
-              {p.freeMinor < 0 ? `Over by ${money(-p.freeMinor)}` : "Within budget"}
-            </span>
-          </p>
-        </>
-      )}
-      <p className="tiny mute">
-        {p.salaryMinor === null ? "No salary yet to compare with. " : ""}
-        Leaves out what is left of this cycle and card bills. Salary day sets the real amounts.
-      </p>
+            <div className="li row">
+              <b className="grow">To set aside</b>
+              <b data-testid="next-cycle-total">{money(p.totalMinor)}</b>
+            </div>
+            {p.salaryMinor !== null && (
+              <div className="li row">
+                <span className="grow">Salary (this cycle's)</span>
+                <span className="small">{money(p.salaryMinor)}</span>
+              </div>
+            )}
+          </>
+        }
+      >
+        {p.freeMinor !== null && (
+          <>
+            <div className="row next-free">
+              <b className="grow">Free money left</b>
+              <b className={`lg${p.freeMinor < 0 ? " bad" : ""}`} data-testid="next-cycle-free">
+                <Money>{money(p.freeMinor)}</Money>
+              </b>
+            </div>
+            <p>
+              <span className={`verdict ${p.freeMinor < 0 ? "bad" : "ok"}`} data-testid="next-cycle-verdict">
+                {p.freeMinor < 0 ? `Over by ${money(-p.freeMinor)}` : "Within budget"}
+              </span>
+            </p>
+          </>
+        )}
+        <p className="tiny mute">
+          {p.salaryMinor === null ? "No salary yet to compare with. " : ""}
+          Leaves out what is left of this cycle and card bills. Salary day sets the real amounts.
+        </p>
+      </Envelope>
     </section>
   );
 }
