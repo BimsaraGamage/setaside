@@ -1,9 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <!-- The Setaside icon with rounded corners (see icon.svg). -->
-  <rect width="512" height="512" rx="112" fill="#0f766e"/>
-  <circle cx="256" cy="206" r="62" fill="#fff"/>
-  <circle cx="256" cy="206" r="40" fill="#0f766e"/>
-  <circle cx="256" cy="206" r="28" fill="#fff"/>
-  <rect x="120" y="228" width="272" height="20" rx="10" fill="#0f766e"/>
-  <rect x="120" y="248" width="272" height="132" rx="30" fill="#fff"/>
+  <rect width="512" height="512" rx="112" fill="#5b2a6b"/>
+  <rect x="112" y="196" width="288" height="204" rx="26" fill="#b98a26"/>
+  <rect x="142" y="118" width="228" height="230" rx="12" fill="#fffdf6"/>
+  <rect x="174" y="158" width="112" height="20" rx="10" fill="#5b2a6b"/>
+  <path d="M112 226 256 300 400 226V374a26 26 0 0 1-26 26H138a26 26 0 0 1-26-26Z" fill="#f3c562"/>
 </svg>
