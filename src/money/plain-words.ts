@@ -458,7 +458,7 @@ function billOf(cardId: string, names: TellNames) {
 function nameAfter(text: string, lead: RegExp): string | null {
   const m = new RegExp(`${lead.source}([\\p{L}][\\p{L}'-]*)(?:\\s+(\\p{Lu}[\\p{L}'-]*))?`, "iu").exec(text);
   if (!m?.[1]) {
-    // "gave kasun 1500" with no "to": the word after the verb.
+    // "gave felix 1500" with no "to": the word after the verb.
     return null;
   }
   const first = m[1];

@@ -425,7 +425,7 @@ export function TellIt({
                 rows={3}
                 maxLength={300}
                 value={text}
-                placeholder={"lunch 900 from wallet\nkasun paid me 2,000"}
+                placeholder={"lunch 900 from wallet\nfelix paid me 2,000"}
                 onChange={(e) => {
                   setText(e.target.value);
                   setRead({ state: "idle" });

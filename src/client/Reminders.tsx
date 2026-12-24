@@ -21,7 +21,7 @@ export function reminderActions({ done }: Toaster) {
 export type ReminderActions = ReturnType<typeof reminderActions>;
 
 /**
- * Today's reminders (spec 12, items 25 and 26): the list at the top of Today while
+ * Today's reminders (spec 12, items 25 and 26): the list on Today while
  * phone alerts are off on this device, with a dismissable banner on how to turn them on.
  */
 export function RemindersCard({

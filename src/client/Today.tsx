@@ -138,8 +138,8 @@ function ToFinishCard({ data, onOpen }: { data: Ready; onOpen: (spend: Spend) =>
 }
 
 /**
- * Today (spec 10) in the Envelopes look: header, the cards that ask something, the plum envelope with the
- * daily allowance on its note and Add a spend, today's spends, free money and the speed line, whether the
+ * Today (spec 10) in the Envelopes look: header, the plum envelope with the daily allowance on its note
+ * and Add a spend, the cards that ask something, today's spends, free money and the speed line, whether the
  * places cover it, Next up as a pile of envelopes, the pots with their verdicts.
  */
 export function Today({
@@ -202,25 +202,7 @@ export function Today({
 
       <ZoneSwitchCard home={settings.homeTimeZone} asked={settings.askedTimeZone} actions={zone} />
 
-      {children}
-
-      <RemindersCard data={data} today={today} actions={reminders} />
-
-      {isSalaryLate(today, cycle.expectedSalaryOn) && (
-        <LateSalaryCard data={data} today={today} actions={cycleActions} />
-      )}
-
-      {view.underspend && (
-        <UnderspendCard
-          question={view.underspend}
-          currency={view.currency}
-          today={today}
-          actions={dayChoices}
-        />
-      )}
-
-      <ToFinishCard data={data} onOpen={(s) => onEdit(s, today)} />
-
+      {/* First, so today's money and + Add a spend never wait under a long list (SAB-166). */}
       <section aria-labelledby="today-h">
         <Envelope
           paper="plum"
@@ -273,6 +255,25 @@ export function Today({
           </div>
         </Envelope>
       </section>
+
+      {children}
+
+      <RemindersCard data={data} today={today} actions={reminders} />
+
+      {isSalaryLate(today, cycle.expectedSalaryOn) && (
+        <LateSalaryCard data={data} today={today} actions={cycleActions} />
+      )}
+
+      {view.underspend && (
+        <UnderspendCard
+          question={view.underspend}
+          currency={view.currency}
+          today={today}
+          actions={dayChoices}
+        />
+      )}
+
+      <ToFinishCard data={data} onOpen={(s) => onEdit(s, today)} />
 
       {spentToday.length > 0 && (
         <section className="card" aria-label="Today's spends">

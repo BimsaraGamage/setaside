@@ -40,7 +40,7 @@ test("reminders: listed in the first cycle and after salary day, switched off in
   await page.getByRole("button", { name: "Start new cycle" }).click();
   await expect(page.getByRole("status")).toContainText("New cycle started");
 
-  // A new bill due today shows at the top of Today, with the turn-on banner.
+  // A new bill due today shows on Today, with the turn-on banner.
   await addRent();
   await expect(reminders.getByText("Rent due today · Rs 5,000")).toBeVisible();
   await expect(page.getByTestId("reminders-banner")).toContainText("tap Turn on reminders in Settings");

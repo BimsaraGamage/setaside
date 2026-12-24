@@ -84,14 +84,14 @@ const byMe = (placeId: string, more: Record<string, unknown> = {}) => ({
   id: id(),
   what: "Drinks night food",
   on: today(),
-  totalMinor: 809_259,
-  myShareMinor: 269_755,
+  totalMinor: 810_039,
+  myShareMinor: 270_015,
   spendId: id(),
   placeId,
   paidBy: { kind: "me" },
   shares: [
-    { id: id(), personName: " Janith ", amountMinor: 269_752, backBy: addDays(today(), 7) },
-    { id: id(), personName: "Niyomal", amountMinor: 269_752, backBy: null },
+    { id: id(), personName: " Elena ", amountMinor: 270_012, backBy: addDays(today(), 7) },
+    { id: id(), personName: "Marco", amountMinor: 270_012, backBy: null },
   ],
   ...more,
 });
@@ -103,16 +103,16 @@ describe("Split a bill paid by me (SAB-91)", () => {
     expect((await send("POST", "/api/splits", b, cookie)).status).toBe(201);
     const cur = await current();
     expect(cur.spends.find((s) => s.id === b.spendId)).toEqual(
-      expect.objectContaining({ amountMinor: 269_755, note: "Drinks night food", placeId, oneOff: true }),
+      expect.objectContaining({ amountMinor: 270_015, note: "Drinks night food", placeId, oneOff: true }),
     );
     const lent = cur.people.map((p) => [p.personName, p.direction, p.amountMinor, p.backBy]);
     expect(lent.sort((a, b) => String(a[0]).localeCompare(String(b[0])))).toEqual([
-      ["Janith", "lent", 269_752, addDays(today(), 7)],
-      ["Niyomal", "lent", 269_752, null],
+      ["Elena", "lent", 270_012, addDays(today(), 7)],
+      ["Marco", "lent", 270_012, null],
     ]);
     // The whole bill left the place.
     const hand = cur.places.find((p) => p.id === placeId);
-    expect((hand?.balanceMinor ?? 0) + (hand?.movedMinor ?? 0)).toBe(2_000_000 - 809_259);
+    expect((hand?.balanceMinor ?? 0) + (hand?.movedMinor ?? 0)).toBe(2_000_000 - 810_039);
   });
 
   it("is refused when the shares do not add up to the total, and nothing is saved", async () => {
@@ -136,9 +136,9 @@ describe("Split a bill paid by me (SAB-91)", () => {
 
     const again = byMe(placeId);
     expect((await send("POST", "/api/splits", again, cookie)).status).toBe(201);
-    const janith = again.shares[0]?.id;
-    const back = { id: id(), amountMinor: 269_752, toSavingsMinor: 0 };
-    expect((await send("POST", `/api/people/${janith}/back`, back, cookie)).status).toBe(201);
+    const elena = again.shares[0]?.id;
+    const back = { id: id(), amountMinor: 270_012, toSavingsMinor: 0 };
+    expect((await send("POST", `/api/people/${elena}/back`, back, cookie)).status).toBe(201);
     expect((await send("DELETE", `/api/splits/${again.id}`, undefined, cookie)).status).toBe(409);
     cur = await current();
     expect(cur.people).toHaveLength(2);
@@ -167,7 +167,7 @@ describe("Split a bill someone else paid (SAB-91)", () => {
       placeId,
       paidBy: {
         kind: "other",
-        personName: "Shameera",
+        personName: "Priya",
         backBy: addDays(today(), 3),
         debtId,
         incomeId,
@@ -181,7 +181,7 @@ describe("Split a bill someone else paid (SAB-91)", () => {
     expect(cur.people).toEqual([
       expect.objectContaining({
         id: debtId,
-        personName: "Shameera",
+        personName: "Priya",
         direction: "borrowed",
         amountMinor: 300_000,
         incomeId,
@@ -193,7 +193,7 @@ describe("Split a bill someone else paid (SAB-91)", () => {
     expect(cur.commitments.find((k) => k.id === paybackId)).toEqual(
       expect.objectContaining({
         kind: "person_payback",
-        name: "Pay back Shameera",
+        name: "Pay back Priya",
         plannedMinor: 300_000,
         dueOn: addDays(today(), 3),
         personDebtId: debtId,
@@ -246,7 +246,7 @@ interface Kept {
 }
 type Now = Omit<Current, keyof Kept> & Kept;
 
-/** The real bill: Rs 25,137.64, Dilka paid Rs 18,882.70 and Shameera Rs 6,254.94; my share Rs 3,948.50. */
+/** A bill: Rs 24,425.40, Bruno paid Rs 18,302.10 and Priya Rs 6,123.30; my share Rs 3,425.00. */
 const bySeveral = (backBy = addDays(today(), 14)) => {
   const payer = (personName: string, amountMinor: number) => ({
     personName,
@@ -260,13 +260,13 @@ const bySeveral = (backBy = addDays(today(), 14)) => {
     id: id(),
     what: "Drinks night",
     on: today(),
-    totalMinor: 2_513_764,
-    myShareMinor: 394_850,
+    totalMinor: 2_442_540,
+    myShareMinor: 342_500,
     spendId: id(),
-    paidBy: { kind: "several", payers: [payer("Dilka", 1_888_270), payer("Shameera", 625_494)] },
+    paidBy: { kind: "several", payers: [payer("Bruno", 1_830_210), payer("Priya", 612_330)] },
     shares: [
-      { id: id(), personName: "Janith", amountMinor: 1_059_457, backBy: addDays(today(), 7) },
-      { id: id(), personName: "Niyomal", amountMinor: 1_059_457, backBy: null },
+      { id: id(), personName: "Elena", amountMinor: 1_050_020, backBy: addDays(today(), 7) },
+      { id: id(), personName: "Marco", amountMinor: 1_050_020, backBy: null },
     ],
   };
 };
@@ -280,14 +280,14 @@ describe("Split a bill several friends paid (SAB-100)", () => {
     const cur = await now();
     const spends = (cur as unknown as Current).spends;
     expect(spends.find((s) => s.id === b.spendId)).toEqual(
-      expect.objectContaining({ amountMinor: 394_850, placeId: null, oneOff: true }),
+      expect.objectContaining({ amountMinor: 342_500, placeId: null, oneOff: true }),
     );
     const rows = cur.people.map((p) => [p.personName, p.direction, p.amountMinor, p.splitId]);
     expect(rows.sort((x, y) => String(x[0]).localeCompare(String(y[0])))).toEqual([
-      ["Dilka", "borrowed", 1_888_270, b.id],
-      ["Janith", "lent", 1_059_457, b.id],
-      ["Niyomal", "lent", 1_059_457, b.id],
-      ["Shameera", "borrowed", 625_494, b.id],
+      ["Bruno", "borrowed", 1_830_210, b.id],
+      ["Elena", "lent", 1_050_020, b.id],
+      ["Marco", "lent", 1_050_020, b.id],
+      ["Priya", "borrowed", 612_330, b.id],
     ]);
     for (const p of b.paidBy.payers) {
       expect(cur.commitments.find((k) => k.id === p.paybackId)).toEqual(
@@ -298,7 +298,7 @@ describe("Split a bill several friends paid (SAB-100)", () => {
       );
     }
     expect(cur.splits).toEqual([
-      expect.objectContaining({ id: b.id, what: "Drinks night", totalMinor: 2_513_764 }),
+      expect.objectContaining({ id: b.id, what: "Drinks night", totalMinor: 2_442_540 }),
     ]);
     // No place moved: the friends paid.
     const hand = (cur as unknown as Current).places.find((p) => p.id === placeId);
@@ -321,7 +321,7 @@ describe("Split a bill several friends paid (SAB-100)", () => {
     expect((await r.json<{ problems: string[] }>()).problems).toContain("payers_sum");
     const twice = bySeveral();
     const second = twice.paidBy.payers[1];
-    if (second) second.personName = " dilka ";
+    if (second) second.personName = " bruno ";
     expect((await send("POST", "/api/splits", twice, cookie)).status).toBe(400);
     const cur = (await current()) as unknown as Now;
     expect(cur.people).toEqual([]);
@@ -333,13 +333,13 @@ describe("Split a bill several friends paid (SAB-100)", () => {
     const now = async () => (await current()) as unknown as Now;
     const b = bySeveral();
     expect((await send("POST", "/api/splits", b, cookie)).status).toBe(201);
-    const janith = b.shares[0]?.id;
-    const niyomal = b.shares[1]?.id;
-    const dilka = b.paidBy.payers[0];
-    const keep = (minor: number, commitmentId = dilka?.paybackId) => ({ commitmentId, minor });
+    const elena = b.shares[0]?.id;
+    const marco = b.shares[1]?.id;
+    const bruno = b.paidBy.payers[0];
+    const keep = (minor: number, commitmentId = bruno?.paybackId) => ({ commitmentId, minor });
     const back = (more: Record<string, unknown>) => ({
       id: id(),
-      amountMinor: 1_059_457,
+      amountMinor: 1_050_020,
       toSavingsMinor: 0,
       placeId,
       ...more,
@@ -347,36 +347,36 @@ describe("Split a bill several friends paid (SAB-100)", () => {
 
     // More than came back, below zero, or nothing: refused.
     for (const k of [keep(1_059_458), keep(-1), keep(0)]) {
-      expect((await send("POST", `/api/people/${janith}/back`, back({ keep: k }), cookie)).status).toBe(400);
+      expect((await send("POST", `/api/people/${elena}/back`, back({ keep: k }), cookie)).status).toBe(400);
     }
     // Kept for a commitment that is not a payback: refused.
     const bill = id();
     const rent = { id: bill, name: "Rent", kind: "bill", plannedMinor: 100_000, dueOn: addDays(today(), 14) };
     expect((await send("POST", "/api/commitments", rent, cookie)).status).toBe(201);
     expect(
-      (await send("POST", `/api/people/${janith}/back`, back({ keep: keep(1, bill) }), cookie)).status,
+      (await send("POST", `/api/people/${elena}/back`, back({ keep: keep(1, bill) }), cookie)).status,
     ).toBe(400);
 
-    const got = back({ keep: keep(1_059_457) });
-    expect((await send("POST", `/api/people/${janith}/back`, got, cookie)).status).toBe(201);
+    const got = back({ keep: keep(1_050_020) });
+    expect((await send("POST", `/api/people/${elena}/back`, got, cookie)).status).toBe(201);
     let cur = await now();
-    expect(cur.commitments.find((k) => k.id === dilka?.paybackId)?.keptMinor).toBe(1_059_457);
-    expect(cur.people.find((p) => p.id === janith)?.gotBack).toEqual([
-      expect.objectContaining({ id: got.id, keptMinor: 1_059_457, keptForId: dilka?.paybackId }),
+    expect(cur.commitments.find((k) => k.id === bruno?.paybackId)?.keptMinor).toBe(1_050_020);
+    expect(cur.people.find((p) => p.id === elena)?.gotBack).toEqual([
+      expect.objectContaining({ id: got.id, keptMinor: 1_050_020, keptForId: bruno?.paybackId }),
     ]);
     // Undo of the split is refused while money is kept for one of its paybacks.
     expect((await send("DELETE", `/api/splits/${b.id}`, undefined, cookie)).status).toBe(409);
 
-    // Niyomal's back can keep only the room left on Dilka's payback.
-    const room = 1_888_270 - 1_059_457;
+    // Marco's back can keep only the room left on Bruno's payback.
+    const room = 1_830_210 - 1_050_020;
     expect(
-      (await send("POST", `/api/people/${niyomal}/back`, back({ keep: keep(room + 1) }), cookie)).status,
+      (await send("POST", `/api/people/${marco}/back`, back({ keep: keep(room + 1) }), cookie)).status,
     ).toBe(400);
 
-    // Undo of Janith's back takes the kept money off the payback again.
+    // Undo of Elena's back takes the kept money off the payback again.
     expect((await send("DELETE", `/api/incomes/${got.id}`, undefined, cookie)).status).toBe(200);
     cur = await now();
-    expect(cur.commitments.find((k) => k.id === dilka?.paybackId)?.keptMinor).toBe(0);
+    expect(cur.commitments.find((k) => k.id === bruno?.paybackId)?.keptMinor).toBe(0);
   });
 
   it("a payback due before salary day takes no kept money (it is set aside already)", async () => {
