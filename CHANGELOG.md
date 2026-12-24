@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.75](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.74...setaside-v0.1.75) (2026-12-24)
+
+
+### Bug Fixes
+
+* **app:** a new app icon reaches phones that already installed Setaside (SAB-174) ([#283](https://github.com/BimsaraGamage/setaside/issues/283)) ([cff942e](https://github.com/BimsaraGamage/setaside/commit/cff942e306c9d891185fdcb25354918165f34ca2))
+
 ## [0.1.74](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.73...setaside-v0.1.74) (2026-12-24)
 
 
