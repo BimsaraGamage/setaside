@@ -755,11 +755,11 @@ export const cycleClose = sqliteTable(
      * Past shows how the cycle ended). Null on cycles closed before item 21.
      */
     leftoverMinor: integer("leftover_minor"),
-    /** "Actually have in hand" less the leftover worked out. */
+    /** "Actually have in hand" (below zero: actually overspent by) less the leftover worked out. */
     leftoverCorrectionMinor: integer("leftover_correction_minor").notNull().default(0),
     /** Part of the leftover sent to savings. */
     leftoverToSavingsMinor: integer("leftover_to_savings_minor").notNull().default(0),
-    /** Only when there was an overspend. */
+    /** Only when there was an overspend, once corrected. */
     overspendChoice: text("overspend_choice", { enum: ["take", "ignore"] }),
     /**
      * What Undo salary day puts back (item 13): rows salary day changed outside

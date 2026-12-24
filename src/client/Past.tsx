@@ -129,13 +129,20 @@ function endingShort(e: Ending): string {
   if (e.kind === "overspend") {
     return e.overMinor === null ? "Overspent" : `Overspent by ${formatMoney(e.overMinor, e.currency)}`;
   }
-  return e.leftoverMinor === null ? "Left over" : `Left over ${formatMoney(e.leftoverMinor, e.currency)}`;
+  if (e.leftoverMinor === null) return "Left over";
+  // An overspend corrected to money in hand (SAB-167).
+  if (e.leftoverMinor < 0) return `Overspent by ${formatMoney(-e.leftoverMinor, e.currency)}`;
+  return `Left over ${formatMoney(e.leftoverMinor, e.currency)}`;
 }
 
 /** What happened to it: corrected, saved, brought into the new cycle; or taken or ignored. */
 function endingMore(e: Ending): string {
-  if (e.kind === "overspend") return e.choice === "take" ? "Taken from the next cycle" : "Ignored";
   const parts: string[] = [];
+  if (e.kind === "overspend") {
+    if (e.actualMinor !== undefined) parts.push(`Really ${formatMoney(e.actualMinor, e.currency)}`);
+    parts.push(e.choice === "take" ? "Taken from the next cycle" : "Ignored");
+    return parts.join(" · ");
+  }
   if (e.inHandMinor !== null && e.inHandMinor !== e.leftoverMinor) {
     parts.push(`Had ${formatMoney(e.inHandMinor, e.currency)} in hand`);
   }
