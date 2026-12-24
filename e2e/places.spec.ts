@@ -44,16 +44,14 @@ test("add places, type their balances, see them follow spends, payments and move
   await expect(page.getByTestId("place-can-spend-In hand")).toHaveText("Can spend Rs 20,000");
   await expect(page.getByTestId("place-can-spend-Pan Asia")).toHaveText("Can spend Rs 60,000");
   await expect(page.getByTestId("places-total-LKR")).toHaveText("Rs 80,000");
-  await expect(page.getByTestId("places-difference-LKR")).toHaveText(
-    "Rs 10,000 less than the app counts: spends not entered?",
-  );
-  // Nothing set aside yet: all Rs 80,000 is left if it were all paid now (SAB-113).
-  await expect(page.getByTestId("places-set-aside-LKR")).toHaveText("Rs 0");
-  await expect(page.getByTestId("places-after-LKR")).toHaveText("Rs 80,000");
+  await expect(page.getByTestId("places-difference-LKR")).toHaveText("Rs 10,000 to find");
+  // Nothing set aside yet: free money Rs 90,000, Rs 80,000 once the gap is taken off.
+  await expect(page.getByTestId("places-free-LKR")).toHaveText("Rs 90,000");
+  await expect(page.getByTestId("places-after-LKR")).toHaveText("Rs 80,000 once the gap is taken off");
   await expect(page.getByTestId("places-cover-LKR")).toContainText("Your places cover everything set aside");
 
   // Set balance: the bank holds Rs 70,000 after all; Undo puts Rs 60,000 back.
-  await page.getByRole("link", { name: /Pan Asia/ }).click();
+  await page.getByRole("link", { name: "Check Pan Asia" }).click();
   await expect(page.getByTestId("place-balance")).toHaveText("Rs 60,000");
   await page.getByLabel("It holds now (LKR)").fill("70000");
   await page.getByRole("button", { name: "Set balance" }).click();
@@ -82,11 +80,11 @@ test("add places, type their balances, see them follow spends, payments and move
   await expect(page.getByTestId("money-places")).toContainText("Rs 90,000");
   await main.getByRole("link", { name: "Today" }).click();
   await expect(page.getByTestId("places-line")).toHaveText("In hand Rs 20,000 · Pan Asia Rs 70,000");
-  // The cover glance (SAB-114): nothing set aside yet, so all Rs 90,000 is left; it opens the full card.
+  // The cover glance (SAB-114): nothing set aside yet, so all Rs 90,000 is left; it opens the page.
   await expect(page.getByTestId("today-cover-after-LKR")).toHaveText("Rs 90,000 left");
   await expect(page.getByTestId("today-cover-LKR")).toContainText("Your places cover it");
   await page.getByTestId("today-cover").click();
-  await expect(page.getByTestId("places-after-LKR")).toHaveText("Rs 90,000");
+  await expect(page.getByTestId("places-free-LKR")).toHaveText("Rs 90,000");
   await page.goBack();
   await addSpend(page, "500");
   await expect(page.getByTestId("free-money")).toHaveText("Rs 89,500");
@@ -185,7 +183,7 @@ test("low balance: an Alert below level on a place, listed on Today while below 
   await addPlace(page, "In hand", "1,500");
 
   // Alert below Rs 1,000: not low yet.
-  await page.getByRole("link", { name: /In hand/ }).click();
+  await page.getByRole("link", { name: /^In hand/ }).click();
   await expect(page.getByTestId("place-alert-now")).toHaveText("No alert");
   await page.getByLabel("Alert below (LKR)").fill("1000");
   await page.getByRole("button", { name: "Save alert" }).click();
@@ -273,9 +271,7 @@ test("income, money lent, savings and the salary move their place; salary day st
   await page.getByRole("button", { name: "Set balance" }).click();
   await expect(page.getByTestId("place-balance")).toHaveText("Rs 17,000");
   await page.getByRole("link", { name: "← Back" }).click();
-  await expect(page.getByTestId("places-difference-LKR")).toHaveText(
-    "Rs 1,000 less than the app counts: spends not entered?",
-  );
+  await expect(page.getByTestId("places-difference-LKR")).toHaveText("Rs 1,000 to find");
 
   // Salary day: the salary lands in the bank (where money came in last).
   await page.getByRole("link", { name: "← Back" }).click();
@@ -323,6 +319,57 @@ test("income, money lent, savings and the salary move their place; salary day st
   await places();
   await expect(page.getByTestId("place-balance-Bank")).toHaveText("Rs 78,000");
   await expect(page.getByTestId("place-balance-In hand")).toHaveText("Rs 17,000");
+});
+
+// SAB-151: one gap, the same amount on Today, Where my money is and Savings, and the step that closes it.
+test("the money to find: the same amount on every screen, closed by adding the missed spend", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  const put = { id: crypto.randomUUID(), kind: "put_in", amountMinor: 5_000_000 };
+  expect((await page.request.post("/api/savings-movements", { data: put })).ok()).toBe(true);
+  await page.reload();
+  await page.goto("/#Places");
+  // The app counts Rs 140,000: Rs 90,000 free and Rs 50,000 savings.
+  await addPlace(page, "Bank", "40,000");
+  const gap = page.getByTestId("places-gap-LKR");
+  await expect(page.getByTestId("places-difference-LKR")).toHaveText("Rs 100,000 to find");
+  await expect(gap).toContainText("Your places hold Rs 40,000. The app counts Rs 140,000.");
+  await expect(gap).toContainText("Rs 10,000 of your Rs 50,000 savings is not in your places.");
+  await expect(page.getByTestId("places-app-LKR")).toHaveText("Rs 140,000");
+  await page.goto("/#Today");
+  await expect(page.getByTestId("today-cover-after-LKR")).toHaveText("Rs 100,000 to find");
+  await expect(page.getByTestId("today-cover-LKR")).toContainText("Rs 10,000 of it is savings");
+  await page.goto("/#Savings");
+  await expect(page.getByTestId("savings-missing-LKR")).toContainText("Part of the Rs 100,000 to find.");
+
+  // Balances checked: the bank holds Rs 133,500, so only a spend is missing.
+  await page.goto("/#Places");
+  await gap.getByRole("link", { name: "Check Bank" }).click();
+  await page.getByLabel("It holds now (LKR)").fill("133500");
+  await page.getByRole("button", { name: "Set balance" }).click();
+  await expect(page.getByTestId("place-balance")).toHaveText("Rs 133,500");
+  await page.goto("/#Today");
+  await expect(page.getByTestId("today-cover-LKR")).toContainText("Rs 6,500 to find");
+  await page.getByTestId("today-cover").click();
+  await expect(page.getByTestId("places-difference-LKR")).toHaveText("Rs 6,500 to find");
+
+  // The bank's balance misses it already: the spend starts on No place, and the gap closes.
+  await gap.getByRole("button", { name: "Add the spend" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add a spend" });
+  await expect(sheet.getByLabel("Paid from").locator("option:checked")).toHaveText("No place");
+  await expect(sheet.getByTestId("sheet-missed")).toBeVisible();
+  for (const d of "6500") await sheet.getByRole("button", { name: d, exact: true }).click();
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(gap).toHaveCount(0);
+  await expect(page.getByTestId("places-difference-LKR")).toContainText("Matches what the app counts");
+  await expect(page.getByTestId("place-balance-Bank")).toHaveText("Rs 133,500");
+
+  // The next ordinary spend starts on the bank again.
+  await page.goto("/#Today");
+  await page.getByRole("button", { name: "Add a spend" }).click();
+  await expect(sheet.getByLabel("Paid from").locator("option:checked")).toHaveText("Bank");
 });
 
 test("an overspend starts from what the places hold, and is corrected, taken and undone (SAB-167)", async ({
@@ -437,7 +484,7 @@ test("an overspend starts from what the places hold, and is corrected, taken and
   await thisCycle.getByRole("button", { name: "Undo salary day" }).click();
   await thisCycle.getByRole("button", { name: "Undo salary day" }).click();
   await expect(page.getByRole("status")).toContainText("Salary day undone");
-  await difference("Rs 2,000 less than the app counts");
+  await difference("Rs 2,000 to find");
 });
 
 test("a leftover the places show is an overspend is taken, ignored or kept, and undone (SAB-169)", async ({
@@ -527,5 +574,5 @@ test("a leftover the places show is an overspend is taken, ignored or kept, and 
   await thisCycle.getByRole("button", { name: "Undo salary day" }).click();
   await thisCycle.getByRole("button", { name: "Undo salary day" }).click();
   await expect(page.getByRole("status")).toContainText("Salary day undone");
-  await difference("Rs 15,000 less than the app counts");
+  await difference("Rs 15,000 to find");
 });

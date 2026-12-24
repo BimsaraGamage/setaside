@@ -79,10 +79,13 @@ export function ChangeDollarsPage({
   data,
   actions,
   onRate,
+  missed = false,
 }: {
   data: Ready;
   actions: ConversionActions;
   onRate: () => void;
+  /** Opened for dollars changed and not entered (SAB-151): the places already show it, so it starts on No place. */
+  missed?: boolean;
 }) {
   const cur = data.settings.spendingCurrency;
   const salaryCur = data.settings.salaryCurrency;
@@ -96,8 +99,8 @@ export function ChangeDollarsPage({
   const receivedMinor = parseAmount(receivedText, cur) ?? 0;
   const input = { givenMinor, receivedMinor, doneOn };
   // The place the dollars came out of and the one the rupees went into (spec 6).
-  const from = usePlaceChoice(data.places, salaryCur, "out");
-  const to = usePlaceChoice(data.places, cur, "in");
+  const from = usePlaceChoice(data.places, salaryCur, "out", false, missed ? null : undefined);
+  const to = usePlaceChoice(data.places, cur, "in", false, missed ? null : undefined);
   const problems = checkConversion(input, {
     ...currencyContext(data),
     cycleStartedOn: data.cycle.startedOn,
@@ -122,8 +125,9 @@ export function ChangeDollarsPage({
     setBusy(true);
     setFailed(false);
     const text = `Changed ${formatMoney(givenMinor, salaryCur)} into ${formatMoney(receivedMinor, cur)}`;
-    from.remember();
-    to.remember();
+    // Places the change was already out of are not where the next one starts.
+    if (!missed || from.placeId !== null) from.remember();
+    if (!missed || to.placeId !== null) to.remember();
     const saved = await actions.add({ ...input, fromPlaceId: from.placeId, toPlaceId: to.placeId }, text);
     setBusy(false);
     if (saved) {
