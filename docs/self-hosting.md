@@ -105,6 +105,35 @@ Phone notifications (spec 12) need a VAPID key pair as two more Worker secrets. 
 
 Changing the key pair later turns alerts off on every phone: each one taps Turn on reminders again.
 
+## A safe copy
+
+Cloudflare can take the database back to any minute of the **last 7 days** (Time Travel, free plan). For a mistake found later, or a lost Cloudflare account, keep copies of your own. One run exports the whole live database, checks it is whole and can go back in, locks it with [age](https://age-encryption.org) and keeps the newest 14 days plus the first copy of each of the newest 12 months:
+
+```sh
+SETASIDE_COPY_RECIPIENT=age1... npm run safe-copy
+```
+
+- `SETASIDE_COPY_RECIPIENT` is the **public** half of a key made with `age-keygen -o <file outside the repo>`. Keep that file somewhere else too: without it no copy opens.
+- Copies go to `~/.local/state/setaside-copy` (another place: `SETASIDE_COPY_DIR`). They hold everything, sign-in rows included; the open export is only ever in memory (`XDG_RUNTIME_DIR`, so Linux).
+- It signs in to Cloudflare like any `wrangler` command. For a timer, set `CLOUDFLARE_API_TOKEN` (_D1: Edit_) and `CLOUDFLARE_ACCOUNT_ID`.
+- The app waits while the export runs. Pick a quiet time, off the quarter hours (the reminders run then).
+- After each run the folder holds `last-success`, and after a failed one `last-error` with the reason. Have something **else** watch them: a job that never starts can't tell you so.
+- To try it first: `npm run safe-copy -- --local` copies the local database.
+
+### Putting a copy back
+
+**Lost less than 7 days ago:** use Time Travel, not a copy: `npx wrangler d1 time-travel info DB --timestamp <when>`, then `npx wrangler d1 time-travel restore DB --bookmark <bookmark>`.
+
+**Older, or the account is gone:** put the copy into a **new, empty** database, never into the live one.
+
+1. Open it, in a private folder: `age -d -i <key file> <date>.sql.zst.age | zstd -dc > export.sql`.
+2. Make the file D1 takes: `node scripts/put-back.mjs export.sql back.sql`. (The export itself stops with `no such table` or `statement too long`.)
+3. `npx wrangler d1 create setaside-back`, and add it to `d1_databases` in `wrangler.jsonc` with binding `BACK`.
+4. `npx wrangler d1 execute BACK --remote --file=back.sql`.
+5. Compare: `npx wrangler d1 export BACK --remote --output again.sql`, then `node scripts/put-back.mjs --compare export.sql again.sql` must say "no difference".
+6. Put the new `database_id` on the `DB` binding, take `BACK` out, and release. Keep the old database until the app is seen to be right.
+7. Delete `export.sql`, `back.sql` and `again.sql`.
+
 ## Updates
 
 On GitHub, **Sync fork** (or pull upstream's `main` into yours), then merge the Release PR. Keep your own `database_id` and `APP_URL` in `wrangler.jsonc` if a sync touches them. Migrations are additive only. A release that needs a manual step is marked breaking in `CHANGELOG.md`.

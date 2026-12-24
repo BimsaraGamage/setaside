@@ -1,6 +1,6 @@
 {
   "name": "setaside",
-  "version": "0.1.72",
+  "version": "0.1.73",
   "private": true,
   "description": "Set aside the commitments of each pay cycle and see the free money and daily allowance left.",
   "license": "MIT",
@@ -24,7 +24,8 @@
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "deploy": "wrangler deploy",
     "feedback": "node scripts/feedback.mjs",
-    "feedback:auto": "node scripts/feedback-auto.mjs"
+    "feedback:auto": "node scripts/feedback-auto.mjs",
+    "safe-copy": "node scripts/safe-copy.mjs"
   },
   "dependencies": {
     "@better-auth/passkey": "^1.7.31",
