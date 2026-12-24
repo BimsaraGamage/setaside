@@ -2055,3 +2055,8 @@ div.feedback-shot.screen {
   grid-column: 1 / -1;
   margin: 0;
 }
+/* The bills paid on a day, under its spends (SAB-171). */
+.paid-head {
+  border-top: 1px dashed var(--line);
+  padding-top: 0.75rem;
+}

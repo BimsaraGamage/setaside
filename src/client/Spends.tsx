@@ -1,10 +1,11 @@
-import { combinedSavingsMinor, formatMoney, hasNoAmount } from "../money";
+import { combinedSavingsMinor, formatMoney, hasNoAmount, type PaymentMade, paymentsMade } from "../money";
 import { MoneyCards } from "./Cards";
 import { currencyContext } from "./CurrencyChoice";
-import { dayLabel, type Pot, type Ready, type Spend, useToday } from "./data";
+import { type Commitment, dayLabel, type Pot, type Ready, type Spend, useToday } from "./data";
 import { MoneyIncomeRow } from "./Incomes";
 import { BackLink } from "./nav";
 import { Money as Amount, Envelope, paperOf } from "./Paper";
+import { PaidSum, PaymentRows } from "./PaymentsMade";
 import { MoneyPeople } from "./People";
 import { MoneyPlacesRow } from "./Places";
 import { MoneyPlans } from "./Plans";
@@ -77,6 +78,7 @@ export function SpendRow({
 /** Money (spec 10): Spends, Savings, Where my money is (ticket SAB-50), Income (SAB-90), Change dollars (two currencies), Add income, cards (item 18), plans (item 19), People (item 20). */
 export function Money({ data }: { data: Ready }) {
   const n = data.spends.length;
+  const paid = paymentsMade(data.commitments).length;
   const cur = data.settings.spendingCurrency;
   return (
     <>
@@ -85,7 +87,14 @@ export function Money({ data }: { data: Ready }) {
         <div className="pile">
           <a className="env-row paper rose link" href="#Spends">
             <span className="grow">Spends</span>
-            <b className="small">{n} this cycle</b>
+            <span className="when">
+              <b className="small">{n} this cycle</b>
+              {paid > 0 && (
+                <span className="tiny mute block">
+                  {paid} {paid === 1 ? "bill payment" : "bill payments"}
+                </span>
+              )}
+            </span>
           </a>
           <a className="env-row paper leaf link" href="#Savings">
             <span className="grow">Savings</span>
@@ -232,9 +241,17 @@ export function SpendsPage({
   byPot?: boolean;
 }) {
   const today = useToday(data.settings.homeTimeZone);
-  const days = new Map<string, Spend[]>();
-  for (const s of data.spends) days.set(s.spentOn, [...(days.get(s.spentOn) ?? []), s]);
+  // Each day's spends, and the payments made that day, which are no part of its total (SAB-171).
+  const days = new Map<string, { spends: Spend[]; paid: PaymentMade<Commitment>[] }>();
+  const on = (day: string) => {
+    const d = days.get(day) ?? { spends: [], paid: [] };
+    days.set(day, d);
+    return d;
+  };
+  for (const s of data.spends) on(s.spentOn).spends.push(s);
+  for (const m of paymentsMade(data.commitments)) on(m.payment.paidOn).paid.push(m);
   const sorted = [...days.entries()].sort(([a], [b]) => (a < b ? 1 : -1));
+  const cur = data.settings.spendingCurrency;
   return (
     <>
       <div className="row">
@@ -248,23 +265,20 @@ export function SpendsPage({
       {byPot && <SpendsByPot data={data} today={today} onOpen={onOpen} />}
       {!byPot && sorted.length === 0 && <p className="mute">No spends yet.</p>}
       {!byPot &&
-        sorted.map(([day, list]) => (
+        sorted.map(([day, { spends, paid }]) => (
           <section key={day} className="card" aria-label={dayLabel(day)}>
-            <div className="row">
+            <div className="row day-head">
               <h3 className="grow">{day === today ? "Today" : dayLabel(day)}</h3>
-              <span className="small mute">
+              <span className="small mute when">
                 <Amount>
                   {formatMoney(
-                    list.reduce(
-                      (n, s) => n + (s.currency === data.settings.spendingCurrency ? s.amountMinor : 0),
-                      0,
-                    ),
-                    data.settings.spendingCurrency,
+                    spends.reduce((n, s) => n + (s.currency === cur ? s.amountMinor : 0), 0),
+                    cur,
                   )}
                 </Amount>
               </span>
             </div>
-            {list.map((s) => (
+            {spends.map((s) => (
               <SpendRow
                 key={s.id}
                 spend={s}
@@ -274,6 +288,15 @@ export function SpendsPage({
                 onOpen={() => onOpen(s, today)}
               />
             ))}
+            {paid.length > 0 && (
+              <div className="row paid-head">
+                <h3 className="grow">Bills paid</h3>
+                <span className="small mute">
+                  <PaidSum made={paid} first={cur} />
+                </span>
+              </div>
+            )}
+            <PaymentRows made={paid} />
           </section>
         ))}
     </>
