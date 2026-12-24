@@ -116,6 +116,20 @@ describe("how it ended (spec 6: the leftover and its split, or the overspend)", 
     ]);
   });
 
+  it("dollars left that were really an overspend (SAB-170): each currency keeps its own choice", () => {
+    const rupees = close({ leftoverMinor: 1_000_000, correctionMinor: -1_500_000, overspendChoice: "take" });
+    const dollars = close({
+      currency: D,
+      leftoverMinor: 10_000,
+      correctionMinor: -15_000,
+      overspendChoice: "ignore",
+    });
+    expect(howItEnded([dollars, rupees], C)).toEqual([
+      { currency: C, kind: "overspend", overMinor: -1_000_000, actualMinor: 500_000, choice: "take" },
+      { currency: D, kind: "overspend", overMinor: -10_000, actualMinor: 5_000, choice: "ignore" },
+    ]);
+  });
+
   it("two currencies: the spending currency first", () => {
     const list = howItEnded([close({ currency: D, leftoverMinor: 10_000 }), close({ leftoverMinor: 1 })], C);
     expect(list.map((e) => e.currency)).toEqual([C, D]);

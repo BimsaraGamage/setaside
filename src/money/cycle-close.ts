@@ -184,10 +184,15 @@ export interface CloseInput {
   toSavingsMinor: number;
   /** Only when there is an overspend once corrected. */
   overspend: OverspendChoice | null;
-  /** Two currencies (item 16): dollars actually in hand, when they differ; null keeps the dollar leftover. */
+  /**
+   * Two currencies (item 16): dollars actually in hand, when they differ; null keeps
+   * the dollar leftover. Below zero: actually overspent by that much (SAB-170).
+   */
   salaryInHandMinor?: number | null;
   /** Two currencies: dollars sent to dollar savings; the rest carries over unconverted. */
   salaryToSavingsMinor?: number;
+  /** Two currencies: the dollars' own choice, only when what was left was really an overspend (SAB-170). */
+  salaryOverspend?: OverspendChoice | null;
 }
 
 /** Part of the leftover sent to goals, pots and the new cycle's commitments (SAB-128), by currency. */
@@ -205,6 +210,7 @@ export type CloseProblem =
   | "overspend"
   | "salary_in_hand"
   | "salary_to_savings"
+  | "salary_overspend"
   | "sent"
   | "salary_sent";
 
@@ -243,12 +249,20 @@ export function checkCycleClose(
   }
   const dollarInHand = input.salaryInHandMinor ?? null;
   const dollarSaved = input.salaryToSavingsMinor ?? 0;
+  const dollarChoice = input.salaryOverspend ?? null;
   const dollars = ctx.salaryLeftoverMinor ?? null;
   if (dollars === null || dollars < 0) {
     // One currency, or dollars below zero: carried whole, nothing to correct or save.
     if (dollarInHand !== null) out.push("salary_in_hand");
     if (dollarSaved !== 0) out.push("salary_to_savings");
     if (salarySent > 0) out.push("salary_sent");
+    if (dollarChoice !== null) out.push("salary_overspend");
+  } else if (dollarInHand !== null && dollarInHand < 0) {
+    // Dollars left as counted, but really overspent (SAB-170): how much it really was.
+    if (!Number.isSafeInteger(dollarInHand)) out.push("salary_in_hand");
+    if (dollarSaved !== 0) out.push("salary_to_savings");
+    if (salarySent > 0) out.push("salary_sent");
+    if (dollarChoice === null) out.push("salary_overspend");
   } else {
     const inHandOk = dollarInHand === null || minor(dollarInHand);
     if (!inHandOk) out.push("salary_in_hand");
@@ -257,6 +271,7 @@ export function checkCycleClose(
     } else if (salarySent > 0 && inHandOk && dollarSaved + salarySent > (dollarInHand ?? dollars)) {
       out.push("salary_sent");
     }
+    if (dollarChoice !== null) out.push("salary_overspend");
   }
   return out;
 }
@@ -265,8 +280,9 @@ export function checkCycleClose(
  * What the cycle that ends brings into the new one in the salary currency
  * (spec 6, 8), stored as the new cycle's second `leftover` income: the dollar
  * leftover (or what is in hand), split into dollar savings and unconverted
- * dollars, plus the carried dollar commitments' money. Below zero it is
- * carried whole.
+ * dollars, plus the carried dollar commitments' money. Below zero as the app
+ * counts it, it is carried whole; dollars left that were really an overspend
+ * (SAB-170) are taken from the new cycle's, or ignored.
  */
 export function broughtInSalary(
   input: CloseInput,
@@ -277,6 +293,10 @@ export function broughtInSalary(
     return { amountMinor: salaryLeftover + carriedMinor, toSavingsMinor: 0, correctionMinor: 0 };
   }
   const kept = input.salaryInHandMinor ?? salaryLeftover;
+  if (kept < 0) {
+    const taken = input.salaryOverspend === "take" ? kept : 0;
+    return { amountMinor: taken + carriedMinor, toSavingsMinor: 0, correctionMinor: kept - salaryLeftover };
+  }
   return {
     amountMinor: kept + carriedMinor,
     toSavingsMinor: input.salaryToSavingsMinor ?? 0,

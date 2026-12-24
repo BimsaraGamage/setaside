@@ -59,8 +59,9 @@ export type Ending =
  * How a cycle ended (spec 6): its leftover, corrected and split into savings and
  * the new cycle; or the overspend, corrected, taken from the new cycle or
  * ignored. An overspend corrected to money in hand was split like a leftover; a
- * leftover corrected to below zero was an overspend (SAB-169). Dollars
- * below zero carry over whole, so they count as taken. Spending currency first.
+ * leftover corrected to below zero was an overspend (SAB-169, dollars too: SAB-170).
+ * Dollars the app counts below zero carry over whole, so they count as taken.
+ * Spending currency first.
  */
 export function howItEnded(closes: CloseEntry[], spendingCurrency: string): Ending[] {
   const sorted = [...closes].sort(
