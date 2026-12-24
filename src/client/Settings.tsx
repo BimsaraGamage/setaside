@@ -150,8 +150,7 @@ function RemindersSettings({
         </select>
       </label>
       <p className="tiny mute">
-        Times are in your home time zone. While phone alerts are off on a device, reminders show at the top of
-        Today.
+        Times are in your home time zone. While phone alerts are off on a device, reminders show on Today.
       </p>
     </section>
   );

@@ -677,7 +677,7 @@ textarea {
   overflow-wrap: normal;
 }
 .day-dot.on {
-  background: rgb(255 255 255 / 0.18);
+  background: rgb(0 0 0 / 0.24);
   font-weight: 650;
 }
 .day-event {
@@ -1274,6 +1274,10 @@ p.li {
 .person-owed {
   margin-left: auto;
   text-align: right;
+}
+/* A split bill's total goes under a long name. */
+.money-tab .env-row > h1:first-child:has(+ .person-owed) {
+  flex: 1 1 auto;
 }
 .card.in {
   margin: 0 0.75rem;
@@ -1918,7 +1922,7 @@ body:has(.spend-sheet) .toast {
 .topped > .btn {
   margin-top: 0.75rem;
 }
-.topped > p + .li {
+.topped > :is(p, .btn, .stack) + .li {
   margin-top: 0.6rem;
 }
 .topped h4 {
