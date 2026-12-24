@@ -196,13 +196,6 @@ h3 + .li {
 .li.tap {
   cursor: pointer;
 }
-/* A bank message to add: name and amount on one line, its buttons on the next. */
-.li.ask {
-  flex-wrap: wrap;
-}
-.ask-do {
-  flex-basis: 100%;
-}
 .grow {
   flex: 1;
 }
@@ -391,27 +384,12 @@ main.with-tabs > * {
   border: 0;
   font-weight: 600;
 }
-.amount {
-  font-size: 2.5rem;
-  font-weight: 780;
-  line-height: 1.2;
-  letter-spacing: -0.03em;
-  text-align: center;
-}
 .sheet p {
   margin: 0;
   text-align: center;
 }
 .over .sheet p {
   text-align: left;
-}
-.pad {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.5rem;
-}
-.pad .btn {
-  font-size: 1.25rem;
 }
 .sr {
   position: absolute;
@@ -501,35 +479,11 @@ a.btn.add {
   height: 1.4rem;
   accent-color: var(--acc);
 }
-/* The spend sheet's Finish later, beside Save (SAB-77). */
-.finish-later {
-  gap: 0.5rem;
-  white-space: nowrap;
-}
-/* The spend sheet's live line: always one line, so the number pad below never moves (SAB-105).
-   Only the pot name (.cut) shortens; the money part stays whole. */
-.live-line {
-  display: flex;
-  justify-content: center;
-  white-space: nowrap;
-  min-width: 0;
-}
-.live-line .cut {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
 /* A spend's amount with its day and time under it (SAB-109). */
 .when {
   text-align: right;
   white-space: nowrap;
 }
-/* Why Save is off when the amount is empty (SAB-84). */
-.save-hint {
-  margin: 0;
-  text-align: right;
-}
-
 /* Pots (item 7). */
 .chips {
   display: flex;
@@ -1010,8 +964,12 @@ a.paper {
   background: var(--ink);
 }
 .switch input:checked::after {
-  background: #fff;
+  background: var(--bg);
   transform: translateX(1.25rem);
+}
+/* Coloured paper keeps its dark ink in the dark theme too. */
+.paper .switch input:checked::after {
+  background: #fff;
 }
 .switch input:focus-visible {
   outline-color: var(--ink);
@@ -1408,6 +1366,365 @@ p.li {
   .step-slip > .env-row {
     transition: none;
   }
+}
+
+/* Adding a spend, Tell it, bank messages and Split (SAB-162). */
+/* The spend sheet: the number pad and Save are fixed at its foot and only the part above them scrolls, so
+   nothing up there (many pots, a second card) moves the pad or pushes it off a small phone. */
+.spend-sheet,
+.tell-sheet {
+  background: var(--bg);
+}
+.sheet.spend-sheet {
+  /* The page's own ink, for the ring round a pot on coloured paper. */
+  --ring: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+/* The message about the last change floats where the number pad is: it waits behind the open sheet. */
+body:has(.spend-sheet) .toast {
+  z-index: 5;
+}
+.spend-top {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* Without this the row of pots, which scrolls sideways itself, is squeezed flat. */
+  grid-auto-rows: max-content;
+  gap: 0.6rem;
+  min-height: 0;
+  padding: 0.75rem 1rem;
+  overflow-y: auto;
+}
+.spend-dock {
+  position: relative;
+  display: grid;
+  flex: none;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  background: var(--card);
+  box-shadow: 0 -1px 4px rgb(42 23 48 / 0.18);
+}
+/* A phone on its side is too low for a fixed foot: the whole sheet scrolls. */
+@media (max-height: 480px) {
+  .sheet.spend-sheet {
+    display: block;
+    overflow-y: auto;
+  }
+  .spend-top {
+    overflow: visible;
+  }
+}
+.spend-head {
+  align-items: center;
+  gap: 0.4rem;
+}
+.spend-head h2,
+.tell-sheet h2 {
+  font-size: 1.15rem;
+  font-weight: 750;
+}
+.spend-head .btn {
+  min-height: 2.75rem;
+  padding: 0 0.7rem;
+}
+.sheet .btn.shut {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border-color: transparent;
+}
+.spend-when {
+  gap: 0.4rem;
+}
+.spend-when .chip select,
+.spend-when .chip input {
+  padding-inline: 0.65rem;
+  background: var(--card);
+}
+@media (max-width: 350px) {
+  .spend-head {
+    gap: 0.3rem;
+  }
+  .spend-head h2 {
+    font-size: 1rem;
+  }
+  .spend-head .btn {
+    padding: 0 0.5rem;
+    font-size: 0.85rem;
+  }
+}
+/* The amount: always one line of one height, smaller when it is long. */
+.spend-sheet .env.hero {
+  --back: 2.25rem;
+  --dip: 1.1rem;
+}
+.spend-sheet .env.hero .env-note {
+  padding: 0.4rem 1rem calc(0.35rem + var(--dip));
+}
+.spend-sheet .env-pocket {
+  padding: calc(var(--dip) + 0.35rem) 0.75rem 0.6rem;
+}
+.amount {
+  container-type: inline-size;
+  height: 3rem;
+  line-height: 3rem;
+  text-align: center;
+  white-space: nowrap;
+}
+.amount > span {
+  font-size: clamp(1rem, calc(165cqi / var(--chars)), 2.75rem);
+  font-weight: 780;
+  letter-spacing: -0.03em;
+}
+.amount .money {
+  white-space: nowrap;
+}
+.amount .sign {
+  font-size: 0.55em;
+  letter-spacing: 0;
+}
+.one-of {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.one-of > p {
+  grid-area: 1 / 1;
+  align-self: start;
+}
+/* Always one line (SAB-105). Only the pot name (.cut) shortens; the money part stays whole. */
+.live-line {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.live-line .cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The pots: one line that slides sideways however many there are, each its own paper. */
+.pots-line {
+  position: relative;
+  display: flex;
+  gap: 0.6rem;
+  margin: 0 -1rem;
+  padding: 0.3rem 1rem;
+  overflow-x: auto;
+  scroll-padding: 0 1rem;
+  scrollbar-width: none;
+}
+.pots-line::-webkit-scrollbar {
+  display: none;
+}
+.pots-line .btn {
+  flex: none;
+  max-width: 11rem;
+  min-height: 2.75rem;
+  padding: 0 0.9rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--c);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pots-line .btn[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4.5px var(--ring);
+  font-weight: 750;
+}
+.pots-line .btn:focus-visible {
+  outline-color: var(--ink);
+  outline-offset: -5px;
+}
+.spend-more {
+  padding-block: 0.25rem;
+}
+.spend-more > .li:first-child {
+  border-top: 0;
+}
+.spend-more > .chips {
+  padding: 0 0 0.75rem;
+}
+.spend-more .chips .btn {
+  min-height: 2.75rem;
+  max-width: 100%;
+}
+.pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+}
+.pad .btn {
+  min-height: 2.85rem;
+  border: 0;
+  background: var(--chip);
+  font-size: 1.35rem;
+}
+.spend-dock .btn.pri {
+  min-width: 4.5rem;
+}
+.finish-later {
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+/* Tell it: what he writes is the note; what was read is an envelope each. */
+.tell-sheet textarea {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  resize: none;
+  color-scheme: light;
+}
+.tell-sheet textarea::placeholder {
+  color: var(--mute);
+  opacity: 1;
+}
+.tell-sheet {
+  /* The page's own plum, for the ring round the envelope he writes on. */
+  --ring: var(--acc);
+}
+.tell-sheet .env:has(textarea:focus-visible) {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+.tell-sheet textarea:focus-visible {
+  outline: 0;
+}
+.tell-sheet .env-pocket {
+  display: grid;
+  gap: 0.75rem;
+}
+.sheet.tell-sheet p {
+  text-align: left;
+}
+.tell-sheet > .card {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+  padding: 1rem;
+}
+.told > .env-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.3rem;
+  overflow-wrap: anywhere;
+}
+.told .row {
+  flex-wrap: wrap;
+  margin-top: 0.35rem;
+}
+
+/* Bank messages to add: a pile, each with its buttons on it. */
+.asks > .env-row {
+  flex-wrap: wrap;
+  row-gap: 0.6rem;
+}
+.asks > .env-row > .grow {
+  flex-basis: 6.5rem;
+}
+.asks > .env-row > b {
+  margin-left: auto;
+}
+.ask-do {
+  flex-basis: 100%;
+}
+.asks .btn,
+.told .btn {
+  min-height: 2.75rem;
+}
+.env-note .shared-text {
+  margin: 0;
+}
+
+/* Split: the bill on a slip, then who shares it as a pile. */
+.paid-by .btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.9rem;
+}
+/* The whole pill is the radio; the dark one is picked. */
+.paid-by .btn input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+}
+.paid-by .btn:has(:checked) {
+  background: var(--ink);
+  color: var(--bg);
+}
+.paid-by .btn:has(:focus-visible) {
+  outline: 3px solid var(--acc);
+  outline-offset: 2px;
+}
+.paid-by .btn input:focus-visible {
+  outline: 0;
+}
+.split-payer {
+  align-items: end;
+}
+.split-payer > .field {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.split-head,
+.split-head .equal {
+  align-items: center;
+}
+.split-head h3 {
+  margin: 0;
+}
+.split-head .equal {
+  gap: 0.75rem;
+  font-weight: 600;
+}
+.split-pile > .env-row {
+  flex-wrap: wrap;
+  row-gap: 0.5rem;
+  margin-top: 0;
+}
+.split-pile > .env-row > .field {
+  flex: 1 1 8rem;
+  font-size: 0.9rem;
+}
+/* The name and its ✕ on one line, the day and the share on the next. */
+.split-pile .row-end {
+  flex-basis: 100%;
+}
+.split-pile > .env-row > .lg {
+  margin-left: auto;
+  align-self: end;
+  padding-bottom: 0.6rem;
+}
+.split-pile > .plain > .lg {
+  align-self: center;
+  padding: 0;
+}
+.split-pile .paper input,
+.split-pile .paper .btn {
+  border-color: var(--paper-ink);
+  color-scheme: light;
+}
+.split-pile .paper input {
+  background: rgb(255 255 255 / 0.45);
+}
+.split-pile .paper input::placeholder {
+  color: var(--paper-ink);
+  opacity: 0.75;
 }
 
 /* The smallest phones: the day gives way, so the name beside it keeps whole words. */

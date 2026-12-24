@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { dayLabel, formatMoney } from "../money";
 import type { BankAsk } from "../worker/bank-messages";
 import { api } from "./api";
+import { Envelope, Money, paperOf } from "./Paper";
 import { toText } from "./SpendSheet";
 import type { SpendPrefill } from "./TellIt";
 
@@ -65,23 +66,25 @@ export function BankAsksCard({ asks, actions }: { asks: BankAsk[]; actions: AskA
     setBusy(null);
   };
   return (
-    <section className="card" aria-labelledby="bank-asks-h" data-testid="bank-asks">
+    <section className="asks" aria-labelledby="bank-asks-h" data-testid="bank-asks">
       <h3 id="bank-asks-h">{asksLabel(asks.length)}</h3>
       {asks.map((a) => (
-        <div key={a.eventId} className="li ask" data-testid="bank-ask">
+        <div key={a.eventId} className={`env-row paper ${paperOf(a.title)}`} data-testid="bank-ask">
           <span className="grow">
-            {a.title}
+            <b>{a.title}</b>
             <span className="tiny mute block">
               {dayLabel(a.day)}
               {a.at ? ` · ${a.at}` : ""}
             </span>
           </span>
-          <b className="small">{formatMoney(a.amountMinor, a.currency)}</b>
-          <span className="row ask-do">
+          <b>
+            <Money>{formatMoney(a.amountMinor, a.currency)}</Money>
+          </b>
+          <span className="row wrap ask-do">
             {a.canAdd && (
               <button
                 type="button"
-                className="btn"
+                className="btn pri"
                 disabled={busy !== null}
                 onClick={() => run(a.eventId, () => actions.add(a))}
               >
@@ -167,25 +170,34 @@ export function SharedMessageCard({
   const [busy, setBusy] = useState(false);
   const shown = text.length > 160 ? `${text.slice(0, 160)}…` : text;
   return (
-    <section className="card" aria-labelledby="shared-h" data-testid="shared-message">
-      <h3 id="shared-h">You shared a message</h3>
-      <p className="small mute">{shown}</p>
-      <span className="row">
-        <button
-          type="button"
-          className="btn"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            await onRead();
-          }}
-        >
-          Read it
-        </button>
-        <button type="button" className="btn ghost" disabled={busy} onClick={onIgnore}>
-          Ignore
-        </button>
-      </span>
+    <section aria-labelledby="shared-h" data-testid="shared-message">
+      <Envelope
+        paper="sky"
+        size="hero"
+        note={
+          <>
+            <h3 id="shared-h">You shared a message</h3>
+            <p className="small mute shared-text">{shown}</p>
+          </>
+        }
+      >
+        <span className="row">
+          <button
+            type="button"
+            className="btn pri"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              await onRead();
+            }}
+          >
+            Read it
+          </button>
+          <button type="button" className="btn ghost" disabled={busy} onClick={onIgnore}>
+            Ignore
+          </button>
+        </span>
+      </Envelope>
     </section>
   );
 }
