@@ -51,6 +51,9 @@ test("pay part of a bill, find it on Today and in Spends, change it, finish the 
   await page.context().setOffline(true);
   await payFromNextUp("100");
   await expect(paid).toContainText("Rs 100");
+  // A card of its own, with its own sum; no spends card on a day without a spend.
+  await expect(page.getByRole("region", { name: "Bills paid today" }).getByTestId("paid-row")).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Today's spends" })).toHaveCount(0);
   await expect(rows).toHaveText(/Water bill\s*Not sent · Bill · part paid\s*Rs 100/);
   await page.context().setOffline(false);
   await expect(rows).toHaveText(/Water bill\s*Bill · part paid\s*Rs 100/);
@@ -64,6 +67,7 @@ test("pay part of a bill, find it on Today and in Spends, change it, finish the 
   await spends.click();
   await expect(rows).toHaveText(/Water bill\s*Bill · part paid\s*Rs 100/);
   await expect(page.locator(".day-head")).toContainText("Rs 0");
+  await expect(page.locator(".paid-head")).toHaveText(/Bills paid\s*Rs 100/);
 
   // Tapping it opens the payment; the new amount shows everywhere.
   await rows.click();

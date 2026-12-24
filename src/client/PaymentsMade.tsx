@@ -2,9 +2,6 @@ import { formatMoney, type PaymentMade, paidTotals } from "../money";
 import type { Commitment } from "./data";
 import { Money } from "./Paper";
 
-/** TEMPORARY: which of the two pictures to draw (SAB-171), "?look=b" for the second. */
-export const lookB = () => new URLSearchParams(window.location.search).get("look") === "b";
-
 const KIND: Record<string, string> = {
   card_bill: "Card bill",
   plan_payment: "Instalment",
@@ -21,7 +18,7 @@ export function PaidSum({ made, first }: { made: PaymentMade<Commitment>[]; firs
   ));
 }
 
-/** Payments among spends (SAB-171): the bill's name and "Bill · part paid"; tapping one opens that payment. */
+/** Payments under the spends (SAB-171): the bill's name and "Bill · part paid"; tapping one opens that payment. */
 export function PaymentRows({ made }: { made: PaymentMade<Commitment>[] }) {
   return made.map(({ commitment: c, payment: p, part }) => (
     <a

@@ -2055,16 +2055,7 @@ div.feedback-shot.screen {
   grid-column: 1 / -1;
   margin: 0;
 }
-/* A day's name stays whole beside its two sums (SAB-171). */
-.day-head h3 {
-  white-space: nowrap;
-}
-.day-head .when {
-  flex-shrink: 1;
-  white-space: normal;
-  text-align: right;
-}
-/* TEMPORARY look B (SAB-171). */
+/* The bills paid on a day, under its spends (SAB-171). */
 .paid-head {
   border-top: 1px dashed var(--line);
   padding-top: 0.75rem;

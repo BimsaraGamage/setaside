@@ -5,7 +5,7 @@ import { type Commitment, dayLabel, type Pot, type Ready, type Spend, useToday }
 import { MoneyIncomeRow } from "./Incomes";
 import { BackLink } from "./nav";
 import { Money as Amount, Envelope, paperOf } from "./Paper";
-import { lookB, PaidSum, PaymentRows } from "./PaymentsMade";
+import { PaidSum, PaymentRows } from "./PaymentsMade";
 import { MoneyPeople } from "./People";
 import { MoneyPlacesRow } from "./Places";
 import { MoneyPlans } from "./Plans";
@@ -270,18 +270,12 @@ export function SpendsPage({
             <div className="row day-head">
               <h3 className="grow">{day === today ? "Today" : dayLabel(day)}</h3>
               <span className="small mute when">
-                {!lookB() && paid.length > 0 && "Spent "}
                 <Amount>
                   {formatMoney(
                     spends.reduce((n, s) => n + (s.currency === cur ? s.amountMinor : 0), 0),
                     cur,
                   )}
                 </Amount>
-                {!lookB() && paid.length > 0 && (
-                  <span className="block">
-                    Bills paid <PaidSum made={paid} first={cur} />
-                  </span>
-                )}
               </span>
             </div>
             {spends.map((s) => (
@@ -294,7 +288,7 @@ export function SpendsPage({
                 onOpen={() => onOpen(s, today)}
               />
             ))}
-            {lookB() && paid.length > 0 && (
+            {paid.length > 0 && (
               <div className="row paid-head">
                 <h3 className="grow">Bills paid</h3>
                 <span className="small mute">
