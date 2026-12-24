@@ -176,7 +176,8 @@ export interface CloseInput {
   unpaid: { id: string; choice: UnpaidChoice }[];
   /**
    * "Actually have in hand", when it differs from the leftover; null keeps the
-   * leftover. On an overspend it may be below zero: actually overspent by that much.
+   * leftover. Below zero: actually overspent by that much, also when the app
+   * counts a leftover (SAB-169).
    */
   inHandMinor: number | null;
   /** Part of the leftover (or what is in hand) sent to savings; the rest goes to the new cycle. */
@@ -227,13 +228,10 @@ export function checkCycleClose(
     out.push("unpaid");
   }
   const inHand = keptMinor(input, ctx.leftover.leftoverMinor);
-  // Only an overspend can be corrected to below zero: how much it really was.
-  const inHandOk =
-    ctx.leftover.leftoverMinor < 0
-      ? Number.isSafeInteger(inHand)
-      : input.inHandMinor === null || minor(inHand);
+  // Below zero is an overspend: how much it really was.
+  const inHandOk = Number.isSafeInteger(inHand);
   if (!inHandOk) out.push("in_hand");
-  if (ctx.leftover.leftoverMinor >= 0 || inHand >= 0) {
+  if (inHand >= 0) {
     if (!minor(input.toSavingsMinor) || (inHandOk && input.toSavingsMinor > inHand)) out.push("to_savings");
     // Savings and things together: at most what is in hand.
     else if (sent > 0 && inHandOk && input.toSavingsMinor + sent > inHand) out.push("sent");

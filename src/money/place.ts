@@ -388,15 +388,13 @@ export interface PlaceTotal {
  * Salary day step 3 (spec 6): what "actually have in hand" starts on, from the
  * places. The leftover moved by the difference between the places and what the
  * app counts (less in the places: spends never entered; more: money never
- * entered). A leftover never starts below zero; an overspend (SAB-167) can stay
- * below zero (how much it really was) or turn into money in hand. Null (the
- * leftover stands) when they match, or when the currency has no place or a
- * place with no balance yet.
+ * entered). Below zero it is really an overspend, by that much, whichever the app
+ * counted (SAB-167, SAB-169). Null (the leftover stands) when they match, or when
+ * the currency has no place or a place with no balance yet.
  */
 export function inHandFromPlaces(leftoverMinor: Minor, total: PlaceTotal | undefined): Minor | null {
   if (!total || total.differenceMinor === null || total.differenceMinor === 0) return null;
-  const inHand = leftoverMinor + total.differenceMinor;
-  return leftoverMinor < 0 ? inHand : Math.max(0, inHand);
+  return leftoverMinor + total.differenceMinor;
 }
 
 /**

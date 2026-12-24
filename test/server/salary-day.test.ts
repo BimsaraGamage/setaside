@@ -369,6 +369,15 @@ describe("closing the old cycle (item 12, spec 3, 6)", () => {
 
   it("an overspend corrected (SAB-167): the new cycle starts from it, Past keeps both, Undo takes it back", async () => {
     const cases = [
+      // Rs 10,000 left as counted; really Rs 5,000 overspent (SAB-169).
+      {
+        spent: 8_000_000,
+        inHandMinor: -500_000,
+        overspend: "take",
+        comesIn: -500_000,
+        correction: -1_500_000,
+      },
+      { spent: 8_000_000, inHandMinor: -500_000, overspend: "ignore", comesIn: null, correction: -1_500_000 },
       // Rs 10,000 overspent as counted; really Rs 12,000.
       { inHandMinor: -1_200_000, overspend: "take", comesIn: -1_200_000, correction: -200_000 },
       { inHandMinor: -1_200_000, overspend: "ignore", comesIn: null, correction: -200_000 },
@@ -376,9 +385,9 @@ describe("closing the old cycle (item 12, spec 3, 6)", () => {
       { inHandMinor: 0, comesIn: null, correction: 1_000_000 },
       { inHandMinor: 400_000, toSavingsMinor: 200_000, comesIn: 400_000, correction: 1_400_000 },
     ];
-    for (const { comesIn, correction, ...step3 } of cases) {
+    for (const { comesIn, correction, spent = 10_000_000, ...step3 } of cases) {
       const { cookie, cycleId } = await setUp();
-      await send("POST", "/api/spends", { id: id(), spentOn: today(), amountMinor: 10_000_000 }, cookie);
+      await send("POST", "/api/spends", { id: id(), spentOn: today(), amountMinor: spent }, cookie);
       const before = await currentOf(cookie);
       const b = salaryDay({ close: close(step3) });
       expect((await send("POST", "/api/salary-day", b, cookie)).status).toBe(201);
@@ -390,7 +399,7 @@ describe("closing the old cycle (item 12, spec 3, 6)", () => {
           b.close.closeId,
         ),
       ).toEqual({
-        l: -1_000_000,
+        l: 9_000_000 - spent,
         c: correction,
         s: step3.toSavingsMinor ?? 0,
         o: step3.overspend ?? null,
