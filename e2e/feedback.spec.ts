@@ -75,6 +75,8 @@ test("send feedback with a screenshot and read it back with the script", async (
 
 // Journey: the screenshot of another screen than Settings (ticket SAB-58).
 test("pick another screen for the screenshot, keeping what was typed", async ({ page }, info) => {
+  // A long journey: 23 to 30 s on GitHub's slow days, with nothing stuck.
+  test.slow();
   await signInFreshToToday(page);
   const tabs = page.getByRole("navigation", { name: "Main" });
   const openSheet = async () => {
