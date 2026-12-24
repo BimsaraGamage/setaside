@@ -95,7 +95,7 @@ function SendFeedback() {
 export function BrokenScreen({ retry }: { retry: () => void }) {
   useRetryOnMove(retry);
   return (
-    <section className="card stack broken-screen" role="alert" data-testid="broken-screen">
+    <section className="card stack airmail broken-screen" role="alert" data-testid="broken-screen">
       <h1>This screen didn't open</h1>
       <p>Something went wrong here. Your records are safe.</p>
       <Reload />
@@ -140,13 +140,15 @@ export function BrokenApp({ userId, retry }: { userId?: string; retry: () => voi
   const unsent = notSent(userId);
   return (
     <>
-      <main className="broken-app stack" role="alert" data-testid="broken-app">
-        <h1>Setaside didn't open</h1>
-        <p>Something went wrong. Your records are safe.</p>
-        {unsent > 0 && <p>{unsent} not sent yet, kept on this phone.</p>}
-        <Reload />
-        <ToToday />
-        {userId && (sent ? <p>Thanks, saved</p> : <SendFeedback />)}
+      <main className="broken-app" role="alert" data-testid="broken-app">
+        <div className="card stack airmail">
+          <h1>Setaside didn't open</h1>
+          <p>Something went wrong. Your records are safe.</p>
+          {unsent > 0 && <p>{unsent} not sent yet, kept on this phone.</p>}
+          <Reload />
+          <ToToday />
+          {userId && (sent ? <p>Thanks, saved</p> : <SendFeedback />)}
+        </div>
       </main>
       {userId && (
         <Guard fallback={() => null}>

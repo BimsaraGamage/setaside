@@ -60,7 +60,7 @@ export function DeleteAccount({ userId, onDeleted }: { userId: string; onDeleted
   }
 
   return (
-    <section className="card" aria-labelledby="delete-account-h">
+    <section className="card topped rose" aria-labelledby="delete-account-h">
       <h3 id="delete-account-h">Delete account</h3>
       {!open ? (
         <button type="button" className="li tap bad" onClick={() => setOpen(true)}>

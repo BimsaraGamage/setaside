@@ -74,7 +74,7 @@ export function ZoneSwitchCard({
   }
 
   return (
-    <section className="card stack" aria-labelledby="zone-switch-h" data-testid="zone-switch">
+    <section className="card stack airmail" aria-labelledby="zone-switch-h" data-testid="zone-switch">
       <h3 id="zone-switch-h">Your phone is on {zoneName(zone)} time</h3>
       <p className="small">
         {`Days start and end at midnight in your home time zone, ${zoneName(home)}. Switch it to ${zoneName(zone)}?`}

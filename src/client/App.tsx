@@ -45,6 +45,7 @@ import { SplitPage, splitActions } from "./Split";
 import { spendActions } from "./spend-actions";
 import { type SpendPrefill, TellIt } from "./TellIt";
 import { cycleActions } from "./ThisCycle";
+import { ToastView } from "./ToastView";
 import { Today } from "./Today";
 import { useToast } from "./toast";
 import { dayChoiceActions } from "./Underspend";
@@ -163,12 +164,12 @@ function OfflineBar({
     .join(" · ");
   if (!stale || stale.offline)
     return (
-      <p className="offline-bar small" data-testid="offline">
+      <p className="offline-bar airmail small" data-testid="offline">
         {words}
       </p>
     );
   return (
-    <div className="offline-bar update-bar small" data-testid="stale">
+    <div className="offline-bar airmail update-bar small" data-testid="stale">
       <span role="status">{words}</span>
       <button
         type="button"
@@ -190,7 +191,7 @@ function OfflineBar({
 function UpdateBar() {
   if (!useNewVersion()) return null;
   return (
-    <p className="offline-bar update-bar small" data-testid="new-version">
+    <p className="offline-bar airmail update-bar small" data-testid="new-version">
       New version
       <button type="button" className="btn ghost" onClick={() => update()}>
         Update
@@ -622,26 +623,15 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
         </Guard>
       )}
       {toast && (
-        <div className="toast" role="status">
-          <span className="grow">{toast.text}</span>
-          {toast.undo && (
-            <button type="button" className="btn" onClick={toaster.undo}>
-              Undo
-            </button>
-          )}
-          {toast.report && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                openFeedback("toast");
-                toaster.dismiss();
-              }}
-            >
-              Report this
-            </button>
-          )}
-        </div>
+        <ToastView
+          toast={toast}
+          page={[tab, id, extra].join("/")}
+          onUndo={toaster.undo}
+          onReport={() => {
+            openFeedback("toast");
+            toaster.dismiss();
+          }}
+        />
       )}
       <Guard
         fallback={(retry) => (
