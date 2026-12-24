@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signInFreshToToday } from "./helpers";
+import { openPerson, signInFreshToToday } from "./helpers";
 
 // Journey: split a bill (SAB-91, spec 9). A demo user of its own, so free money starts at Rs 90,000.
 
@@ -31,7 +31,8 @@ test("split a bill three ways from Add a spend, then one person pays back", asyn
   // Three entries: my share as a spend, and two people who owe me, each with its back-by date.
   await expect(page.getByTestId("person-owed-Janith")).toContainText("Owes you Rs 3,000");
   await expect(page.getByTestId("person-owed-Niyomal")).toContainText("Owes you Rs 3,000");
-  await expect(page.getByRole("link", { name: /Janith/ })).toContainText("back by");
+  await page.getByRole("button", { name: /Janith/ }).click();
+  await expect(page.getByTestId("person-entry")).toContainText("back by");
   // Back goes where the split started, Today, not to the used form (SAB-97).
   await page.getByRole("link", { name: "← Back" }).click();
   await expect(page.getByTestId("free-money")).toBeVisible();
@@ -47,7 +48,7 @@ test("split a bill three ways from Add a spend, then one person pays back", asyn
   // Janith pays back: that share comes back.
   await main.getByRole("link", { name: "Money" }).click();
   await page.getByRole("link", { name: /People/ }).click();
-  await page.getByRole("link", { name: /Janith/ }).click();
+  await openPerson(page, "Janith");
   await page.getByRole("link", { name: "Got it back" }).click();
   await expect(page.getByLabel("Amount (LKR)")).toHaveValue("3000");
   await page.getByRole("button", { name: "Add income" }).click();
@@ -105,7 +106,8 @@ test("several paid: I collect, then money back is kept for a payback (SAB-100)",
   await expect(page.getByTestId("person-owed-Dilka")).toContainText("You owe Rs 6,000");
   await expect(page.getByTestId("person-owed-Shameera")).toContainText("You owe Rs 3,000");
   await expect(page.getByTestId("person-owed-Janith")).toContainText("Owes you Rs 4,500");
-  await expect(page.getByRole("link", { name: /Janith/ })).toContainText("Part of Party bill");
+  await page.getByRole("button", { name: /Janith/ }).click();
+  await expect(page.getByTestId("person-entry")).toContainText("Part of Party bill");
   await page.getByRole("link", { name: /^Party bill/ }).click();
   await expect(page.getByRole("heading", { name: "Party bill" })).toBeVisible();
   await expect(page.getByTestId("split-total")).toHaveText("Total Rs 9,000");
@@ -122,7 +124,7 @@ test("several paid: I collect, then money back is kept for a payback (SAB-100)",
   // Janith pays back: kept for a payback of the same bill, on at first, so free money does not rise.
   await main.getByRole("link", { name: "Money" }).click();
   await page.getByRole("link", { name: /People/ }).click();
-  await page.getByRole("link", { name: /Janith/ }).click();
+  await openPerson(page, "Janith");
   await page.getByRole("link", { name: "Got it back" }).click();
   await expect(page.getByLabel("Amount (LKR)")).toHaveValue("4500");
   await expect(page.getByRole("checkbox", { name: /Keep for/ })).toBeChecked();

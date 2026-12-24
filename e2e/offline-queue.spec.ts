@@ -233,9 +233,10 @@ test.describe("an answer lost on the way back", () => {
     await addSpend(page, "500", "Tea");
     await expect(page.getByRole("status")).toContainText("Spend saved on this phone");
     await addSpend(page, "700", "Cake");
-    await expect(page.getByRole("status")).toContainText("Spend saved on this phone");
-    await page.unroute("**/api/spends", lose);
     const card = page.getByRole("region", { name: "Today's spends" });
+    // Not the message: Tea's may still show while Cake is on its way.
+    await expect(card.getByRole("button", { name: /Cake/ })).toContainText("Not sent");
+    await page.unrouteAll({ behavior: "wait" });
 
     // Change Tea to Rs 600 and remove Cake on the phone, before they are sent again.
     await context.setOffline(true);
