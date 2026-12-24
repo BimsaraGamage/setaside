@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.76](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.75...setaside-v0.1.76) (2026-12-24)
+
+
+### Features
+
+* **app:** the opening screen in the Envelopes look (SAB-175) ([#285](https://github.com/BimsaraGamage/setaside/issues/285)) ([a523572](https://github.com/BimsaraGamage/setaside/commit/a5235721820951f9a60e1b72cd817d0fab5af755))
+
 ## [0.1.75](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.74...setaside-v0.1.75) (2026-12-24)
 
 
