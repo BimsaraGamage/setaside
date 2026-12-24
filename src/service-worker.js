@@ -8,6 +8,7 @@ const FILES = "__FILES__";
 const CACHE = `setaside-${VERSION}`;
 /** Every screen is the one page; it is kept under this name. */
 const PAGE = "/";
+const MANIFEST = "/manifest.webmanifest";
 /** Wait this long for the network before opening the kept page instead (a very slow connection). */
 const PAGE_WAIT_MS = 3000;
 const kept = new Set(FILES);
@@ -149,7 +150,10 @@ async function page(request) {
   return Promise.race([fresh.catch(() => keptPage), slow]);
 }
 
-/** Built files never change under one name: kept copy first. Anything else: network first, kept as a fallback. */
+/**
+ * Built files never change under one name: kept copy first. Anything else: network first, kept as a fallback.
+ * The manifest too: a kept old one would hide a new app icon from an installed phone (SAB-174).
+ */
 async function file(request, url) {
   if (isBuilt(url.pathname)) {
     return (await built(url.pathname)) ?? new Response("Not found", { status: 404 });
@@ -157,7 +161,7 @@ async function file(request, url) {
   const cache = await caches.open(CACHE);
   const found = await cache.match(request, { ignoreVary: true });
   const hit = found && isFile(found) ? found : null;
-  if (hit && kept.has(url.pathname)) return hit;
+  if (hit && kept.has(url.pathname) && url.pathname !== MANIFEST) return hit;
   try {
     const res = await fetch(request);
     if (isFile(res)) await cache.put(request, res.clone());

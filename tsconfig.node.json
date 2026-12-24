@@ -8,7 +8,14 @@
     "lib": ["ES2023"],
     "types": ["node"]
   },
-  "include": ["*.config.ts", "e2e", "test/money", "test/scripts", "src/client/error-text.ts"],
+  "include": [
+    "*.config.ts",
+    "e2e",
+    "test/money",
+    "test/scripts",
+    "scripts/icon-addresses.ts",
+    "src/client/error-text.ts"
+  ],
   "references": [
     {
       "path": "./tsconfig.money.json"

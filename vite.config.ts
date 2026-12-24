@@ -4,6 +4,7 @@ import path from "node:path";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { appIcons, withIconAddresses } from "./scripts/icon-addresses";
 
 /**
  * Changes with every build: a phone's saved copy from another build is not used (src/client/offline-copy.ts),
@@ -25,6 +26,7 @@ export default defineConfig({
 /**
  * The service worker (item 23, spec 11) as /sw.js: src/service-worker.js with the files it keeps filled in.
  * A build lists every built file and public/ file; development lists none and keeps files as they load.
+ * A build also gives the app icons an address made from their picture (scripts/icon-addresses.ts, SAB-174).
  */
 function serviceWorker(): Plugin {
   const source = path.join(import.meta.dirname, "src/service-worker.js");
@@ -33,11 +35,14 @@ function serviceWorker(): Plugin {
       .replace('"__VERSION__"', JSON.stringify(version))
       .replace('"__FILES__"', JSON.stringify(files));
   let publicDir = "";
+  let building = false;
   return {
     name: "setaside-service-worker",
     configResolved(config) {
       publicDir = config.publicDir;
+      building = config.command === "build";
     },
+    transformIndexHtml: (html) => (building ? withIconAddresses(html, appIcons(publicDir)) : html),
     configureServer(server) {
       const version = `dev-${buildId}`;
       server.middlewares.use((req, res, next) => {
@@ -50,8 +55,19 @@ function serviceWorker(): Plugin {
     generateBundle(_options, bundle) {
       if (this.environment.name !== "client") return;
       const publicFiles = publicDir ? readdirSync(publicDir) : [];
-      const files = [...Object.keys(bundle), ...publicFiles]
-        .filter((f) => f !== "index.html" && !f.startsWith(".") && !f.endsWith(".map"))
+      const icons = appIcons(publicDir);
+      for (const { name, picture } of icons)
+        this.emitFile({ type: "asset", fileName: name, source: picture });
+      const manifest = "manifest.webmanifest";
+      this.emitFile({
+        type: "asset",
+        fileName: manifest,
+        source: withIconAddresses(readFileSync(path.join(publicDir, manifest), "utf8"), icons),
+      });
+      // Not kept: the plain icon addresses (only for phones that still ask for them) and the icons' drawing.
+      const plain = new Set(["icon.svg", ...icons.map((icon) => icon.plain)]);
+      const files = [...Object.keys(bundle), ...icons.map((icon) => icon.name), ...publicFiles]
+        .filter((f) => f !== "index.html" && !plain.has(f) && !f.startsWith(".") && !f.endsWith(".map"))
         .map((f) => `/${f}`);
       const hash = createHash("sha256");
       for (const f of Object.keys(bundle).sort()) hash.update(f);
@@ -59,7 +75,7 @@ function serviceWorker(): Plugin {
       this.emitFile({
         type: "asset",
         fileName: "sw.js",
-        source: fill(hash.digest("hex").slice(0, 12), files),
+        source: withIconAddresses(fill(hash.digest("hex").slice(0, 12), files), icons),
       });
     },
   };
