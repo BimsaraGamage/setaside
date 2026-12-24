@@ -200,7 +200,7 @@ describe("agent keys (ADR 0005, spec 13)", () => {
     const { key } = await makeKey(u.cookie);
     await env.DB.prepare("delete from person_debt where user_id = ?").bind(u.id).run();
     const id = crypto.randomUUID();
-    const lent = { id, direction: "lent", personName: " Dilka ", amountMinor: 30_000, placeId: u.purse };
+    const lent = { id, direction: "lent", personName: " Bruno ", amountMinor: 30_000, placeId: u.purse };
     const res = await withKey(key, "POST", "/api/agent/people", lent);
     expect(res.status).toBe(201);
     const row = await env.DB.prepare(
@@ -209,7 +209,7 @@ describe("agent keys (ADR 0005, spec 13)", () => {
       .bind(id, u.id)
       .first();
     expect(row).toEqual({
-      person_name: "Dilka",
+      person_name: "Bruno",
       direction: "lent",
       amount_minor: 30_000,
       place_id: u.purse,
@@ -222,7 +222,7 @@ describe("agent keys (ADR 0005, spec 13)", () => {
     const borrowed = await withKey(key, "POST", "/api/agent/people", {
       id: crypto.randomUUID(),
       direction: "borrowed",
-      personName: "Dilka",
+      personName: "Bruno",
       amountMinor: 100,
       incomeId: crypto.randomUUID(),
     });

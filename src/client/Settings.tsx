@@ -92,7 +92,7 @@ function RemindersSettings({
 }) {
   const times = useMemo(reminderTimes, []);
   return (
-    <section className="card" aria-labelledby="reminders-settings-h">
+    <section className="card topped sun" aria-labelledby="reminders-settings-h">
       <h3 id="reminders-settings-h">Reminders</h3>
       <ThisDevice />
       {SWITCHES.map(({ key, label, hint }) => (
@@ -101,12 +101,14 @@ function RemindersSettings({
             {label}
             <span className="tiny mute block">{hint}</span>
           </span>
-          <input
-            type="checkbox"
-            aria-label={label}
-            checked={reminders[key] as boolean}
-            onChange={(e) => save({ [key]: e.target.checked })}
-          />
+          <span className="switch">
+            <input
+              type="checkbox"
+              aria-label={label}
+              checked={reminders[key] as boolean}
+              onChange={(e) => save({ [key]: e.target.checked })}
+            />
+          </span>
         </label>
       ))}
       <label className="li">
@@ -148,8 +150,7 @@ function RemindersSettings({
         </select>
       </label>
       <p className="tiny mute">
-        Times are in your home time zone. While phone alerts are off on a device, reminders show at the top of
-        Today.
+        Times are in your home time zone. While phone alerts are off on a device, reminders show on Today.
       </p>
     </section>
   );
@@ -169,7 +170,7 @@ function YourData() {
   }
 
   return (
-    <section className="card" aria-labelledby="your-data-h">
+    <section className="card topped clay" aria-labelledby="your-data-h">
       <h3 id="your-data-h">Your data</h3>
       <button type="button" className="li tap" disabled={busy !== null} onClick={() => get("data")}>
         <span className="grow">
@@ -239,7 +240,7 @@ export function Settings({
   return (
     <>
       <h1>Settings</h1>
-      <section className="card" aria-labelledby="money-settings-h">
+      <section className="card topped leaf" aria-labelledby="money-settings-h">
         <h3 id="money-settings-h">Money</h3>
         {two ? (
           <>
@@ -317,7 +318,7 @@ export function Settings({
         )}
       </section>
       <RemindersSettings reminders={settings.reminders} save={(reminders) => save({ reminders })} />
-      <section className="card" aria-labelledby="feedback-settings-h">
+      <section className="card topped sky" aria-labelledby="feedback-settings-h">
         <h3 id="feedback-settings-h">Feedback</h3>
         <button type="button" className="li tap" onClick={() => openFeedback("settings")}>
           <span className="grow">

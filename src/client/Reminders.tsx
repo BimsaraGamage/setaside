@@ -21,7 +21,7 @@ export function reminderActions({ done }: Toaster) {
 export type ReminderActions = ReturnType<typeof reminderActions>;
 
 /**
- * Today's reminders (spec 12, items 25 and 26): the list at the top of Today while
+ * Today's reminders (spec 12, items 25 and 26): the list on Today while
  * phone alerts are off on this device, with a dismissable banner on how to turn them on.
  */
 export function RemindersCard({
@@ -49,7 +49,7 @@ export function RemindersCard({
   }
 
   return (
-    <section className="card stack" aria-labelledby="reminders-h" data-testid="reminders">
+    <section className="card airmail reminders" aria-labelledby="reminders-h" data-testid="reminders">
       <h3 id="reminders-h">Reminders</h3>
       {list.map((r) => {
         const href = reminderHref(r);

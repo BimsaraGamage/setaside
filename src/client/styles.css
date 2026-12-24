@@ -1,28 +1,61 @@
-/* Colours from the accepted screen drafts (tickets 06 and 20). */
+/* The Envelopes look (SAB-156, SAB-157): lilac paper, coloured envelopes, one typeface. */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("./fonts/bricolage-grotesque.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+  /* All but its ‹ and ›, too small to be the arrows the rows and day buttons use them as. */
+  unicode-range: U+0-2038, U+203B-FFFF;
+}
 :root {
-  --bg: #f4f2ee;
-  --card: #fff;
-  --ink: #1d1b18;
-  --mute: #6f6a62;
-  --line: #e4e0d8;
-  --ok: #1f7a4d;
-  --bad: #b3261e;
-  --acc: #2e5bd8;
-  --chip: #efece6;
+  --bg: #ece7ee;
+  --card: #fffdfb;
+  --ink: #2a1730;
+  --mute: #6b5870;
+  --line: #d9cfdc;
+  --ok: #1d6b45;
+  --ok-soft: #d3ecd9;
+  --bad: #a82222;
+  --bad-soft: #fae0dd;
+  --acc: #5b2a6b;
+  --on-acc: #fff;
+  --chip: #ece7ee;
+  /* The papers an envelope can be; ink on them is the same in light and dark. */
+  --rose: #eda59f;
+  --sky: #9fc3ea;
+  --leaf: #a6cfa0;
+  --sun: #f3c562;
+  --clay: #dcb193;
+  --plum: #5b2a6b;
+  --paper-ink: #2a1730;
+  --off: #6b5870;
   color-scheme: light dark;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  accent-color: var(--acc);
+  font-family: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #141311;
-    --card: #1f1d1a;
-    --ink: #f1eee8;
-    --mute: #a19a8f;
-    --line: #33302b;
-    --ok: #4fc28a;
-    --bad: #ff7a70;
-    --acc: #7da0ff;
-    --chip: #2a2824;
+    --bg: #1b1020;
+    --card: #2c1d32;
+    --ink: #f3eaf5;
+    --mute: #b5a2ba;
+    --line: #46334d;
+    --ok: #7ed3a4;
+    --ok-soft: #1f3d30;
+    --bad: #ff9b8f;
+    --bad-soft: #4d2329;
+    --acc: #e2b7f0;
+    --on-acc: #2a1730;
+    --chip: #3d2b44;
+    --rose: #d98f8a;
+    --sky: #87add6;
+    --leaf: #8fba8a;
+    --sun: #dfb04d;
+    --clay: #c69b7d;
+    --plum: #7a4190;
+    --off: #b5a2ba;
   }
 }
 * {
@@ -40,17 +73,27 @@ main {
 }
 h1 {
   margin: 0 0 0.5rem;
+  font-size: 1.75rem;
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
 }
 h2 {
   font-size: 1rem;
   margin: 2rem 0 0.5rem;
 }
 h3 {
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--mute);
+  font-size: 1rem;
+  font-weight: 700;
   margin: 0 0 0.25rem;
+}
+/* A long name goes to the next line, never past the edge. */
+h1,
+h2,
+h3,
+p,
+.li > .grow {
+  overflow-wrap: anywhere;
 }
 p {
   margin: 0 0 1rem;
@@ -62,7 +105,7 @@ p {
   font-size: 0.9rem;
 }
 .tiny {
-  font-size: 0.8rem;
+  font-size: 0.84rem;
 }
 .error {
   color: var(--bad);
@@ -71,22 +114,28 @@ p {
 
 .btn {
   font: inherit;
-  font-weight: 600;
+  font-weight: 650;
   min-height: 3rem;
   padding: 0 1rem;
-  border-radius: 0.75rem;
-  border: 1px solid var(--line);
-  background: var(--card);
+  border-radius: 0.625rem;
+  border: 1.5px solid var(--ink);
+  background: transparent;
   color: var(--ink);
   cursor: pointer;
+}
+.btn:active {
+  transform: translateY(1px);
+}
+:focus-visible {
+  outline: 3px solid var(--acc);
+  outline-offset: 2px;
 }
 .btn.pri {
   background: var(--acc);
   border-color: var(--acc);
-  color: #fff;
+  color: var(--on-acc);
 }
 .btn.ghost {
-  background: transparent;
   min-height: 2.5rem;
 }
 .btn:disabled {
@@ -119,12 +168,14 @@ p {
   justify-content: center;
 }
 
+/* A paper slip. */
 .card {
   background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 1rem;
+  border-radius: 0.25rem;
   padding: 0.75rem 1rem;
+  box-shadow: 0 1px 2px rgb(42 23 48 / 0.12);
 }
+/* A dashed row. */
 .li {
   display: flex;
   align-items: center;
@@ -133,7 +184,7 @@ p {
   min-height: 3rem;
   padding: 0.5rem 0;
   border: 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px dashed var(--line);
   background: none;
   color: inherit;
   font: inherit;
@@ -145,15 +196,11 @@ h3 + .li {
 .li.tap {
   cursor: pointer;
 }
-/* A bank message to add: name and amount on one line, its buttons on the next. */
-.li.ask {
-  flex-wrap: wrap;
-}
-.ask-do {
-  flex-basis: 100%;
-}
 .grow {
   flex: 1;
+}
+.li > .grow {
+  min-width: 0;
 }
 
 .bad {
@@ -185,8 +232,8 @@ textarea {
   font: inherit;
   min-height: 3rem;
   padding: 0 0.75rem;
-  border-radius: 0.75rem;
-  border: 1px solid var(--line);
+  border-radius: 0.625rem;
+  border: 1.5px solid var(--mute);
   background: var(--card);
   color: var(--ink);
   min-width: 0;
@@ -206,9 +253,9 @@ textarea {
 .offline-bar {
   margin: 0;
   padding: 0.5rem 0.75rem;
-  border-radius: 0.75rem;
-  background: var(--chip);
-  color: var(--mute);
+  border-radius: 0.25rem;
+  background: var(--card);
+  color: var(--ink);
   font-weight: 600;
 }
 
@@ -217,24 +264,18 @@ main.with-tabs {
   display: grid;
   gap: 1rem;
   align-content: start;
-  padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom));
 }
 main.with-tabs h1,
 main.with-tabs p {
   margin: 0;
 }
 .top h1 {
-  font-size: 1.25rem;
-}
-.main .big {
-  font-size: 2.5rem;
-  font-weight: 700;
-  margin: 0.25rem 0 0.5rem;
-  font-variant-numeric: tabular-nums;
+  font-size: 1.3rem;
 }
 .date {
   display: grid;
-  min-width: 6.5rem;
+  min-width: 5.5rem;
 }
 .tabs {
   position: fixed;
@@ -248,15 +289,29 @@ main.with-tabs p {
 .tabs a {
   flex: 1;
   max-width: 6.4rem;
-  text-align: center;
-  padding: 0.9rem 0.25rem;
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  padding: 0.6rem 0.25rem 0.55rem;
   color: var(--mute);
   text-decoration: none;
-  font-size: 0.85rem;
+  font-size: 0.78rem;
   font-weight: 600;
+}
+/* Line drawings: the tab bar's, and Back's arrow. */
+.icon {
+  width: 1.4rem;
+  height: 1.4rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .tabs a[aria-current="page"] {
   color: var(--acc);
+  font-weight: 750;
 }
 .card > .li:first-child {
   border-top: 0;
@@ -265,7 +320,7 @@ main.with-tabs > * {
   min-width: 0;
 }
 
-/* Today: spent-today bar and the + button (spec 10). */
+/* How much of a pot is spent (spec 10). */
 .bar {
   height: 0.5rem;
   border-radius: 1rem;
@@ -281,28 +336,12 @@ main.with-tabs > * {
 .bar.over > span {
   background: var(--bad);
 }
-.fab {
-  position: fixed;
-  right: max(1rem, calc(50vw - 15rem));
-  bottom: calc(4.5rem + env(safe-area-inset-bottom));
-  width: 3.5rem;
-  height: 3.5rem;
-  border-radius: 50%;
-  border: 0;
-  background: var(--acc);
-  color: #fff;
-  font-size: 2rem;
-  line-height: 1;
-  cursor: pointer;
-  box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 0.25);
-}
-
 /* Spend sheet: a bottom sheet over everything. */
 .sheet-back {
   position: fixed;
   inset: 0;
   z-index: 10;
-  background: rgb(0 0 0 / 0.4);
+  background: rgb(27 16 32 / 0.55);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -317,7 +356,7 @@ main.with-tabs > * {
   max-height: 100dvh;
   overflow-y: auto;
   background: var(--card);
-  border-radius: 1rem 1rem 0 0;
+  border-radius: 0.875rem 0.875rem 0 0;
   padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
   display: grid;
   /* One column no wider than the sheet: nothing inside can push it into a sideways scroll (SAB-124). */
@@ -345,26 +384,12 @@ main.with-tabs > * {
   border: 0;
   font-weight: 600;
 }
-.amount {
-  font-size: 2.25rem;
-  font-weight: 700;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
 .sheet p {
   margin: 0;
   text-align: center;
 }
 .over .sheet p {
   text-align: left;
-}
-.pad {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.5rem;
-}
-.pad .btn {
-  font-size: 1.25rem;
 }
 .sr {
   position: absolute;
@@ -375,25 +400,23 @@ main.with-tabs > * {
   white-space: nowrap;
 }
 
-/* Toast with Undo, above the tab bar. */
+/* Toast with Undo: `ToastView` finds its place. */
 .toast {
   position: fixed;
   z-index: 20;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(9rem + env(safe-area-inset-bottom));
   width: min(30rem, calc(100vw - 2rem));
   display: flex;
   align-items: center;
   gap: 0.75rem;
   padding: 0.5rem 0.5rem 0.5rem 1rem;
-  border-radius: 0.75rem;
+  border-radius: 0.625rem;
   background: var(--ink);
   color: var(--bg);
 }
 .toast .btn {
   min-height: 2.5rem;
-  background: transparent;
   color: var(--bg);
   border-color: transparent;
 }
@@ -404,10 +427,19 @@ a.link {
 a.btn.link {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  text-align: center;
 }
 /* Pages lay their parts out in a grid, which would stretch Back to the full width. */
 a.btn.back {
   justify-self: start;
+  gap: 0.35rem;
+  min-height: 3rem;
+  padding: 0 0.75rem 0 0;
+  border: 0;
+}
+.back .icon {
+  margin-left: -0.35rem;
 }
 main.page {
   padding-bottom: calc(2rem + env(safe-area-inset-bottom));
@@ -420,8 +452,8 @@ main.page {
 .block {
   display: block;
 }
-.li.coming {
-  opacity: 0.7;
+.li.done {
+  color: var(--mute);
 }
 a.btn.add {
   justify-content: center;
@@ -444,53 +476,13 @@ a.btn.add {
   min-height: 0;
   width: 1.4rem;
   height: 1.4rem;
-  accent-color: var(--ink);
-}
-/* The switch at the end of an Every cycle row (SAB-144): a full-size tap area beside the row's link. */
-.li.check > a {
-  align-self: center;
-  overflow-wrap: anywhere;
-}
-.switch {
-  display: flex;
-  align-items: center;
-  min-height: 3rem;
-  /* The tap area reaches into the row's gap and the card's edge, so the words keep their width. */
-  margin: 0 -0.85rem 0 -0.75rem;
-  padding: 0 0.85rem 0 0.75rem;
-}
-/* The spend sheet's Finish later, beside Save (SAB-77). */
-.finish-later {
-  gap: 0.5rem;
-  white-space: nowrap;
-}
-/* The spend sheet's live line: always one line, so the number pad below never moves (SAB-105).
-   Only the pot name (.cut) shortens; the money part stays whole. */
-.live-line {
-  display: flex;
-  justify-content: center;
-  white-space: nowrap;
-  min-width: 0;
-}
-.live-line .cut {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
+  accent-color: var(--acc);
 }
 /* A spend's amount with its day and time under it (SAB-109). */
 .when {
   text-align: right;
   white-space: nowrap;
 }
-/* Why Save is off when the amount is empty (SAB-84). */
-.save-hint {
-  margin: 0;
-  text-align: right;
-}
-.li.done {
-  opacity: 0.7;
-}
-
 /* Pots (item 7). */
 .chips {
   display: flex;
@@ -539,9 +531,11 @@ a.btn.add {
   white-space: nowrap;
 }
 .verdict.ok {
+  background: var(--ok-soft);
   color: var(--ok);
 }
 .verdict.bad {
+  background: var(--bad-soft);
   color: var(--bad);
 }
 /* Past cycle's Locked chip: a one-line pill beside the dates, never stretched. */
@@ -607,7 +601,7 @@ textarea {
 .sheet.feedback {
   max-height: 90dvh;
 }
-/* Pick another screen: a small bar at the top (clear of the tabs, the + button and toasts) until the user
+/* Pick another screen: a small bar at the top (clear of the tabs and toasts) until the user
    captures the screen; it is left out of the screenshot (ticket SAB-58). */
 .feedback-pick {
   position: fixed;
@@ -621,9 +615,8 @@ textarea {
   align-items: center;
   gap: 0.5rem;
   padding: 0.75rem;
-  border-radius: 0.75rem;
+  border-radius: 0.625rem;
   background: var(--card);
-  border: 1px solid var(--line);
   box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.2);
 }
 .feedback-pick > span {
@@ -649,76 +642,8 @@ textarea {
   white-space: nowrap;
 }
 
-/* Today's cover glance (SAB-114): one bar, the places split into what is set aside and what is left. */
-a.card.cover {
-  display: block;
-}
-.cover .row {
-  align-items: baseline;
-}
 .good {
   color: var(--ok);
-}
-.cover-bar {
-  position: relative;
-  display: flex;
-  height: 0.7rem;
-  margin: 0.45rem 0 0.35rem;
-  border-radius: 1rem;
-  overflow: hidden;
-  background: var(--chip);
-}
-.cover-bar .seg {
-  height: 100%;
-}
-.cover-bar .seg + .seg {
-  border-left: 2px solid var(--card);
-}
-.seg.bills,
-.dot.bills {
-  background: var(--acc);
-}
-.seg.pots,
-.dot.pots {
-  background: color-mix(in srgb, var(--acc) 55%, var(--card));
-}
-.seg.cards,
-.dot.cards {
-  background: var(--mute);
-}
-.seg.savings,
-.dot.savings {
-  background: color-mix(in srgb, var(--acc) 30%, var(--ink));
-}
-.seg.left,
-.dot.left {
-  background: var(--ok);
-}
-/* Short: past where the places end, the set-aside is not covered. */
-.cover-bar .gap {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  border-left: 2px solid var(--bad);
-  background: repeating-linear-gradient(
-    -45deg,
-    color-mix(in srgb, var(--bad) 70%, transparent) 0 4px,
-    transparent 4px 8px
-  );
-}
-.cover-key {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem 0.75rem;
-  margin: 0;
-}
-.dot {
-  display: inline-block;
-  width: 0.55rem;
-  height: 0.55rem;
-  margin-right: 0.3rem;
-  border-radius: 50%;
 }
 
 /* Day check (SAB-115). */
@@ -731,7 +656,7 @@ a.card.cover {
 }
 .day-strip {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 0.25rem;
   margin-top: 0.5rem;
 }
@@ -742,12 +667,18 @@ a.card.cover {
   padding: 0.35rem 0;
   border-radius: 0.6rem;
   color: inherit;
+  align-content: space-between;
+  text-align: center;
   text-decoration: none;
-  white-space: nowrap;
+}
+/* The day over its number, all seven alike. */
+.day-dot .tiny {
+  width: min-content;
+  overflow-wrap: normal;
 }
 .day-dot.on {
-  background: var(--chip);
-  font-weight: 600;
+  background: rgb(0 0 0 / 0.24);
+  font-weight: 650;
 }
 .day-event {
   align-items: flex-start;
@@ -771,19 +702,1365 @@ a.card.cover {
 }
 .day-actions {
   margin-top: 0.35rem;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 .day-actions .btn {
   font-size: 0.9rem;
-  min-height: 2rem;
+  min-height: 2.75rem;
   padding: 0.2rem 0.75rem;
-}
-.day-check-row {
-  margin-bottom: 0.75rem;
-}
-.day-check-row .li {
-  border-top: 0;
+  white-space: nowrap;
 }
 .day-summary h2 {
-  margin: 0.25rem 0;
+  margin: 0 0 0.25rem;
+  font-size: 1.6rem;
+  letter-spacing: -0.02em;
+}
+.day-summary p {
+  margin: 0;
+}
+
+/* Envelopes (SAB-157): coloured paper. Everything on it reads in its own ink, light or dark. */
+.paper {
+  --c: var(--sky);
+  --ink: var(--paper-ink);
+  --mute: var(--paper-ink);
+  --ok: #0c3f27;
+  --bad: #740d0d;
+  --line: rgb(42 23 48 / 0.35);
+  --card: transparent;
+  --acc: #5b2a6b;
+  --on-acc: #fff;
+}
+.paper,
+a.paper {
+  color: var(--ink);
+}
+.paper.rose {
+  --c: var(--rose);
+}
+.paper.leaf {
+  --c: var(--leaf);
+}
+.paper.sun {
+  --c: var(--sun);
+}
+.paper.clay {
+  --c: var(--clay);
+}
+.paper.plum {
+  --c: var(--plum);
+  --ink: #fff;
+  --mute: #f0e2f5;
+  --ok: #b5ecce;
+  --bad: #ffcfc9;
+  --line: rgb(255 255 255 / 0.4);
+  --acc: var(--sun);
+  --on-acc: var(--paper-ink);
+}
+
+/* An envelope and its note (`Envelope`). The note's words take the room they need; under them the note goes on
+   into the pocket, whose top edge dips in the middle. */
+.env {
+  --range: 2.25rem;
+  --back: 1.25rem;
+  --dip: 1.5rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  filter: drop-shadow(0 1px 2px rgb(42 23 48 / 0.2));
+}
+.env.tall {
+  --range: 4.5rem;
+  --back: 3.5rem;
+}
+.env.hero {
+  --range: 0rem;
+  --back: 3.75rem;
+}
+.env::before {
+  content: "";
+  position: absolute;
+  inset: var(--back) 0 0;
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, var(--c) 78%, #1b0820);
+}
+.env-note {
+  --ink: var(--paper-ink);
+  --mute: #6b5870;
+  --ok: #1d6b45;
+  --ok-soft: #d3ecd9;
+  --bad: #a82222;
+  --bad-soft: #fae0dd;
+  --chip: #ece7ee;
+  --line: #d9cfdc;
+  --acc: #5b2a6b;
+  --on-acc: #fff;
+  position: relative;
+  margin: calc((1 - var(--up)) * var(--range)) 0.75rem 0;
+  padding: 0.6rem 0.75rem calc(0.5rem + var(--up) * var(--range) + var(--dip));
+  border-radius: 0.25rem 0.25rem 0 0;
+  background: #fffdf6;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.env.hero .env-note {
+  margin-inline: 1rem;
+  padding: 1.1rem 1.25rem calc(0.75rem + var(--dip));
+}
+.env-pocket {
+  position: relative;
+  flex: 1;
+  margin-top: calc(var(--dip) * -1);
+  padding: calc(var(--dip) + 0.6rem) 0.875rem 0.8rem;
+  border-radius: 0 0 0.625rem 0.625rem;
+  background: var(--c);
+  clip-path: polygon(0 0, 50% var(--dip), 100% 0, 100% 100%, 0 100%);
+  overflow-wrap: anywhere;
+}
+
+/* A pile of envelopes, one over the edge of the next: a row each. */
+.env-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 5rem;
+  margin: 0 0 -0.75rem;
+  padding: 0.7rem 0.875rem 1.45rem;
+  border: 0;
+  border-radius: 0.75rem 0.75rem 0 0;
+  background: var(--c);
+  box-shadow: 0 -1px 3px rgb(42 23 48 / 0.25);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+.env-row > .grow {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.env-row:last-child {
+  min-height: 4.25rem;
+  margin-bottom: 0;
+  padding-bottom: 0.7rem;
+  border-radius: 0.75rem;
+}
+.env-row:focus-visible {
+  outline-color: var(--ink);
+  outline-offset: -5px;
+}
+/* Paused or put away: only its outline. */
+.env-row.off {
+  --ink: var(--off);
+  --mute: var(--off);
+  --bad: var(--off);
+  --ok: var(--off);
+  border: 1.5px dashed var(--off);
+  background: var(--bg);
+  box-shadow: none;
+}
+.postmark {
+  display: grid;
+  place-content: center;
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  outline: 1px solid currentColor;
+  outline-offset: -5px;
+  transform: rotate(-9deg);
+  text-align: center;
+  font-size: 0.62rem;
+  line-height: 1;
+}
+.postmark b {
+  font-size: 1rem;
+}
+.money {
+  white-space: nowrap;
+}
+/* A long amount in a narrow note goes on to the next line. */
+.env-note .money {
+  white-space: normal;
+}
+.money .sign {
+  font-size: 0.72em;
+  font-weight: 500;
+}
+/* The big number of a screen, a card or an envelope. */
+.lg {
+  font-size: 1.3rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+/* Every cycle (SAB-160): the usual bills as a pile of envelopes, the usual pots two by two. */
+.usual > h3 {
+  margin-bottom: 0.5rem;
+}
+/* The link is the row but for its switch, up to the row's own edges. */
+.env-row > a.grow {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 0.75rem;
+  margin: -0.7rem 0 -0.7rem -0.875rem;
+  padding: 0.7rem 0 0.7rem 0.875rem;
+}
+.env-row > a.grow:focus-visible {
+  outline-color: var(--ink);
+  outline-offset: -5px;
+}
+.env-row > a > .grow {
+  min-width: 0;
+}
+.env-row b {
+  line-height: 1.25;
+}
+/* A switch: a full-size tap area round it, reaching into the row's gap and edge so the words keep their width. */
+.switch {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-height: 3rem;
+  margin: 0 -0.875rem 0 -0.75rem;
+  padding: 0 0.875rem 0 0.75rem;
+  cursor: pointer;
+}
+.switch input {
+  appearance: none;
+  position: relative;
+  width: 3rem;
+  height: 1.75rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--ink);
+  border-radius: 1rem;
+  background: transparent;
+  cursor: inherit;
+}
+.switch input::after {
+  content: "";
+  position: absolute;
+  top: 0.2rem;
+  left: 0.2rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: transform 0.15s;
+}
+.switch input:checked {
+  background: var(--ink);
+}
+.switch input:checked::after {
+  background: var(--bg);
+  transform: translateX(1.25rem);
+}
+/* Coloured paper keeps its dark ink in the dark theme too. */
+.paper .switch input:checked::after {
+  background: #fff;
+}
+.switch input:focus-visible {
+  outline-color: var(--ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch input::after {
+    transition: none;
+  }
+}
+.usual-pots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+/* One of them opened: its envelope, and what is in it on a slip under it. */
+.usual-open h1 {
+  font-size: 1.4rem;
+}
+.usual-open > .card {
+  margin: 0 0.75rem;
+  border-radius: 0 0 0.375rem 0.375rem;
+}
+
+/* Today (SAB-158). */
+.fit {
+  container-type: inline-size;
+}
+/* As big as fits the note on one line: --chars is how long the amount is. */
+.fit > .big {
+  font-size: clamp(1.25rem, calc(165cqi / var(--chars)), 3.5rem);
+  font-weight: 780;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+}
+.fit > .big .sign {
+  font-size: 0.45em;
+  letter-spacing: 0;
+}
+/* A pot's amount: its usual size, smaller only when a long one would break in two. */
+.fit > b:not(.big) {
+  font-size: clamp(0.7rem, calc(165cqi / var(--chars)), 1rem);
+}
+main.with-tabs .env.hero .big {
+  margin-bottom: 0.5rem;
+}
+/* What is left, and Add a spend beside it, or under it when both do not fit. */
+.today-do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.today-do .btn {
+  flex: 0 1 auto;
+  min-height: 3.25rem;
+  font-weight: 750;
+}
+.head {
+  align-items: baseline;
+  margin-bottom: 0.5rem;
+}
+/* Rows on the page itself, with no slip under them. */
+.rows > .tiny.link {
+  padding-bottom: 0.75rem;
+}
+.rows > .li:first-child {
+  border-top: 0;
+}
+.rows > .btn.add {
+  margin-top: 0.75rem;
+}
+/* A long amount goes under its name rather than squeeze it into bits of words. */
+.next-up > .env-row {
+  flex-wrap: wrap;
+}
+.next-up > .env-row > .grow {
+  flex-basis: 6.5rem;
+}
+.next-up > .env-row > b {
+  margin-left: auto;
+}
+/* Two envelopes side by side. */
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+/* The name is read after its amount ("Rs 560 left of Rs 15,000, Transport") but seen first. */
+.pair .env-pocket {
+  display: flex;
+  flex-direction: column;
+}
+.pair [data-testid="pot-name"] {
+  order: -1;
+}
+p + .pile {
+  margin-top: 0.75rem;
+}
+/* On coloured paper a verdict is plain words: a pill would not fit, nor read. */
+.env-pocket .verdict {
+  padding: 0;
+  background: none;
+  white-space: normal;
+}
+.env-row.plain {
+  background: var(--card);
+}
+a.card.cover {
+  display: grid;
+  gap: 0.15rem;
+}
+/* Savings and goals (SAB-159): an envelope a goal, its note as high as what is saved. */
+.savings-top,
+.goal-front {
+  align-items: center;
+}
+/* A long total goes under the heading. */
+.savings-top {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.savings-do {
+  gap: 0.5rem;
+}
+.savings-do .btn {
+  min-width: max-content;
+  padding-inline: 0.4rem;
+  white-space: nowrap;
+}
+a.btn.link.wide {
+  justify-content: center;
+}
+.goals {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* A tall envelope leaves room for a full note above itself. */
+  gap: 0.75rem;
+}
+.goals h2 {
+  margin: 0.5rem 0 0;
+}
+.goal-front > .grow {
+  min-width: 0;
+}
+.pc {
+  flex: none;
+  font-size: 1.6rem;
+  font-weight: 780;
+  letter-spacing: -0.02em;
+}
+/* A slip half in the envelope above it: put it right after an `Envelope`. */
+.env + .tuck {
+  margin: -0.5rem 0.75rem 0;
+  padding: 1.1rem 0.75rem 0.7rem;
+  border-radius: 0 0 0.375rem 0.375rem;
+  background: var(--card);
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgb(42 23 48 / 0.2);
+}
+.env:has(+ .tuck) {
+  z-index: 1;
+}
+/* No goal yet: an envelope that is only its outline. */
+.env-none {
+  padding: 1.25rem 1rem;
+  border: 1.5px dashed var(--off);
+  border-radius: 0.625rem;
+  color: var(--mute);
+}
+/* A slip that is there only when something is on it. */
+.if-any:empty {
+  display: none;
+}
+
+/* Money and its pages (SAB-163). */
+/* The big amount on a hero's note: --chars is how long it is, so a long one gets smaller, not broken in two. */
+.sum {
+  container-type: inline-size;
+}
+.sum > b {
+  font-size: clamp(1.1rem, calc(165cqi / var(--chars)), 3rem);
+  font-weight: 780;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+.sum .sign {
+  font-size: 0.5em;
+  letter-spacing: 0;
+}
+.env-pocket > p:last-child {
+  margin-bottom: 0;
+}
+.env-pocket > h3 {
+  margin: 0;
+}
+/* A long amount goes under its name rather than squeeze it into bits of words. */
+.money-tab .env-row {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.money-tab .env-row > .grow {
+  flex-basis: 6.5rem;
+  font-weight: 650;
+}
+.money-tab .env-row .tiny {
+  font-weight: 400;
+}
+.money-tab .env-row > b {
+  margin-left: auto;
+}
+.money-tab h3 {
+  margin: 0.75rem 0 0.5rem;
+}
+/* The slip of rows under an envelope: a pot's spends. */
+.env + .tuck.slip {
+  padding-bottom: 0.25rem;
+  font-weight: 400;
+}
+.tuck.slip > .li:first-child {
+  border-top: 0;
+}
+/* What a tapped row can do: the words, then its buttons. */
+.row-do {
+  justify-content: flex-end;
+  padding-bottom: 0.75rem;
+}
+.row-do > .tiny {
+  flex-basis: 100%;
+}
+p.li {
+  margin: 0;
+}
+
+/* Plan (SAB-161). */
+/* A long amount goes under its name rather than squeeze it into bits of words. */
+.by-day > .env-row {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.by-day > .env-row > .grow {
+  flex-basis: 6.5rem;
+}
+.by-day > .env-row > b {
+  margin-left: auto;
+}
+.pair + .li {
+  margin-top: 0.5rem;
+  border-top: 0;
+}
+.env-none > p {
+  margin-top: 0;
+}
+/* One of them opened: its envelope, and what is in it on a slip under it. */
+.opened h1 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+.opened > .card {
+  margin: 0 0.75rem;
+  border-radius: 0 0 0.375rem 0.375rem;
+}
+.opened p a {
+  color: inherit;
+}
+[aria-labelledby="payments-h"] > p + .row {
+  margin-top: 0.5rem;
+}
+/* What the next cycle sets aside, on the note; the rest is on the envelope. */
+.next-cycle .li:first-child {
+  border-top: 0;
+}
+.next-free {
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+/* People (SAB-149): an envelope a person, its slip of entries under it. */
+.people {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+}
+.owed .sum > b {
+  font-size: clamp(0.8rem, calc(165cqi / var(--chars)), 1.3rem);
+}
+.person > .env-row {
+  position: relative;
+  margin: 0;
+  padding-bottom: 0.7rem;
+  border-radius: 0.75rem;
+  cursor: pointer;
+}
+.stamp {
+  display: grid;
+  place-content: center;
+  flex: none;
+  width: 2.6rem;
+  height: 3rem;
+  outline: 3px dotted var(--c);
+  outline-offset: -2px;
+  background: #fffdf6;
+  color: var(--paper-ink);
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+.off > .stamp {
+  outline-color: var(--bg);
+}
+.person-owed {
+  margin-left: auto;
+  text-align: right;
+}
+/* A split bill's total goes under a long name. */
+.money-tab .env-row > h1:first-child:has(+ .person-owed) {
+  flex: 1 1 auto;
+}
+.card.in {
+  margin: 0 0.75rem;
+  border-radius: 0 0 0.375rem 0.375rem;
+}
+.card.in > .li:first-child {
+  border-top: 0;
+}
+.card.in > .row {
+  padding: 0.5rem 0;
+}
+/* Is this the same person? Yes and No go under the words when there is no room. */
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+.ask > .grow {
+  flex-basis: 9rem;
+  overflow-wrap: anywhere;
+}
+.card.ask > .row {
+  gap: 0.5rem;
+  margin-left: auto;
+}
+.people-do {
+  gap: 0.5rem;
+}
+.people-do .btn {
+  padding-inline: 0.4rem;
+  text-align: center;
+}
+.settled {
+  border-bottom: 1px dashed var(--line);
+}
+.settled > .people {
+  padding-block: 0.5rem;
+}
+
+/* Salary day and first use (SAB-164). */
+/* How far along: a small envelope each, its flap drawn on it. */
+.steps-done {
+  display: flex;
+  gap: 0.375rem;
+  margin: 0 0 0.75rem;
+}
+.steps-done > span {
+  flex: 1;
+  max-width: 2.25rem;
+  height: 0.5rem;
+  border: 1.5px solid var(--off);
+  border-radius: 0.125rem;
+}
+.steps-done > .on {
+  border-color: var(--acc);
+  background: var(--acc);
+}
+/* The amount typed on a note: its line is the paper's, and it gets smaller the longer it is. */
+.sum-in {
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0;
+  border-width: 0 0 2px;
+  border-radius: 0;
+  background: none;
+  font-size: clamp(1rem, calc(165cqi / var(--chars)), 2.5rem);
+  letter-spacing: -0.03em;
+}
+.field .sum-in,
+.step-pots .sum-in {
+  font-weight: 750;
+}
+/* A date or a list that the browser draws itself must match the paper it is on, not the phone's theme. */
+.env-note,
+.paper {
+  color-scheme: light;
+}
+.plum {
+  color-scheme: dark;
+}
+.first-use > .steps-done {
+  margin-bottom: 1.25rem;
+}
+/* The browser's own grey does not read on coloured paper. */
+.step-hero input::placeholder,
+.step-slip .env-row input::placeholder {
+  color: var(--mute);
+  opacity: 0.85;
+}
+.step-hero .env-pocket {
+  display: grid;
+  gap: 0.75rem;
+}
+.step-hero .env-pocket > p {
+  margin: 0;
+}
+.step-hero .env-pocket > .li + .li {
+  margin-top: -0.75rem;
+}
+.step-hero .env-pocket > .li:first-child,
+.step-hero .env-note > .li:first-child {
+  border-top: 0;
+}
+.step-hero .li {
+  min-height: 2.5rem;
+}
+.step-hero .li.total {
+  display: block;
+  padding-top: 0.6rem;
+}
+.step-hero .over {
+  margin: 0;
+}
+/* A long amount goes under its words. */
+.step-hero .li,
+.li.wrap,
+.cycle-line {
+  flex-wrap: wrap;
+  row-gap: 0.1rem;
+}
+.step-hero .li > b,
+.li.wrap > b {
+  margin-left: auto;
+  overflow-wrap: anywhere;
+}
+.step-hero .li > .grow,
+.li.wrap > .grow,
+.cycle-line > .grow {
+  flex-basis: 7rem;
+}
+.welcome h1 {
+  margin: 0;
+}
+.welcome p {
+  margin: 0;
+}
+.welcome + .tuck > .btn {
+  margin-bottom: 0.5rem;
+}
+/* A coloured flap with its day stamped on, and the slip under it. */
+/* Three short choices on one line when they fit. */
+.step-slip .row.wrap {
+  gap: 0.5rem;
+}
+.step-slip .row.wrap > .btn {
+  padding-inline: 0.55rem;
+}
+.step-slip > .env-row {
+  align-items: flex-start;
+  transition: background-color 0.25s;
+}
+.step-slip > .card {
+  position: relative;
+  margin: 0 0.75rem;
+  border-radius: 0 0 0.375rem 0.375rem;
+}
+.step-slip h3,
+.step-slip .env-row p:last-child {
+  margin-bottom: 0;
+}
+.flap-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.75rem;
+}
+.flap-line > .grow {
+  flex-basis: 6.5rem;
+  min-width: 0;
+}
+.flap-line > b {
+  margin-left: auto;
+  overflow-wrap: anywhere;
+}
+/* Side by side when there is room. */
+.two-up {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
+  gap: 0.75rem;
+}
+.two-up > .field {
+  align-content: start;
+}
+.step-pots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.step-pots > .stack {
+  display: flex;
+  flex-direction: column;
+}
+.step-pots .env {
+  flex: 1;
+}
+.step-pots .btn {
+  padding-block: 0.4rem;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  .step-slip > .env-row {
+    transition: none;
+  }
+}
+
+/* Adding a spend, Tell it, bank messages and Split (SAB-162). */
+/* The spend sheet: the number pad and Save are fixed at its foot and only the part above them scrolls, so
+   nothing up there (many pots, a second card) moves the pad or pushes it off a small phone. */
+.spend-sheet,
+.tell-sheet {
+  background: var(--bg);
+}
+.sheet.spend-sheet {
+  /* The page's own ink, for the ring round a pot on coloured paper. */
+  --ring: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+/* The message about the last change floats where the number pad is: it waits behind the open sheet. */
+body:has(.spend-sheet) .toast {
+  z-index: 5;
+}
+.spend-top {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* Without this the row of pots, which scrolls sideways itself, is squeezed flat. */
+  grid-auto-rows: max-content;
+  gap: 0.6rem;
+  min-height: 0;
+  padding: 0.75rem 1rem;
+  overflow-y: auto;
+}
+.spend-dock {
+  position: relative;
+  display: grid;
+  flex: none;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  background: var(--card);
+  box-shadow: 0 -1px 4px rgb(42 23 48 / 0.18);
+}
+/* A phone on its side is too low for a fixed foot: the whole sheet scrolls. */
+@media (max-height: 480px) {
+  .sheet.spend-sheet {
+    display: block;
+    overflow-y: auto;
+  }
+  .spend-top {
+    overflow: visible;
+  }
+}
+.spend-head {
+  align-items: center;
+  gap: 0.4rem;
+}
+.spend-head h2,
+.tell-sheet h2 {
+  font-size: 1.15rem;
+  font-weight: 750;
+}
+.spend-head .btn {
+  min-height: 2.75rem;
+  padding: 0 0.7rem;
+}
+.sheet .btn.shut {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border-color: transparent;
+}
+.spend-when {
+  gap: 0.4rem;
+}
+.spend-when .chip select,
+.spend-when .chip input {
+  padding-inline: 0.65rem;
+  background: var(--card);
+}
+@media (max-width: 350px) {
+  .spend-head {
+    gap: 0.3rem;
+  }
+  .spend-head h2 {
+    font-size: 1rem;
+  }
+  .spend-head .btn {
+    padding: 0 0.5rem;
+    font-size: 0.85rem;
+  }
+}
+/* The amount: always one line of one height, smaller when it is long. */
+.spend-sheet .env.hero {
+  --back: 2.25rem;
+  --dip: 1.1rem;
+}
+.spend-sheet .env.hero .env-note {
+  padding: 0.4rem 1rem calc(0.35rem + var(--dip));
+}
+.spend-sheet .env-pocket {
+  padding: calc(var(--dip) + 0.35rem) 0.75rem 0.6rem;
+}
+.amount {
+  container-type: inline-size;
+  height: 3rem;
+  line-height: 3rem;
+  text-align: center;
+  white-space: nowrap;
+}
+.amount > span {
+  font-size: clamp(1rem, calc(165cqi / var(--chars)), 2.75rem);
+  font-weight: 780;
+  letter-spacing: -0.03em;
+}
+.amount .money {
+  white-space: nowrap;
+}
+.amount .sign {
+  font-size: 0.55em;
+  letter-spacing: 0;
+}
+.one-of {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.one-of > p {
+  grid-area: 1 / 1;
+  align-self: start;
+}
+/* Always one line (SAB-105). Only the pot name (.cut) shortens; the money part stays whole. */
+.live-line {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.live-line .cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The pots: one line that slides sideways however many there are, each its own paper. */
+.pots-line {
+  position: relative;
+  display: flex;
+  gap: 0.6rem;
+  margin: 0 -1rem;
+  padding: 0.3rem 1rem;
+  overflow-x: auto;
+  scroll-padding: 0 1rem;
+  scrollbar-width: none;
+}
+.pots-line::-webkit-scrollbar {
+  display: none;
+}
+.pots-line .btn {
+  flex: none;
+  max-width: 11rem;
+  min-height: 2.75rem;
+  padding: 0 0.9rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--c);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pots-line .btn[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4.5px var(--ring);
+  font-weight: 750;
+}
+.pots-line .btn:focus-visible {
+  outline-color: var(--ink);
+  outline-offset: -5px;
+}
+.spend-more {
+  padding-block: 0.25rem;
+}
+.spend-more > .li:first-child {
+  border-top: 0;
+}
+.spend-more > .chips {
+  padding: 0 0 0.75rem;
+}
+.spend-more .chips .btn {
+  min-height: 2.75rem;
+  max-width: 100%;
+}
+.pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+}
+.pad .btn {
+  min-height: 2.85rem;
+  border: 0;
+  background: var(--chip);
+  font-size: 1.35rem;
+}
+.spend-dock .btn.pri {
+  min-width: 4.5rem;
+}
+.finish-later {
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+/* Tell it: what he writes is the note; what was read is an envelope each. */
+.tell-sheet textarea {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  resize: none;
+  color-scheme: light;
+}
+.tell-sheet textarea::placeholder {
+  color: var(--mute);
+  opacity: 1;
+}
+.tell-sheet {
+  /* The page's own plum, for the ring round the envelope he writes on. */
+  --ring: var(--acc);
+}
+.tell-sheet .env:has(textarea:focus-visible) {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+.tell-sheet textarea:focus-visible {
+  outline: 0;
+}
+.tell-sheet .env-pocket {
+  display: grid;
+  gap: 0.75rem;
+}
+.sheet.tell-sheet p {
+  text-align: left;
+}
+.tell-sheet > .card {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+  padding: 1rem;
+}
+.told > .env-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.3rem;
+  overflow-wrap: anywhere;
+}
+.told .row {
+  flex-wrap: wrap;
+  margin-top: 0.35rem;
+}
+
+/* Bank messages to add: a pile, each with its buttons on it. */
+.asks > .env-row {
+  flex-wrap: wrap;
+  row-gap: 0.6rem;
+}
+.asks > .env-row > .grow {
+  flex-basis: 6.5rem;
+}
+.asks > .env-row > b {
+  margin-left: auto;
+}
+.ask-do {
+  flex-basis: 100%;
+}
+.asks .btn,
+.told .btn {
+  min-height: 2.75rem;
+}
+.env-note .shared-text {
+  margin: 0;
+}
+
+/* Split: the bill on a slip, then who shares it as a pile. */
+.paid-by .btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.9rem;
+}
+/* The whole pill is the radio; the dark one is picked. */
+.paid-by .btn input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+}
+.paid-by .btn:has(:checked) {
+  background: var(--ink);
+  color: var(--bg);
+}
+.paid-by .btn:has(:focus-visible) {
+  outline: 3px solid var(--acc);
+  outline-offset: 2px;
+}
+.paid-by .btn input:focus-visible {
+  outline: 0;
+}
+.split-payer {
+  align-items: end;
+}
+.split-payer > .field {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.split-head,
+.split-head .equal {
+  align-items: center;
+}
+.split-head h3 {
+  margin: 0;
+}
+.split-head .equal {
+  gap: 0.75rem;
+  font-weight: 600;
+}
+.split-pile > .env-row {
+  flex-wrap: wrap;
+  row-gap: 0.5rem;
+  margin-top: 0;
+}
+.split-pile > .env-row > .field {
+  flex: 1 1 8rem;
+  font-size: 0.9rem;
+}
+/* The name and its ✕ on one line, the day and the share on the next. */
+.split-pile .row-end {
+  flex-basis: 100%;
+}
+.split-pile > .env-row > .lg {
+  margin-left: auto;
+  align-self: end;
+  padding-bottom: 0.6rem;
+}
+.split-pile > .plain > .lg {
+  align-self: center;
+  padding: 0;
+}
+.split-pile .paper input,
+.split-pile .paper .btn {
+  border-color: var(--paper-ink);
+  color-scheme: light;
+}
+.split-pile .paper input {
+  background: rgb(255 255 255 / 0.45);
+}
+.split-pile .paper input::placeholder {
+  color: var(--paper-ink);
+  opacity: 0.75;
+}
+
+/* Past, Settings, sign-in and the app's own messages (SAB-165). */
+/* A message from the app itself comes by air mail: its slip has the striped edge. */
+.airmail {
+  --stripe: #c4443c;
+  --stripe-2: #3f6fb5;
+  padding-top: calc(0.75rem + 0.35rem);
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      var(--stripe) 0 0.5rem,
+      #fffdf6 0.5rem 1rem,
+      var(--stripe-2) 1rem 1.5rem,
+      #fffdf6 1.5rem 2rem
+    )
+    top / 100% 0.35rem no-repeat,
+    var(--card);
+}
+.card.stack.airmail {
+  padding-top: calc(1rem + 0.35rem);
+}
+.offline-bar.airmail {
+  padding-top: calc(0.5rem + 0.35rem);
+}
+.feedback-pick.airmail {
+  overflow: hidden;
+}
+/* Short, so what he can spend today stays near the top. */
+.reminders .li {
+  min-height: 2.75rem;
+}
+.reminders .stack {
+  margin-top: 0.35rem;
+}
+.look {
+  padding-top: 0.75rem;
+}
+.look + .look {
+  margin-top: 0.75rem;
+  border-top: 1px dashed var(--line);
+}
+/* The message about the last change. Where it is comes from `ToastView`; the margins tell it the phone's own edges. */
+.toast {
+  scroll-margin-top: calc(0.5rem + env(safe-area-inset-top));
+  scroll-margin-bottom: env(safe-area-inset-bottom);
+  box-shadow: 0 0.2rem 0.75rem rgb(42 23 48 / 0.35);
+}
+
+/* Settings: a slip each, with a tab of coloured paper. */
+.topped > h3 {
+  margin: -0.75rem -1rem 0.5rem;
+  padding: 0.55rem 1rem;
+  border-radius: 0.625rem 0.625rem 0 0;
+  background: var(--c);
+  color: var(--paper-ink);
+}
+.card.topped {
+  border-radius: 0.625rem 0.625rem 0.25rem 0.25rem;
+}
+.topped.rose {
+  --c: var(--rose);
+}
+.topped.sky {
+  --c: var(--sky);
+}
+.topped.leaf {
+  --c: var(--leaf);
+}
+.topped.sun {
+  --c: var(--sun);
+}
+.topped.clay {
+  --c: var(--clay);
+}
+.li > .switch {
+  margin: -0.5rem -1rem -0.5rem -0.75rem;
+  padding-right: 1rem;
+}
+.topped > .btn {
+  margin-top: 0.75rem;
+}
+.topped > :is(p, .btn, .stack) + .li {
+  margin-top: 0.6rem;
+}
+.topped h4 {
+  margin: 0.75rem 0 0.25rem;
+}
+
+/* Past: the ended cycles as a pile; one opened has its totals on the plum envelope. */
+.past-pile .ending {
+  font-weight: 650;
+}
+.tuck .tiny {
+  font-weight: 450;
+}
+.verdict.locked {
+  border: 1.5px solid var(--mute);
+  background: none;
+}
+.env.hero .li {
+  border-color: var(--line);
+}
+.env-pocket > .li:first-child {
+  border-top: 0;
+}
+
+.sign-in {
+  padding-top: 14vh;
+}
+.sign-in .env-note p {
+  margin: 0;
+}
+.sign-in .btn {
+  min-height: 3.25rem;
+}
+.sign-in > p {
+  margin: 1rem 0 0;
+}
+
+/* The screenshot's place is as tall before it is there as after. */
+.feedback-shot.screen {
+  height: 12rem;
+}
+div.feedback-shot.screen {
+  width: 6rem;
+  background: var(--card);
+}
+/* Send feedback: on the page's own lilac, what he writes on a slip. */
+.sheet.feedback {
+  background: var(--bg);
+}
+.feedback textarea {
+  border-color: transparent;
+  border-radius: 0.25rem;
+  box-shadow: 0 1px 2px rgb(42 23 48 / 0.12);
+}
+.feedback .chips .btn {
+  min-height: 2.75rem;
+}
+.feedback .check {
+  gap: 0.75rem;
+}
+
+/* The smallest phones: the day gives way, so the name beside it keeps whole words. */
+@media (max-width: 350px) {
+  .li > .date {
+    width: 4rem;
+    min-width: 0;
+    white-space: normal;
+  }
+  .env:not(.hero) > .env-note {
+    margin-inline: 0.5rem;
+    padding-inline: 0.5rem;
+  }
+  .day-strip {
+    gap: 0.1rem;
+  }
+  .day-dot .tiny {
+    font-size: 0.72rem;
+  }
+}
+
+/* Where my money is (SAB-151): the money to find leads, then an envelope a place. */
+.find {
+  margin: 0;
+  font-size: clamp(1.25rem, 8vw, 2rem);
+  font-weight: 780;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.to-find p {
+  margin: 0;
+}
+.to-find .btn {
+  height: auto;
+  padding-block: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.places .env-row {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  min-height: 6rem;
+  row-gap: 0.15rem;
+}
+.places .env-row:last-child {
+  min-height: 5.25rem;
+}
+.places .env-row > .grow {
+  flex-basis: 8rem;
+}
+.places .holds {
+  max-width: 100%;
+  margin-left: auto;
+  text-align: right;
+}
+.by-currency {
+  margin: 0 0 0.5rem;
+}
+.for-what {
+  margin-top: 1rem;
+}
+.for-what > .li:nth-child(2) {
+  border-top: 0;
+}
+.places-do {
+  margin-top: 1rem;
+}
+.places-do > .btn,
+.places-do > a.btn.add {
+  height: auto;
+  margin: 0;
+  padding-inline: 0.5rem;
+}
+.places-do > .card {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+/* The bills paid on a day, under its spends (SAB-171). */
+.paid-head {
+  border-top: 1px dashed var(--line);
+  padding-top: 0.75rem;
 }

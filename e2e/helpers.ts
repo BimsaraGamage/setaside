@@ -65,3 +65,13 @@ export async function keepForOffline(page: Page) {
     true,
   );
 }
+
+/** On People, opens the person's slip when it is folded, then their first entry's page. */
+export async function openPerson(page: Page, name: string) {
+  const envelope = page.getByRole("button", { name: new RegExp(name) });
+  // The page loads its people first; a settled person is under All settled.
+  await expect(page.getByTestId(`person-owed-${name}`)).toBeAttached();
+  if (!(await envelope.isVisible())) await page.getByText(/^All settled/).click();
+  if ((await envelope.getAttribute("aria-expanded")) === "false") await envelope.click();
+  await page.getByRole("region", { name, exact: true }).getByTestId("person-entry").first().click();
+}

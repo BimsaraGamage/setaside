@@ -11,9 +11,10 @@ import {
 } from "../money";
 import { api } from "./api";
 import { authClient } from "./auth";
-import { CommitmentsStep, type PotRow, PotsStep, type Row } from "./CycleSteps";
+import { CommitmentsStep, DayFlap, type PotRow, PotsStep, type Row, StepsDone, SumInput } from "./CycleSteps";
 import { dayLabel, phoneTimeZone, timeZones } from "./data";
 import { newId } from "./id";
+import { Envelope, Sum } from "./Paper";
 
 const currencyNames = new Intl.DisplayNames(["en"], { type: "currency" });
 const currencies = Intl.supportedValuesOf("currency");
@@ -143,72 +144,79 @@ export function FirstUse({ onDone, onSignedOut }: { onDone: () => void; onSigned
       <p className="tiny mute">
         Step {step} of {STEPS}
       </p>
+      <StepsDone at={step} of={STEPS} />
       {step === 1 && (
-        <section className="stack" aria-labelledby="fu-h">
-          <h1 id="fu-h">Welcome to Setaside</h1>
-          <p className="mute">
-            A few things first. You can change the pay day and time zone later in Settings.
-          </p>
-          <label className="field">
-            Spending currency
-            <select
-              value={currency}
-              onChange={(e) => {
-                // Same as before: keep salary and spending together until the user splits them.
-                if (salaryCurrency === currency) setSalaryCurrency(e.target.value);
-                setCurrency(e.target.value);
-              }}
-            >
-              {currencies.map((c) => (
-                <option key={c} value={c}>
-                  {c} · {currencyNames.of(c)}
-                </option>
-              ))}
-            </select>
-            <span className="tiny mute">What you spend day to day in. Set once.</span>
-          </label>
-          <label className="field">
-            Salary currency
-            <select value={salaryCurrency} onChange={(e) => setSalaryCurrency(e.target.value)}>
-              {currencies.map((c) => (
-                <option key={c} value={c}>
-                  {c} · {currencyNames.of(c)}
-                </option>
-              ))}
-            </select>
-            <span className="tiny mute">What your salary is paid in. Often the same. Set once.</span>
-          </label>
-          <label className="field">
-            Home time zone
-            <select value={timeZone} onChange={(e) => setTimeZone(e.target.value)}>
-              {zones.map((z) => (
-                <option key={z} value={z}>
-                  {z.replace(/_/g, " ")}
-                </option>
-              ))}
-            </select>
-            <span className="tiny mute">Decides when your day starts.</span>
-          </label>
-          <label className="field">
-            Usual pay day
-            <select
-              value={payDay}
-              onChange={(e) => {
-                setPayDay(Number(e.target.value));
-                setSalaryOn(null);
-              }}
-            >
-              {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-            <span className="tiny mute">Day of the month the salary usually comes.</span>
-          </label>
-          <button type="button" className="btn pri" onClick={() => go(2)}>
-            Next
-          </button>
+        <section aria-labelledby="fu-h">
+          <Envelope
+            paper="plum"
+            size="hero"
+            className="welcome"
+            note={<h1 id="fu-h">Welcome to Setaside</h1>}
+          >
+            <p>A few things first. You can change the pay day and time zone later in Settings.</p>
+          </Envelope>
+          <div className="tuck slip stack">
+            <label className="field">
+              Spending currency
+              <select
+                value={currency}
+                onChange={(e) => {
+                  // Same as before: keep salary and spending together until the user splits them.
+                  if (salaryCurrency === currency) setSalaryCurrency(e.target.value);
+                  setCurrency(e.target.value);
+                }}
+              >
+                {currencies.map((c) => (
+                  <option key={c} value={c}>
+                    {c} · {currencyNames.of(c)}
+                  </option>
+                ))}
+              </select>
+              <span className="tiny mute">What you spend day to day in. Set once.</span>
+            </label>
+            <label className="field">
+              Salary currency
+              <select value={salaryCurrency} onChange={(e) => setSalaryCurrency(e.target.value)}>
+                {currencies.map((c) => (
+                  <option key={c} value={c}>
+                    {c} · {currencyNames.of(c)}
+                  </option>
+                ))}
+              </select>
+              <span className="tiny mute">What your salary is paid in. Often the same. Set once.</span>
+            </label>
+            <label className="field">
+              Home time zone
+              <select value={timeZone} onChange={(e) => setTimeZone(e.target.value)}>
+                {zones.map((z) => (
+                  <option key={z} value={z}>
+                    {z.replace(/_/g, " ")}
+                  </option>
+                ))}
+              </select>
+              <span className="tiny mute">Decides when your day starts.</span>
+            </label>
+            <label className="field">
+              Usual pay day
+              <select
+                value={payDay}
+                onChange={(e) => {
+                  setPayDay(Number(e.target.value));
+                  setSalaryOn(null);
+                }}
+              >
+                {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+              <span className="tiny mute">Day of the month the salary usually comes.</span>
+            </label>
+            <button type="button" className="btn pri" onClick={() => go(2)}>
+              Next
+            </button>
+          </div>
         </section>
       )}
 
@@ -216,51 +224,53 @@ export function FirstUse({ onDone, onSignedOut }: { onDone: () => void; onSigned
         <section className="stack" aria-labelledby="fu-h">
           <h1 id="fu-h">Money you have now</h1>
           <p className="mute">Cash and bank money you can use until the next salary.</p>
-          <label className="field">
-            Amount ({currency})
-            <input
-              inputMode="decimal"
-              autoComplete="off"
-              value={held}
-              onChange={(e) => setHeld(e.target.value)}
-              placeholder="0"
-            />
-            {held !== "" && heldMinor === null && (
-              <span className="tiny bad">Type a plain amount, like 85000.</span>
-            )}
-          </label>
-          {two && (
-            <>
+          <Envelope
+            paper="plum"
+            size="hero"
+            className="step-hero"
+            note={
               <label className="field">
-                Amount ({salaryCurrency})
-                <input
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={heldSalary}
-                  onChange={(e) => setHeldSalary(e.target.value)}
-                  placeholder="0"
-                />
-                {heldSalaryMinor === null && <span className="tiny bad">Type a plain amount.</span>}
-              </label>
-              <label className="field">
-                Counting rate ({currency} for 1 {salaryCurrency})
-                <input
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={rateText}
-                  onChange={(e) => setRateText(e.target.value)}
-                  placeholder="0"
-                />
-                <span className="tiny mute">
-                  {salaryCurrency} you haven't changed yet count toward free money at this rate. Your bank's
-                  rate today is fine; you can change it any time in Settings.
-                </span>
-                {rateText !== "" && countingRate === null && (
-                  <span className="tiny bad">Type a plain rate above zero, like 302.50.</span>
+                Amount ({currency})
+                <SumInput value={held} onChange={(e) => setHeld(e.target.value)} />
+                {held !== "" && heldMinor === null && (
+                  <span className="tiny bad">Type a plain amount, like 85000.</span>
                 )}
               </label>
-            </>
-          )}
+            }
+          >
+            {two && (
+              <>
+                <label className="field">
+                  Amount ({salaryCurrency})
+                  <input
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={heldSalary}
+                    onChange={(e) => setHeldSalary(e.target.value)}
+                    placeholder="0"
+                  />
+                  {heldSalaryMinor === null && <span className="tiny bad">Type a plain amount.</span>}
+                </label>
+                <label className="field">
+                  Counting rate ({currency} for 1 {salaryCurrency})
+                  <input
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={rateText}
+                    onChange={(e) => setRateText(e.target.value)}
+                    placeholder="0"
+                  />
+                  <span className="tiny mute">
+                    {salaryCurrency} you haven't changed yet count toward free money at this rate. Your bank's
+                    rate today is fine; you can change it any time in Settings.
+                  </span>
+                  {rateText !== "" && countingRate === null && (
+                    <span className="tiny bad">Type a plain rate above zero, like 302.50.</span>
+                  )}
+                </label>
+              </>
+            )}
+          </Envelope>
           <div className="row">
             <button type="button" className="btn" onClick={() => go(1)}>
               Back
@@ -281,17 +291,21 @@ export function FirstUse({ onDone, onSignedOut }: { onDone: () => void; onSigned
         <section className="stack" aria-labelledby="fu-h">
           <h1 id="fu-h">Next salary day</h1>
           <p className="mute">When do you expect the next salary? Suggested from your usual pay day.</p>
-          <label className="field">
-            Expected salary day
-            <input
-              type="date"
-              value={expected}
-              min={addDays(today, 1)}
-              onChange={(e) => setSalaryOn(e.target.value || null)}
-            />
-            <span className="tiny mute">{dayLabel(expected)}</span>
-          </label>
-          {problems.includes("expected_salary_on") && <p className="tiny bad">Pick a day after today.</p>}
+          <div className="step-slip">
+            <DayFlap day={expected} paper="plum">
+              <label className="field">
+                Expected salary day
+                <input
+                  type="date"
+                  value={expected}
+                  min={addDays(today, 1)}
+                  onChange={(e) => setSalaryOn(e.target.value || null)}
+                />
+                <span className="tiny mute">{dayLabel(expected)}</span>
+              </label>
+              {problems.includes("expected_salary_on") && <p className="tiny bad">Pick a day after today.</p>}
+            </DayFlap>
+          </div>
           <div className="row">
             <button type="button" className="btn" onClick={() => go(2)}>
               Back
@@ -315,7 +329,7 @@ export function FirstUse({ onDone, onSignedOut }: { onDone: () => void; onSigned
             Only bills not yet paid that are due before {dayLabel(expected)}, like rent or the phone bill.
             Skip this if there are none.
           </p>
-          {rows.length === 0 && <p className="tiny mute">No bills yet.</p>}
+          {rows.length === 0 && <p className="env-none">No bills yet.</p>}
           <CommitmentsStep
             rows={rows}
             setRows={setRows}
@@ -360,29 +374,37 @@ export function FirstUse({ onDone, onSignedOut }: { onDone: () => void; onSigned
       {step === 6 && heldMinor !== null && (
         <section className="stack" aria-labelledby="fu-h">
           <h1 id="fu-h">Summary</h1>
-          <div className="card">
-            <div className="li">
-              <span className="grow">Money you have</span>
-              <b>{money(heldMinor)}</b>
-            </div>
-            {two && heldSalaryMinor !== null && (
-              <div className="li">
-                <span className="grow">and</span>
-                <b>{formatMoney(heldSalaryMinor, salaryCurrency)}</b>
-              </div>
-            )}
-            <div className="li">
-              <span className="grow">Bills set aside</span>
-              <b>{money(view.setAsideMinor)}</b>
-            </div>
-            <div className="li">
-              <span className="grow">Pots</span>
-              <b>{money(view.potsMinor)}</b>
-            </div>
-            <div className="li">
-              <span className="grow">Free money</span>
-              <b data-testid="first-use-free">{money(view.today.freeMinor)}</b>
-            </div>
+          <Envelope
+            paper="plum"
+            size="hero"
+            className="step-hero"
+            note={
+              <>
+                <div className="li">
+                  <span className="grow">Money you have</span>
+                  <b>{money(heldMinor)}</b>
+                </div>
+                {two && heldSalaryMinor !== null && (
+                  <div className="li">
+                    <span className="grow">and</span>
+                    <b>{formatMoney(heldSalaryMinor, salaryCurrency)}</b>
+                  </div>
+                )}
+                <div className="li">
+                  <span className="grow">Bills set aside</span>
+                  <b>{money(view.setAsideMinor)}</b>
+                </div>
+                <div className="li">
+                  <span className="grow">Pots</span>
+                  <b>{money(view.potsMinor)}</b>
+                </div>
+                <div className="li total">
+                  <span>Free money</span>
+                  <Sum data-testid="first-use-free">{money(view.today.freeMinor)}</Sum>
+                </div>
+              </>
+            }
+          >
             <div className="li">
               <span className="grow">Days to salary</span>
               <b>{view.today.daysLeft}</b>
@@ -391,7 +413,7 @@ export function FirstUse({ onDone, onSignedOut }: { onDone: () => void; onSigned
               <span className="grow">Daily allowance</span>
               <b data-testid="first-use-allowance">{money(view.today.allowanceMinor)}</b>
             </div>
-          </div>
+          </Envelope>
           {view.gapMinor > 0 && (
             <p className="error" role="alert" data-testid="first-use-gap">
               Bills and pots are {money(view.gapMinor)} more than the money you have. Lower a bill or a pot,

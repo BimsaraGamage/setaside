@@ -172,7 +172,7 @@ describe("checks (spec 5)", () => {
 
   it("income note (SAB-90): optional, up to its limit, who or what it came from", () => {
     const ok = { kind: "extra" as const, currency: "LKR", amountMinor: 1_000_000, toSavingsMinor: 0 };
-    expect(checkIncome({ ...ok, note: "Harsha, drinks night" }, ctx)).toEqual([]);
+    expect(checkIncome({ ...ok, note: "Greta, drinks night" }, ctx)).toEqual([]);
     expect(checkIncome({ ...ok, note: null }, ctx)).toEqual([]);
     expect(checkIncome({ ...ok, note: "x".repeat(INCOME_NOTE_MAX) }, ctx)).toEqual([]);
     expect(checkIncome({ ...ok, note: "x".repeat(INCOME_NOTE_MAX + 1) }, ctx)).toContain("note");

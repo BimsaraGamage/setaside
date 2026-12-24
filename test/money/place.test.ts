@@ -4,12 +4,12 @@ import {
   type CardEntry,
   type CycleEntries,
   checkPlace,
-  coverBar,
   freeHeldMinor,
   freeMoney,
   isAlertBelow,
   isPlaceBalance,
   type PlaceEntry,
+  placesSay,
   placesView,
   savingsNotInPlacesMinor,
 } from "../../src/money";
@@ -72,7 +72,7 @@ const view = (places: PlaceEntry[], entries = one, more: { savings?: never[]; ca
 describe("a place (spec 6)", () => {
   it("needs a name, one of the user's currencies and a kind", () => {
     const ctx = { spendingCurrency: "LKR", salaryCurrency: "USD" };
-    expect(checkPlace({ name: "Pan Asia Bank", currency: "LKR", kind: "spending" }, ctx)).toEqual([]);
+    expect(checkPlace({ name: "Lotus Bank", currency: "LKR", kind: "spending" }, ctx)).toEqual([]);
     expect(checkPlace({ name: "Dollar account", currency: "USD", kind: "kept" }, ctx)).toEqual([]);
     expect(checkPlace({ name: "  ", currency: "LKR", kind: "spending" }, ctx)).toEqual(["name"]);
     expect(checkPlace({ name: "x".repeat(41), currency: "LKR", kind: "spending" }, ctx)).toEqual(["name"]);
@@ -153,9 +153,9 @@ describe("free money held in each currency (spec 6, 8)", () => {
 
 describe("where my money is (spec 6)", () => {
   it("shows each place's balance and the total", () => {
-    const v = view([place("Pan Asia", 4_800_000), place("In hand", 1_200_000)]);
+    const v = view([place("Lotus", 4_800_000), place("In hand", 1_200_000)]);
     expect(v.lines.map((l) => [l.place.id, l.balanceMinor])).toEqual([
-      ["Pan Asia", 4_800_000],
+      ["Lotus", 4_800_000],
       ["In hand", 1_200_000],
     ]);
     expect(v.totals).toEqual([
@@ -169,14 +169,14 @@ describe("where my money is (spec 6)", () => {
     const v = view([
       place("Kept", 5_000_000, { kind: "kept" }),
       place("In hand", 1_200_000),
-      place("Pan Asia", 4_000_000),
+      place("Lotus", 4_000_000),
     ]);
     const can = Object.fromEntries(v.lines.map((l) => [l.place.id, l.canSpendMinor]));
-    expect(can).toEqual({ "In hand": 1_200_000, "Pan Asia": 4_000_000, Kept: 800_000 });
+    expect(can).toEqual({ "In hand": 1_200_000, Lotus: 4_000_000, Kept: 800_000 });
   });
 
   it("gives a place nothing once free money is shared out", () => {
-    const v = view([place("In hand", 7_000_000), place("Pan Asia", 4_000_000)]);
+    const v = view([place("In hand", 7_000_000), place("Lotus", 4_000_000)]);
     expect(v.lines.map((l) => l.canSpendMinor)).toEqual([6_000_000, 0]);
   });
 
@@ -385,51 +385,6 @@ describe("can the places cover what is set aside (spec 6, SAB-113)", () => {
   });
 });
 
-describe("the cover bar on Today (spec 10, SAB-114)", () => {
-  const parts = { billsMinor: 3_000_000, potsMinor: 600_000, cardsMinor: 0, savingsMinor: 2_500_000 };
-  const total = (totalMinor: number, afterMinor: number | null) => ({
-    currency: "LKR",
-    totalMinor,
-    appMinor: 0,
-    differenceMinor: 0,
-    setAside: parts,
-    afterMinor,
-  });
-
-  it("splits the places into what is set aside and what is left, shares adding to one", () => {
-    // Rs 100,000 held, Rs 61,000 set aside: Rs 39,000 left.
-    const bar = coverBar(total(10_000_000, 3_900_000));
-    expect(bar?.segments.map((s) => [s.part, s.minor])).toEqual([
-      ["bills", 3_000_000],
-      ["pots", 600_000],
-      ["savings", 2_500_000],
-      ["left", 3_900_000],
-    ]);
-    expect(bar?.segments.reduce((sum, s) => sum + s.share, 0)).toBeCloseTo(1);
-    expect(bar?.placesShare).toBe(1);
-  });
-
-  it("when short, the places end before the set-aside does", () => {
-    // Rs 50,000 held against Rs 61,000 set aside: the places reach 50/61 of the bar.
-    const bar = coverBar(total(5_000_000, -1_100_000));
-    expect(bar?.segments.map((s) => s.part)).toEqual(["bills", "pots", "savings"]);
-    expect(bar?.placesShare).toBeCloseTo(5_000_000 / 6_100_000);
-  });
-
-  it("draws nothing while a balance is missing or there is nothing at all", () => {
-    expect(coverBar(total(10_000_000, null))).toBeNull();
-    expect(
-      coverBar({ ...total(0, 0), setAside: { billsMinor: 0, potsMinor: 0, cardsMinor: 0, savingsMinor: 0 } }),
-    ).toBeNull();
-  });
-
-  it("a pot spent past its amount or a place below zero never draws a negative piece", () => {
-    const bar = coverBar({ ...total(-100_000, -3_200_000), setAside: { ...parts, potsMinor: -500_000 } });
-    expect(bar?.segments.every((s) => s.share >= 0)).toBe(true);
-    expect(bar?.placesShare).toBe(0);
-  });
-});
-
 describe("savings the places do not hold (spec 5, 6, SAB-136)", () => {
   const saved = (amountMinor: number, currency = "LKR") => [{ currency, amountMinor }];
   const missing = (
@@ -515,5 +470,114 @@ describe("savings the places do not hold (spec 5, 6, SAB-136)", () => {
       expect(missing([place("Bank", 0), usd(100_000)], noRate, saved(5_000_000))).toBe(0);
       expect(missing([place("Bank", 0), usd(0)], noRate, saved(5_000_000))).toBe(5_000_000);
     });
+  });
+});
+
+describe("one gap, said the same on every screen (spec 6, SAB-151)", () => {
+  const usd = (minor: number | null) => place("Dollars", minor, { currency: "USD" });
+  const say = (
+    places: PlaceEntry[],
+    entries: CycleEntries = one,
+    savings: { currency: string; amountMinor: number }[] = [],
+  ) => placesSay(placesView(places, { entries, savings, cards: [] }).totals, entries);
+  const saved = [{ currency: "LKR", amountMinor: 5_000_000 }];
+  /** Rs 100,000 held less Rs 4,000 spent, and Rs 50,000 saved. */
+  const app = appCountsMinor({ entries: one, savings: saved, cards: [] }, "LKR");
+
+  it("matching places have nothing to find", () => {
+    expect(say([place("Bank", app)], one, saved)).toEqual([
+      {
+        currency: "LKR",
+        unset: false,
+        gapMinor: 0,
+        moreMinor: 0,
+        savingsMinor: 0,
+        leftMinor: freeMoney(one),
+        keptMinor: 0,
+        shortMinor: 0,
+        dollarsMinor: null,
+        likelyChanged: false,
+      },
+    ]);
+  });
+
+  it("places holding less: that much to find, and what is left with it taken off", () => {
+    const [t] = say([place("Bank", app - 650_000)], one, saved);
+    expect(t).toMatchObject({ gapMinor: 650_000, savingsMinor: 0, leftMinor: freeMoney(one) - 650_000 });
+    expect(t?.shortMinor).toBe(0);
+  });
+
+  it("past free money, the savings missing are a part of the gap, and are what is short", () => {
+    const [t] = say([place("Bank", app - freeMoney(one) - 500_000)], one, saved);
+    expect(t).toMatchObject({
+      gapMinor: freeMoney(one) + 500_000,
+      savingsMinor: 500_000,
+      shortMinor: 500_000,
+      leftMinor: 0,
+    });
+  });
+
+  it("places holding more have nothing to find", () => {
+    expect(say([place("Bank", app + 20_000)], one, saved)[0]).toMatchObject({
+      gapMinor: 0,
+      moreMinor: 20_000,
+    });
+  });
+
+  it("an overspend the app knows of is short, not a gap", () => {
+    const over: CycleEntries = {
+      ...one,
+      spends: [...one.spends, { spentOn: "2026-11-27", currency: "LKR", amountMinor: 7_000_000 }],
+    };
+    const count = appCountsMinor({ entries: over, savings: saved, cards: [] }, "LKR");
+    expect(say([place("Bank", count)], over, saved)[0]).toMatchObject({
+      gapMinor: 0,
+      savingsMinor: 0,
+      shortMinor: -freeMoney(over),
+      dollarsMinor: null,
+    });
+  });
+
+  it("a place with no balance: no amount at all, of either currency", () => {
+    for (const t of say([place("Bank", 0), usd(null)], two, saved)) {
+      expect(t).toMatchObject({
+        unset: true,
+        gapMinor: 0,
+        moreMinor: 0,
+        savingsMinor: 0,
+        leftMinor: null,
+        shortMinor: 0,
+      });
+    }
+  });
+
+  it("two currencies: each its own gap", () => {
+    // Rs 10,000 and $1,000 counted.
+    expect(say([place("Bank", 900_000), usd(80_000)], two).map((t) => [t.currency, t.gapMinor])).toEqual([
+      ["LKR", 100_000],
+      ["USD", 20_000],
+    ]);
+  });
+
+  it("dollars missing with rupees over: likely changed and not entered", () => {
+    const [lkr, dollars] = say([place("Bank", 4_000_000), usd(90_000)], two);
+    expect(lkr).toMatchObject({ gapMinor: 0, moreMinor: 3_000_000, likelyChanged: false });
+    expect(dollars).toMatchObject({ gapMinor: 10_000, likelyChanged: true });
+  });
+
+  it("rupees short that the dollars held cover: how many dollars", () => {
+    // Rs 40,000 of rent on Rs 10,000: Rs 30,000 short, $100 at Rs 300.
+    const rent: CycleEntries = {
+      ...two,
+      commitments: [{ dueOn: "2026-12-20", currency: "LKR", plannedMinor: 4_000_000, state: "open" }],
+    };
+    const [lkr, dollars] = say([place("Bank", 1_000_000), usd(100_000)], rent);
+    expect(lkr).toMatchObject({ gapMinor: 0, shortMinor: 3_000_000, dollarsMinor: 10_000 });
+    // The dollars kept for the rupees are not left over: $900 of the $1,000, as free money says.
+    expect(dollars).toMatchObject({ gapMinor: 0, shortMinor: 0, keptMinor: 10_000, leftMinor: 90_000 });
+    expect(lkr?.keptMinor).toBe(0);
+    // Not dollars enough in the app: just short.
+    const more = { ...rent, commitments: [{ ...rent.commitments?.[0], plannedMinor: 90_000_000 }] };
+    expect(say([place("Bank", 1_000_000), usd(100_000)], more as CycleEntries)[0]?.dollarsMinor).toBeNull();
   });
 });

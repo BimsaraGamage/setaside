@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { authClient, signInAsDemoUser } from "./auth";
+import { Envelope } from "./Paper";
 
 const errors: Record<string, string> = {
   not_allowed: "That Google account isn't allowed here yet.",
@@ -75,23 +76,32 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
 
   return (
     <main className="sign-in">
-      <h1>Setaside</h1>
-      <p className="mute">Set aside this pay cycle's bills, see what's free to spend each day.</p>
-      <div className="stack">
-        <button type="button" className="btn pri" onClick={passkey} disabled={busy}>
-          Sign in with passkey
-        </button>
-        {options.google && (
-          <button type="button" className="btn" onClick={google} disabled={busy}>
-            Sign in with Google
+      <Envelope
+        paper="plum"
+        size="hero"
+        note={
+          <>
+            <h1>Setaside</h1>
+            <p className="mute">Set aside this pay cycle's bills, see what's free to spend each day.</p>
+          </>
+        }
+      >
+        <div className="stack">
+          <button type="button" className="btn pri" onClick={passkey} disabled={busy}>
+            Sign in with passkey
           </button>
-        )}
-        {options.demo && (
-          <button type="button" className="btn ghost" onClick={demo} disabled={busy}>
-            Sign in as demo user
-          </button>
-        )}
-      </div>
+          {options.google && (
+            <button type="button" className="btn" onClick={google} disabled={busy}>
+              Sign in with Google
+            </button>
+          )}
+          {options.demo && (
+            <button type="button" className="btn ghost" onClick={demo} disabled={busy}>
+              Sign in as demo user
+            </button>
+          )}
+        </div>
+      </Envelope>
       {deleted && (
         <p className="small" role="status">
           Your account and all its data were deleted.

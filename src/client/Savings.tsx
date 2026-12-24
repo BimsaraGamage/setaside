@@ -32,10 +32,11 @@ import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice"
 import { dayLabel, entriesOf, type Ready, type SavingsLine, useToday } from "./data";
 import { canSend } from "./FreeMoney";
 import { useGoalPick, WhichGoal } from "./FromGoal";
-import { type GoalActions, GoalsCard, goalEntry } from "./Goals";
+import { type GoalActions, GoalsList, goalEntry, Percent } from "./Goals";
 import { type KeepAsk, keepGoals, raise, unlessKept } from "./GoalsKept";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
+import { Envelope, Money, paperOf } from "./Paper";
 import type { PeopleActions } from "./People";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
 import { SavingsMissing } from "./SavingsMissing";
@@ -372,81 +373,87 @@ export function SavingsPage({
   return (
     <>
       <Back to="Money" />
-      <h1>Savings</h1>
-      <section className="card stack">
-        <p className="amount" data-testid="savings-total">
-          {formatMoney(total, cur)}
+      <div className="row savings-top">
+        <h1 className="grow">Savings</h1>
+        <p className="lg" data-testid="savings-total">
+          <Money>{formatMoney(total, cur)}</Money>
         </p>
-        {list.length > 1 && (
-          <>
-            {list.map((c) => (
-              <div key={c} className="li" data-testid={`savings-total-${c}`}>
-                <span className="grow">{c}</span>
-                <b className="small">{formatMoney(savingsTotal(data.savings, c), c)}</b>
-              </div>
-            ))}
-            <p className="tiny mute">Combined in {cur} at the counting rate.</p>
-          </>
-        )}
-        <div className="row">
-          {anySaved ? (
-            <a className="btn grow link" href="#SavingsMove/take_out">
-              Take out
-            </a>
-          ) : (
-            <button type="button" className="btn grow" disabled>
-              Take out
-            </button>
-          )}
-          <a className="btn grow link" href="#SavingsMove/put_in">
-            Put in
+      </div>
+      {list.length > 1 && (
+        <section className="card">
+          {list.map((c) => (
+            <div key={c} className="li" data-testid={`savings-total-${c}`}>
+              <span className="grow">{c}</span>
+              <b>
+                <Money>{formatMoney(savingsTotal(data.savings, c), c)}</Money>
+              </b>
+            </div>
+          ))}
+          <p className="tiny mute">Combined in {cur} at the counting rate.</p>
+        </section>
+      )}
+      <div className="row savings-do">
+        {anySaved ? (
+          <a className="btn grow link" href="#SavingsMove/take_out">
+            Take out
           </a>
-        </div>
-        {canSend(data) && (
-          <a className="btn link" href="#UseFreeMoney">
-            Save from free money
-          </a>
+        ) : (
+          <button type="button" className="btn grow" disabled>
+            Take out
+          </button>
         )}
-      </section>
-      <SavingsMissing data={data} actions={actions} on="savings" />
-      <GoalsCard data={data} actions={goals} />
+        <a className="btn grow link" href="#SavingsMove/put_in">
+          Put in
+        </a>
+        <a className="btn pri grow link" href="#Goal">
+          + New goal
+        </a>
+      </div>
+      {canSend(data) && (
+        <a className="btn link wide" href="#UseFreeMoney">
+          Save from free money
+        </a>
+      )}
+      <SavingsMissing data={data} actions={actions} />
+      <GoalsList data={data} actions={goals} />
       {data.prepayments.length > 0 && (
-        <section className="card" aria-labelledby="prepay-h">
-          <h3 id="prepay-h">Prepayments</h3>
+        <section className="goals" aria-labelledby="prepay-h">
+          <h2 id="prepay-h">Prepayments</h2>
           {data.prepayments.map((p) => {
             const g = prepaymentProgress(p);
             const saving = prepaymentSavingMinor(p);
             return (
-              <div key={p.id} className="stack" data-testid="prepayment">
-                <div className="li">
-                  <span className="grow">
-                    {p.name}
-                    <span className="tiny mute block">
+              <Envelope
+                key={p.id}
+                data-testid="prepayment"
+                paper={paperOf(p.name)}
+                up={g.paidBackMinor / p.totalMinor}
+                note={
+                  <p>
+                    <b className="lg">
+                      <Money>{formatMoney(g.paidBackMinor, p.currency)}</Money>
+                    </b>{" "}
+                    of <Money>{formatMoney(p.totalMinor, p.currency)}</Money>
+                  </p>
+                }
+              >
+                <div className="row goal-front">
+                  <div className="grow">
+                    <b className="lg block">{p.name}</b>
+                    <p className="small">
                       {g.done
                         ? "Paid back"
                         : `${formatMoney(p.paybackMinor, p.currency)} a cycle · ${g.cyclesLeft} more cycle${g.cyclesLeft === 1 ? "" : "s"}`}
-                    </span>
-                  </span>
-                  <b className="small">
-                    {formatMoney(g.paidBackMinor, p.currency)} of {formatMoney(p.totalMinor, p.currency)}
-                  </b>
+                    </p>
+                    {saving !== null && (
+                      <p className="small" data-testid="prepayment-saving">
+                        {savingLabel(saving, p.currency)}
+                      </p>
+                    )}
+                  </div>
+                  <Percent label={`${p.name} paid back`} minor={g.paidBackMinor} ofMinor={p.totalMinor} />
                 </div>
-                <span
-                  className="bar"
-                  role="meter"
-                  aria-label={`${p.name} paid back`}
-                  aria-valuemin={0}
-                  aria-valuemax={p.totalMinor}
-                  aria-valuenow={Math.min(p.totalMinor, g.paidBackMinor)}
-                >
-                  <span style={{ width: `${Math.min(1, g.paidBackMinor / p.totalMinor) * 100}%` }} />
-                </span>
-                {saving !== null && (
-                  <p className="tiny mute" data-testid="prepayment-saving">
-                    {savingLabel(saving, p.currency)}
-                  </p>
-                )}
-              </div>
+              </Envelope>
             );
           })}
         </section>
@@ -470,9 +477,9 @@ export function SavingsPage({
               )}
               {goalPart(data, l) && <span className="tiny mute block">{goalPart(data, l)}</span>}
             </span>
-            <b className={`small${l.amountMinor < 0 ? " bad" : ""}`}>
+            <b className={l.amountMinor < 0 ? "bad" : undefined}>
               {l.amountMinor < 0 ? "−" : "+"}
-              {formatMoney(Math.abs(l.amountMinor), l.currency)}
+              <Money>{formatMoney(Math.abs(l.amountMinor), l.currency)}</Money>
             </b>
           </div>
         ))}
@@ -601,7 +608,12 @@ export function SavingsMovePage({
     <>
       <Back to="Savings" />
       <h1>{takeOut ? "Take out of savings" : "Put in savings"}</h1>
-      <p className="small mute">Savings now {formatMoney(total, cur)}</p>
+      <p>
+        Savings now{" "}
+        <b className="lg">
+          <Money>{formatMoney(total, cur)}</Money>
+        </b>
+      </p>
       <section className="card stack">
         <CurrencyChoice
           currencies={currenciesOf(data.settings)}
@@ -1011,7 +1023,7 @@ export function AddIncomePage({
             <input
               value={note}
               maxLength={INCOME_NOTE_MAX}
-              placeholder="Harsha, drinks night"
+              placeholder="Greta, drinks night"
               onChange={(e) => setNote(e.target.value)}
             />
           </label>

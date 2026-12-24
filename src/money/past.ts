@@ -45,12 +45,23 @@ export type Ending =
       toSavingsMinor: Minor;
       toNewCycleMinor: Minor | null;
     }
-  | { currency: string; kind: "overspend"; overMinor: Minor | null; choice: OverspendChoice };
+  | {
+      currency: string;
+      kind: "overspend";
+      /** The overspend worked out; zero or below: the app counted a leftover of that much (SAB-169). */
+      overMinor: Minor | null;
+      /** How much it really was, only when corrected (SAB-167): this was taken or ignored. */
+      actualMinor?: Minor;
+      choice: OverspendChoice;
+    };
 
 /**
  * How a cycle ended (spec 6): its leftover, corrected and split into savings and
- * the new cycle; or the overspend, taken from the new cycle or ignored. Dollars
- * below zero carry over whole, so they count as taken. Spending currency first.
+ * the new cycle; or the overspend, corrected, taken from the new cycle or
+ * ignored. An overspend corrected to money in hand was split like a leftover; a
+ * leftover corrected to below zero was an overspend (SAB-169, dollars too: SAB-170).
+ * Dollars the app counts below zero carry over whole, so they count as taken.
+ * Spending currency first.
  */
 export function howItEnded(closes: CloseEntry[], spendingCurrency: string): Ending[] {
   const sorted = [...closes].sort(
@@ -58,11 +69,12 @@ export function howItEnded(closes: CloseEntry[], spendingCurrency: string): Endi
   );
   return sorted.map((c): Ending => {
     const l = c.leftoverMinor;
-    if (c.overspendChoice || (l !== null && l < 0)) {
+    if (c.overspendChoice || (l !== null && l + c.correctionMinor < 0)) {
       return {
         currency: c.currency,
         kind: "overspend",
-        overMinor: l === null ? null : -l,
+        overMinor: l === null ? null : 0 - l,
+        ...(l !== null && c.correctionMinor !== 0 ? { actualMinor: -(l + c.correctionMinor) } : {}),
         choice: c.overspendChoice ?? "take",
       };
     }

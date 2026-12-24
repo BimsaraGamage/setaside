@@ -68,7 +68,7 @@ export function AgentKeys() {
   }
 
   return (
-    <section className="card" aria-labelledby="agent-keys-h">
+    <section className="card topped sun" aria-labelledby="agent-keys-h">
       <h3 id="agent-keys-h">Agent keys</h3>
       <p className="tiny mute">
         A key lets an agent you trust, like Claude, save spends and money you lend to people for you, and send

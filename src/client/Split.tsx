@@ -16,6 +16,7 @@ import { api } from "./api";
 import { dayLabel, type Ready, useToday } from "./data";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
+import { Money, PAPERS } from "./Paper";
 import { AmountField } from "./People";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
 import { cycleDays, dayName, toText } from "./SpendSheet";
@@ -219,7 +220,7 @@ export function SplitPage({ data, actions }: { data: Ready; actions: SplitAction
         <BackLink parent="People" />
       </div>
       <h1>Split a bill</h1>
-      <section className="card stack">
+      <section className="card stack split-bill">
         <label className="field">
           What
           <input
@@ -240,19 +241,21 @@ export function SplitPage({ data, actions }: { data: Ready; actions: SplitAction
             ))}
           </select>
         </label>
-        <label className="row check">
-          <input type="checkbox" checked={oneOff} onChange={(e) => setOneOff(e.target.checked)} />
+        <label className="li">
           <span className="grow">
             My share is one-off
             <span className="tiny mute block">Left out of your spending speed</span>
           </span>
+          <span className="switch">
+            <input type="checkbox" checked={oneOff} onChange={(e) => setOneOff(e.target.checked)} />
+          </span>
         </label>
-        <fieldset className="row wrap" aria-label="Paid by">
-          <label className="row check grow">
+        <fieldset className="chips paid-by" aria-label="Paid by">
+          <label className="btn">
             <input type="radio" name="paid-by" checked={paidByMe} onChange={() => setPaidBy("me")} />
             Paid by me
           </label>
-          <label className="row check grow">
+          <label className="btn">
             <input
               type="radio"
               name="paid-by"
@@ -261,7 +264,7 @@ export function SplitPage({ data, actions }: { data: Ready; actions: SplitAction
             />
             Someone else paid
           </label>
-          <label className="row check grow">
+          <label className="btn">
             <input
               type="radio"
               name="paid-by"
@@ -357,18 +360,20 @@ export function SplitPage({ data, actions }: { data: Ready; actions: SplitAction
         </label>
       </section>
 
-      <section className="card stack" aria-labelledby="split-shares-h">
-        <div className="row">
+      <section className="stack split-shares" aria-labelledby="split-shares-h">
+        <div className="row split-head">
           <h3 id="split-shares-h" className="grow">
             Shares
           </h3>
-          <label className="row check">
-            <input
-              type="checkbox"
-              checked={equal}
-              onChange={(e) => (e.target.checked ? setEqual(true) : typeShares())}
-            />
+          <label className="row equal">
             Equal
+            <span className="switch">
+              <input
+                type="checkbox"
+                checked={equal}
+                onChange={(e) => (e.target.checked ? setEqual(true) : typeShares())}
+              />
+            </span>
           </label>
         </div>
         {!collects && equal && (
@@ -383,18 +388,22 @@ export function SplitPage({ data, actions }: { data: Ready; actions: SplitAction
             />
           </label>
         )}
-        {equal ? (
-          <p className="li" data-testid="split-my-share">
-            <span className="grow">Me</span>
-            <span>{formatMoney(myShareMinor, cur)}</span>
-          </p>
-        ) : (
-          <AmountField label="My share" text={myText} currency={cur} onChange={setMyText} />
-        )}
-        {collects &&
-          rows.map((r, i) => (
-            <div key={r.key} className="stack split-person">
-              <div className="row">
+        <div className="split-pile">
+          {equal ? (
+            <p className="env-row plain" data-testid="split-my-share">
+              <b className="grow">Me</b>
+              <b className="lg">
+                <Money>{formatMoney(myShareMinor, cur)}</Money>
+              </b>
+            </p>
+          ) : (
+            <div className="env-row plain">
+              <AmountField label="My share" text={myText} currency={cur} onChange={setMyText} />
+            </div>
+          )}
+          {collects &&
+            rows.map((r, i) => (
+              <div key={r.key} className={`env-row paper ${PAPERS[i % PAPERS.length]}`}>
                 <label className="field grow">
                   <span className="sr">Name</span>
                   <input
@@ -405,11 +414,6 @@ export function SplitPage({ data, actions }: { data: Ready; actions: SplitAction
                     onChange={(e) => setRow(r.key, { name: e.target.value })}
                   />
                 </label>
-                {equal && (
-                  <span data-testid={`split-share-${i}`}>
-                    {formatMoney(shares[i]?.amountMinor ?? 0, cur)}
-                  </span>
-                )}
                 {rows.length > 1 && (
                   <button
                     type="button"
@@ -420,27 +424,32 @@ export function SplitPage({ data, actions }: { data: Ready; actions: SplitAction
                     ✕
                   </button>
                 )}
+                <span className="row-end" />
+                <label className="field">
+                  Back by
+                  <input
+                    type="date"
+                    value={r.backBy ?? splitBackBy}
+                    min={on}
+                    aria-label={`Back by, person ${i + 1}`}
+                    onChange={(e) => setRow(r.key, { backBy: e.target.value })}
+                  />
+                </label>
+                {equal ? (
+                  <b className="lg" data-testid={`split-share-${i}`}>
+                    <Money>{formatMoney(shares[i]?.amountMinor ?? 0, cur)}</Money>
+                  </b>
+                ) : (
+                  <AmountField
+                    label="Share"
+                    text={r.text}
+                    currency={cur}
+                    onChange={(t) => setRow(r.key, { text: t })}
+                  />
+                )}
               </div>
-              {!equal && (
-                <AmountField
-                  label="Share"
-                  text={r.text}
-                  currency={cur}
-                  onChange={(t) => setRow(r.key, { text: t })}
-                />
-              )}
-              <label className="field">
-                Back by
-                <input
-                  type="date"
-                  value={r.backBy ?? splitBackBy}
-                  min={on}
-                  aria-label={`Back by, person ${i + 1}`}
-                  onChange={(e) => setRow(r.key, { backBy: e.target.value })}
-                />
-              </label>
-            </div>
-          ))}
+            ))}
+        </div>
         {collects && (
           <button type="button" className="btn" onClick={() => setRows((rs) => [...rs, newRow()])}>
             + add person

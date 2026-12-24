@@ -38,7 +38,7 @@ export function SignInSettings({ onSignedOut }: { onSignedOut: () => void }) {
   }
 
   return (
-    <section className="card" aria-labelledby="sign-in-heading">
+    <section className="card topped leaf" aria-labelledby="sign-in-heading">
       <h3 id="sign-in-heading">Sign-in</h3>
       <div className="li">
         <div className="grow">

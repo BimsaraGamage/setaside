@@ -5,7 +5,7 @@ import { signInToToday } from "./helpers";
 // between the two browsers, so totals are not checked exactly.
 
 test("income list (SAB-90): who it came from, where it landed, delete and Undo", async ({ page }) => {
-  const who = `Harsha ${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const who = `Greta ${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   await signInToToday(page);
   const tabs = page.getByRole("navigation", { name: "Main" });
 
@@ -116,7 +116,7 @@ test("add extra income split to savings, put in, take out, a savings set-aside m
   await page.getByLabel("Amount (LKR)").fill("1");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("status")).toContainText("Commitment saved");
-  await page.getByRole("link", { name: new RegExp(`${name} Savings Rs 1$`) }).click();
+  await page.getByRole("link", { name: new RegExp(`${name} [A-Z][a-z]{2} Savings Rs 1$`) }).click();
   await page.getByRole("link", { name: "Move", exact: true }).click();
   await expect(page.getByRole("heading", { name: `Move to savings · ${name}` })).toBeVisible();
   await page.getByRole("button", { name: "Move", exact: true }).click();

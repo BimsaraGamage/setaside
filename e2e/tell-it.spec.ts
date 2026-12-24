@@ -12,7 +12,7 @@ test("tell it in plain words: one line, two lines, change, and what it can't do"
   );
   await signInToToday(page);
 
-  // From the + sheet.
+  // From the spend sheet.
   await page.getByRole("button", { name: "Add a spend" }).click();
   await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Tell it" }).click();
   const tell = page.getByRole("dialog", { name: "Tell it" });
@@ -130,5 +130,7 @@ test("tell it a pot: a new one, then add to it this cycle", async ({ page }) => 
   await expect(page.getByRole("status")).toContainText("Pot changed");
 
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Plan" }).click();
-  await expect(page.getByText("Rs 5,000 left of Rs 5,000")).toBeVisible();
+  await expect(page.getByTestId("pot").filter({ hasText: "Fuel" })).toContainText(
+    "Rs 5,000 left of Rs 5,000",
+  );
 });

@@ -82,9 +82,51 @@ describe("how it ended (spec 6: the leftover and its split, or the overspend)", 
     ]);
   });
 
+  it("a leftover that was really an overspend (SAB-169): both amounts are kept", () => {
+    const c = close({ leftoverMinor: 1_000_000, correctionMinor: -1_500_000, overspendChoice: "ignore" });
+    expect(howItEnded([c], C)).toEqual([
+      { currency: C, kind: "overspend", overMinor: -1_000_000, actualMinor: 500_000, choice: "ignore" },
+    ]);
+  });
+
+  it("an overspend corrected (SAB-167): what it really was, or money in hand after all", () => {
+    const over = close({ leftoverMinor: -300_000, correctionMinor: -50_000, overspendChoice: "take" });
+    expect(howItEnded([over], C)).toEqual([
+      { currency: C, kind: "overspend", overMinor: 300_000, actualMinor: 350_000, choice: "take" },
+    ]);
+    const had = close({ leftoverMinor: -300_000, correctionMinor: 700_000, toSavingsMinor: 100_000 });
+    expect(howItEnded([had], C)).toEqual([
+      {
+        currency: C,
+        kind: "leftover",
+        leftoverMinor: -300_000,
+        inHandMinor: 400_000,
+        toSavingsMinor: 100_000,
+        toNewCycleMinor: 300_000,
+      },
+    ]);
+    expect(howItEnded([close({ leftoverMinor: -300_000, correctionMinor: 300_000 })], C)).toMatchObject([
+      { kind: "leftover", inHandMinor: 0, toNewCycleMinor: 0 },
+    ]);
+  });
+
   it("dollars below zero carry over whole (spec 6, two currencies): taken from the new cycle", () => {
     expect(howItEnded([close({ currency: D, leftoverMinor: -2_500 })], C)).toEqual([
       { currency: D, kind: "overspend", overMinor: 2_500, choice: "take" },
+    ]);
+  });
+
+  it("dollars left that were really an overspend (SAB-170): each currency keeps its own choice", () => {
+    const rupees = close({ leftoverMinor: 1_000_000, correctionMinor: -1_500_000, overspendChoice: "take" });
+    const dollars = close({
+      currency: D,
+      leftoverMinor: 10_000,
+      correctionMinor: -15_000,
+      overspendChoice: "ignore",
+    });
+    expect(howItEnded([dollars, rupees], C)).toEqual([
+      { currency: C, kind: "overspend", overMinor: -1_000_000, actualMinor: 500_000, choice: "take" },
+      { currency: D, kind: "overspend", overMinor: -10_000, actualMinor: 5_000, choice: "ignore" },
     ]);
   });
 

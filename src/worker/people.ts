@@ -10,6 +10,7 @@ import {
   checkPersonDebt,
   inThisCycle,
   keepRoomMinor,
+  PERSON_NAME_MAX,
   type PersonDebtEntry,
   paybackName,
   stillToPayMinor,
@@ -204,6 +205,14 @@ const changeDebt = z.object({
   backBy: z.string().nullish(),
 });
 
+/** New names for entries that are one person (SAB-149): only the name moves, never money. */
+const newNames = z.object({
+  names: z
+    .array(z.object({ id: z.uuid(), personName: z.string().trim().min(1).max(PERSON_NAME_MAX) }))
+    .min(1)
+    .max(500),
+});
+
 /**
  * People (backlog item 20, spec 9): I lent money (out of free money now) and I
  * borrowed (in like extra income, with a payback commitment); Got it back on
@@ -308,6 +317,44 @@ export const people = new Hono<SignedIn>()
       ...kept.writes,
     ]);
     return c.json({ ok: true as const, lowered: kept.lowered });
+  })
+  // The same person under two names (SAB-149). A name moves no money, so entries of
+  // ended cycles and of splits take it too; an ended cycle's paybacks keep theirs.
+  // Undo sends the old names back.
+  .put("/people/names", json(newNames), async (c) => {
+    const { db, mine } = c.var;
+    const { names } = c.req.valid("json");
+    const now = await current(c);
+    const debts = await db.query.personDebt.findMany({
+      where: mine(personDebt),
+      columns: { id: true, personName: true, direction: true },
+    });
+    const changes = names.map((n) => ({ ...n, old: debts.find((d) => d.id === n.id) }));
+    if (!now || changes.some((x) => !x.old)) return c.json({ error: "not_found" as const }, 404);
+    const at = new Date();
+    const [first, ...rest] = changes.flatMap(({ id, personName, old }) => [
+      db
+        .update(personDebt)
+        .set({ personName, updatedAt: at })
+        .where(and(mine(personDebt), eq(personDebt.id, id))),
+      ...(old?.direction === "borrowed"
+        ? [
+            db
+              .update(commitment)
+              .set({ name: paybackName(personName) })
+              .where(
+                and(
+                  mine(commitment),
+                  eq(commitment.personDebtId, id),
+                  eq(commitment.cycleId, now.cycle.id),
+                  eq(commitment.name, paybackName(old.personName)),
+                ),
+              ),
+          ]
+        : []),
+    ]);
+    if (first) await db.batch([first, ...rest]);
+    return c.json({ ok: true as const });
   })
   .put("/people/:id", json(changeDebt), async (c) => {
     const { db, mine } = c.var;

@@ -6,6 +6,7 @@ import { type Conversion, dayLabel, entriesOf, type Ready, useToday } from "./da
 import { type KeepAsk, keepGoals, raise, unlessKept } from "./GoalsKept";
 import { newId } from "./id";
 import { BackLink } from "./nav";
+import { Money } from "./Paper";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
 import type { Toaster } from "./toast";
 
@@ -78,10 +79,13 @@ export function ChangeDollarsPage({
   data,
   actions,
   onRate,
+  missed = false,
 }: {
   data: Ready;
   actions: ConversionActions;
   onRate: () => void;
+  /** Opened for dollars changed and not entered (SAB-151): the places already show it, so it starts on No place. */
+  missed?: boolean;
 }) {
   const cur = data.settings.spendingCurrency;
   const salaryCur = data.settings.salaryCurrency;
@@ -95,8 +99,8 @@ export function ChangeDollarsPage({
   const receivedMinor = parseAmount(receivedText, cur) ?? 0;
   const input = { givenMinor, receivedMinor, doneOn };
   // The place the dollars came out of and the one the rupees went into (spec 6).
-  const from = usePlaceChoice(data.places, salaryCur, "out");
-  const to = usePlaceChoice(data.places, cur, "in");
+  const from = usePlaceChoice(data.places, salaryCur, "out", false, missed ? null : undefined);
+  const to = usePlaceChoice(data.places, cur, "in", false, missed ? null : undefined);
   const problems = checkConversion(input, {
     ...currencyContext(data),
     cycleStartedOn: data.cycle.startedOn,
@@ -121,8 +125,9 @@ export function ChangeDollarsPage({
     setBusy(true);
     setFailed(false);
     const text = `Changed ${formatMoney(givenMinor, salaryCur)} into ${formatMoney(receivedMinor, cur)}`;
-    from.remember();
-    to.remember();
+    // Places the change was already out of are not where the next one starts.
+    if (!missed || from.placeId !== null) from.remember();
+    if (!missed || to.placeId !== null) to.remember();
     const saved = await actions.add({ ...input, fromPlaceId: from.placeId, toPlaceId: to.placeId }, text);
     setBusy(false);
     if (saved) {
@@ -176,26 +181,35 @@ export function ChangeDollarsPage({
         <PlaceChoice label={`${salaryCur} from`} choice={from} />
         <PlaceChoice label={`${cur} into`} choice={to} />
         {ready && split.rate && (
-          <div className="stack" data-testid="conversion-split">
-            <p className="small">
-              Rate: <b data-testid="conversion-rate">{rateLabel(split.rate, salaryCur, cur)}</b>
+          <div data-testid="conversion-split">
+            <p className="li">
+              <span className="grow">Rate</span>{" "}
+              <b data-testid="conversion-rate">{rateLabel(split.rate, salaryCur, cur)}</b>
             </p>
             {split.coveredMinor > 0 && (
-              <p className="small">
-                Covers {cur} bills:{" "}
-                <b data-testid="conversion-covered">{formatMoney(split.coveredMinor, cur)}</b>
+              <p className="li">
+                <span className="grow">Covers {cur} bills</span>{" "}
+                <b data-testid="conversion-covered">
+                  <Money>{formatMoney(split.coveredMinor, cur)}</Money>
+                </b>
               </p>
             )}
-            <p className="small">
-              To free money: <b data-testid="conversion-free">{formatMoney(split.toFreeMinor, cur)}</b>
+            <p className="li">
+              <span className="grow">To free money</span>{" "}
+              <b data-testid="conversion-free">
+                <Money>{formatMoney(split.toFreeMinor, cur)}</Money>
+              </b>
             </p>
             {gain && (
-              <p className="small" data-testid="conversion-gain">
+              <p className="li" data-testid="conversion-gain">
                 {gain}
               </p>
             )}
-            <p className="small" data-testid="conversion-after">
-              You can spend today after this: <b>{formatMoney(after.allowanceMinor, cur)}</b>
+            <p className="li" data-testid="conversion-after">
+              <span className="grow">You can spend today after this</span>{" "}
+              <b>
+                <Money>{formatMoney(after.allowanceMinor, cur)}</Money>
+              </b>
             </p>
           </div>
         )}
@@ -248,10 +262,8 @@ function ConversionList({
             <ConversionLine c={c} from={from} to={to} />
           </button>
           {open === c.id && (
-            <div className="row">
-              <span className="tiny mute grow">
-                Takes it off; the counting rate goes back to the one before.
-              </span>
+            <div className="row wrap row-do">
+              <span className="tiny mute">Takes it off; the counting rate goes back to the one before.</span>
               <button
                 type="button"
                 className="btn"
@@ -277,7 +289,10 @@ function ConversionLine({ c, from, to }: { c: Conversion; from: string; to: stri
   const gain = gainLabel(c.gainMinor, to);
   return (
     <span className="grow">
-      {formatMoney(c.givenMinor, from)} → {formatMoney(c.receivedMinor, to)}
+      <Money>{formatMoney(c.givenMinor, from)}</Money> →{" "}
+      <b>
+        <Money>{formatMoney(c.receivedMinor, to)}</Money>
+      </b>
       <span className="tiny mute block">
         {[dayLabel(c.doneOn), rateLabel(c.rate, from, to), gain].filter(Boolean).join(" · ")}
       </span>

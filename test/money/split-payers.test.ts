@@ -25,23 +25,23 @@ const C = "LKR";
 const EXPECTED = "2026-12-25";
 
 /**
- * The drinks night: Rs 25,137.64, food Rs 18,882.70 paid by Dilka, bottles Rs 6,254.94
- * paid by Shameera, shared by seven. I collect the shares and pay the two back.
+ * A drinks night: Rs 24,425.40, food Rs 18,302.10 paid by Bruno, bottles Rs 6,123.30
+ * paid by Priya, shared by seven. I collect the shares and pay the two back.
  */
-const share = 359_109; // 25,137.64 ÷ 7, rounded down; what does not divide is mine
+const share = 348_934; // 24,425.40 ÷ 7, rounded down; what does not divide is mine
 const drinks: SplitInput = {
   what: "Drinks night",
   on: "2026-12-03",
-  totalMinor: 2_513_764,
-  myShareMinor: 2_513_764 - share * 6,
+  totalMinor: 2_442_540,
+  myShareMinor: 2_442_540 - share * 6,
   paidBy: {
     kind: "several",
     payers: [
-      { personName: "Dilka", amountMinor: 1_888_270, backBy: "2027-01-15" },
-      { personName: "Shameera", amountMinor: 625_494, backBy: "2027-01-15" },
+      { personName: "Bruno", amountMinor: 1_830_210, backBy: "2027-01-15" },
+      { personName: "Priya", amountMinor: 612_330, backBy: "2027-01-15" },
     ],
   },
-  shares: ["Dilka", "Shameera", "Janith", "Niyomal", "Ravi", "Kasun"].map((personName) => ({
+  shares: ["Bruno", "Priya", "Elena", "Marco", "Tomas", "Felix"].map((personName) => ({
     personName,
     amountMinor: share,
     backBy: "2026-12-20",
@@ -66,7 +66,7 @@ describe("a split paid by several people (SAB-100)", () => {
     const p = drinks.paidBy.kind === "several" ? drinks.paidBy.payers : [];
     const one = {
       ...drinks,
-      paidBy: { kind: "several" as const, payers: [{ ...p[0]!, amountMinor: 2_513_764 }] },
+      paidBy: { kind: "several" as const, payers: [{ ...p[0]!, amountMinor: 2_442_540 }] },
     };
     expect(checkSplit(one, ctx)).toEqual(["payers"]);
     const noName = {
@@ -81,7 +81,7 @@ describe("a split paid by several people (SAB-100)", () => {
     expect(checkSplit(noDate, ctx)).toEqual(["back_by"]);
     const same = {
       ...drinks,
-      paidBy: { kind: "several" as const, payers: [p[0]!, { ...p[1]!, personName: "dilka" }] },
+      paidBy: { kind: "several" as const, payers: [p[0]!, { ...p[1]!, personName: "bruno" }] },
     };
     expect(checkSplit(same, ctx)).toEqual(["payer"]);
   });
@@ -95,8 +95,8 @@ describe("a split paid by several people (SAB-100)", () => {
     expect(e.spend).toEqual({ amountMinor: drinks.myShareMinor, note: "Drinks night" });
     expect(e.lent).toHaveLength(6);
     expect(e.borrowed).toEqual([
-      { personName: "Dilka", amountMinor: 1_888_270, backBy: "2027-01-15" },
-      { personName: "Shameera", amountMinor: 625_494, backBy: "2027-01-15" },
+      { personName: "Bruno", amountMinor: 1_830_210, backBy: "2027-01-15" },
+      { personName: "Priya", amountMinor: 612_330, backBy: "2027-01-15" },
     ]);
   });
 
@@ -134,20 +134,20 @@ describe("a split paid by several people (SAB-100)", () => {
       })),
     });
     // Paybacks due this cycle: out by the whole bill now.
-    expect(freeMoney(entries("2026-12-20", 0))).toBe(30_000_000 - 2_513_764);
+    expect(freeMoney(entries("2026-12-20", 0))).toBe(30_000_000 - 2_442_540);
     // Everyone pays me back: out by my share only.
     expect(freeMoney(entries("2026-12-20", share * 6))).toBe(30_000_000 - drinks.myShareMinor);
   });
 });
 
-/** Pay back Dilka, due next cycle (coming up), with money kept for it. */
+/** Pay back Bruno, due next cycle (coming up), with money kept for it. */
 const payback = (more: Partial<Omit<CommitmentEntry, "kind"> & { id: string; name: string }> = {}) => ({
-  id: "dilka",
-  name: "Pay back Dilka",
+  id: "bruno",
+  name: "Pay back Bruno",
   recurringId: null,
   kind: "person_payback" as const,
   currency: C,
-  plannedMinor: 1_888_270,
+  plannedMinor: 1_830_210,
   dueOn: "2027-01-15",
   state: "open" as const,
   payments: [],
@@ -157,7 +157,7 @@ const payback = (more: Partial<Omit<CommitmentEntry, "kind"> & { id: string; nam
 describe("money kept for a payback that is coming up (SAB-100)", () => {
   it("is set aside now, so money back does not look spendable", () => {
     expect(setAsideMinor([payback()], EXPECTED, C)).toBe(0);
-    expect(setAsideMinor([payback({ keptMinor: 359_109 })], EXPECTED, C)).toBe(359_109);
+    expect(setAsideMinor([payback({ keptMinor: 348_934 })], EXPECTED, C)).toBe(348_934);
   });
 
   it("a payment uses the kept money first", () => {
@@ -171,15 +171,15 @@ describe("money kept for a payback that is coming up (SAB-100)", () => {
 
   it("changes nothing on one due this cycle: all of it is set aside anyway", () => {
     const due = payback({ dueOn: "2026-12-20", keptMinor: 500_000 });
-    expect(setAsideMinor([due], EXPECTED, C)).toBe(1_888_270);
+    expect(setAsideMinor([due], EXPECTED, C)).toBe(1_830_210);
   });
 
   it("never counts more than the payback", () => {
-    expect(keptLeftMinor(payback({ keptMinor: 9_999_999 }))).toBe(1_888_270);
+    expect(keptLeftMinor(payback({ keptMinor: 9_999_999 }))).toBe(1_830_210);
   });
 
   it("room to keep: still to pay less what is kept", () => {
-    expect(keepRoomMinor(payback({ keptMinor: 888_270 }))).toBe(1_000_000);
+    expect(keepRoomMinor(payback({ keptMinor: 830_210 }))).toBe(1_000_000);
   });
 });
 
@@ -187,7 +187,7 @@ describe("which payback money back can be kept for (SAB-100)", () => {
   const lines = [
     { ...payback(), personDebtId: "d1", splitId: "s1" },
     {
-      ...payback({ id: "sham", name: "Pay back Shameera", plannedMinor: 625_494 }),
+      ...payback({ id: "priya", name: "Pay back Priya", plannedMinor: 612_330 }),
       personDebtId: "d2",
       splitId: "s1",
     },
@@ -197,7 +197,7 @@ describe("which payback money back can be kept for (SAB-100)", () => {
       splitId: null,
     },
     {
-      ...payback({ id: "full", name: "Pay back Nimal", keptMinor: 1_888_270 }),
+      ...payback({ id: "full", name: "Pay back Nimal", keptMinor: 1_830_210 }),
       personDebtId: "d4",
       splitId: null,
     },
@@ -205,24 +205,24 @@ describe("which payback money back can be kept for (SAB-100)", () => {
 
   it("open paybacks coming up with room left; the split's own first", () => {
     expect(keepTargets(lines, EXPECTED, "s1").map((t) => [t.id, t.ofSplit])).toEqual([
-      ["dilka", true],
-      ["sham", true],
+      ["bruno", true],
+      ["priya", true],
     ]);
     expect(keepTargets(lines, EXPECTED, null).map((t) => [t.id, t.ofSplit])).toEqual([
-      ["dilka", false],
-      ["sham", false],
+      ["bruno", false],
+      ["priya", false],
     ]);
   });
 
   it("two paybacks with one name: the one due by salary day is set aside already, so only the later one is offered (SAB-104)", () => {
     const sameName = [
       {
-        ...payback({ id: "dec", name: "Pay back dilka", dueOn: "2026-12-16" }),
+        ...payback({ id: "dec", name: "Pay back bruno", dueOn: "2026-12-16" }),
         personDebtId: "d5",
         splitId: null,
       },
       {
-        ...payback({ id: "jan", name: "Pay back dilka", dueOn: "2027-01-15" }),
+        ...payback({ id: "jan", name: "Pay back bruno", dueOn: "2027-01-15" }),
         personDebtId: "d6",
         splitId: null,
       },
@@ -234,19 +234,19 @@ describe("which payback money back can be kept for (SAB-100)", () => {
 });
 
 describe("Got it back with some kept for a payback (SAB-100)", () => {
-  const lent = { direction: "lent" as const, amountMinor: 359_109, backMinor: 0, settledOn: null };
+  const lent = { direction: "lent" as const, amountMinor: 348_934, backMinor: 0, settledOn: null };
 
   it("keeps at most what is not sent to savings, and at most the payback's room", () => {
     expect(
-      checkGotBack({ amountMinor: 359_109, toSavingsMinor: 0, keepMinor: 359_109 }, lent, 1_888_270),
+      checkGotBack({ amountMinor: 348_934, toSavingsMinor: 0, keepMinor: 348_934 }, lent, 1_830_210),
     ).toEqual([]);
     expect(
-      checkGotBack({ amountMinor: 359_109, toSavingsMinor: 100, keepMinor: 359_109 }, lent, 1_888_270),
+      checkGotBack({ amountMinor: 348_934, toSavingsMinor: 100, keepMinor: 348_934 }, lent, 1_830_210),
     ).toEqual(["keep"]);
     expect(
-      checkGotBack({ amountMinor: 359_109, toSavingsMinor: 0, keepMinor: 359_109 }, lent, 1_000),
+      checkGotBack({ amountMinor: 348_934, toSavingsMinor: 0, keepMinor: 348_934 }, lent, 1_000),
     ).toEqual(["keep"]);
-    expect(checkGotBack({ amountMinor: 359_109, toSavingsMinor: 0, keepMinor: -1 }, lent, 1_888_270)).toEqual(
+    expect(checkGotBack({ amountMinor: 348_934, toSavingsMinor: 0, keepMinor: -1 }, lent, 1_830_210)).toEqual(
       ["keep"],
     );
   });
@@ -267,20 +267,20 @@ describe("kept money at salary day (SAB-100)", () => {
   });
 
   it("goes with the payback into the new cycle, not into the leftover", () => {
-    const l = leftoverOf(entries(359_109), []);
+    const l = leftoverOf(entries(348_934), []);
     expect(l.leftoverMinor).toBe(10_000_000);
-    expect(l.carriedMinor).toBe(359_109);
+    expect(l.carriedMinor).toBe(348_934);
   });
 
   it("the payback moves on with its kept money, at most its new amount", () => {
     const [row] = salaryDayDrafts({
       recurring: [],
-      comingUp: [payback({ keptMinor: 359_109 })],
+      comingUp: [payback({ keptMinor: 348_934 })],
       startedOn: EXPECTED,
     });
-    expect(row?.keptMinor).toBe(359_109);
-    expect(keptCarriedMinor(payback({ keptMinor: 359_109 }), 1_888_270)).toBe(359_109);
-    expect(keptCarriedMinor(payback({ keptMinor: 359_109 }), 100_000)).toBe(100_000);
+    expect(row?.keptMinor).toBe(348_934);
+    expect(keptCarriedMinor(payback({ keptMinor: 348_934 }), 1_830_210)).toBe(348_934);
+    expect(keptCarriedMinor(payback({ keptMinor: 348_934 }), 100_000)).toBe(100_000);
   });
 
   it("the next cycle preview only counts what the kept money does not cover", () => {
@@ -289,12 +289,12 @@ describe("kept money at salary day (SAB-100)", () => {
       expectedSalaryOn: EXPECTED,
       usualPayDay: 25,
       salaryMinor: 10_000_000,
-      commitments: [payback({ keptMinor: 888_270 })],
+      commitments: [payback({ keptMinor: 830_210 })],
       recurring: [],
       pots: [],
       prepayments: [],
       plans: [],
     });
-    expect(p.items).toEqual([{ group: "people", name: "Pay back Dilka", currency: C, minor: 1_000_000 }]);
+    expect(p.items).toEqual([{ group: "people", name: "Pay back Bruno", currency: C, minor: 1_000_000 }]);
   });
 });

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import {
   checkPot,
   formatMoney,
@@ -13,13 +13,14 @@ import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice"
 import { entriesOf, type Pot, potEntry, type Ready, type Spend, useToday } from "./data";
 import { newId } from "./id";
 import { BackLink, goBack } from "./nav";
+import { Envelope, Money, paperOf } from "./Paper";
 import type { PotActions } from "./pot-actions";
 import { toText } from "./SpendSheet";
 import { SpendRow } from "./Spends";
 import { VerdictChip } from "./Verdict";
 
 /** "Rs 12,000 left of Rs 18,000", or "Used up · over by Rs 3,000". */
-function leftLine(p: Pot, spends: Spend[]): { text: string; over: boolean; used: number } {
+export function leftLine(p: Pot, spends: Spend[]): { text: string; over: boolean; used: number } {
   const v = potView(potEntry(p), spends);
   const amount = p.amountMinor ?? 0;
   const money = (m: number) => formatMoney(m, p.currency);
@@ -38,50 +39,55 @@ function leftLine(p: Pot, spends: Spend[]): { text: string; over: boolean; used:
 }
 
 /**
- * One pot: name, amount left and a bar (spec 4, 10), and its verdict when given
- * (Today; "Used up" already shows in the amount line). A link to its page when `href` is given.
+ * One pot on Today and Plan: an envelope whose note is what is left and stands higher the more there is, with the
+ * pot's name, its amount this cycle and, on Today, its verdict on it. On Plan it opens the pot (`href`).
  */
-export function PotRow({
+export function PotEnvelope({
   pot,
   spends,
-  href,
   verdict,
+  href,
 }: {
   pot: Pot;
   spends: Spend[];
-  href?: string;
   verdict?: Verdict;
+  href?: string;
 }) {
-  const line = leftLine(pot, spends);
-  const body = (
-    <>
-      <span className="row">
-        <span className="grow" data-testid="pot-name">
-          {pot.name}
+  const v = potView(potEntry(pot), spends);
+  const amount = pot.amountMinor ?? 0;
+  const money = (m: number) => formatMoney(m, pot.currency);
+  return (
+    <Envelope
+      paper={paperOf(pot.name)}
+      up={v.usedUp ? 0 : v.leftMinor / amount}
+      href={href}
+      data-testid="pot"
+      note={
+        v.usedUp ? (
+          <b className="bad">Used up</b>
+        ) : (
+          <div className="fit">
+            <b style={{ "--chars": money(v.leftMinor).length } as CSSProperties}>
+              <Money>{money(v.leftMinor)}</Money>
+            </b>
+          </div>
+        )
+      }
+    >
+      {/* Read out as one line: "Rs 12,000 left of Rs 18,000 Groceries". */}{" "}
+      <span className="tiny block">
+        {v.usedUp ? "of" : "left of"} <Money>{money(amount)}</Money>
+      </span>
+      <b className="block" data-testid="pot-name">
+        {pot.name}
+      </b>
+      {v.overMinor > 0 && (
+        <span className="tiny bad block">
+          over by <Money>{money(v.overMinor)}</Money>
         </span>
-        {verdict && verdict.kind !== "used_up" && <VerdictChip verdict={verdict} currency={pot.currency} />}
-        <span className={`small${line.over ? " bad" : " mute"}`}>{line.text}</span>
-      </span>
-      <span
-        className={`bar${line.over ? " over" : ""}`}
-        role="meter"
-        aria-label={`${pot.name} spent`}
-        aria-valuemin={0}
-        aria-valuemax={pot.amountMinor ?? 0}
-        aria-valuenow={potView(potEntry(pot), spends).spentMinor}
-      >
-        <span style={{ width: `${Math.min(1, line.used) * 100}%` }} />
-      </span>
-    </>
-  );
-  return href ? (
-    <a className="li tap link pot" href={href} data-testid="pot">
-      {body}
-    </a>
-  ) : (
-    <div className="li pot" data-testid="pot">
-      {body}
-    </div>
+      )}
+      {verdict && verdict.kind !== "used_up" && <VerdictChip verdict={verdict} currency={pot.currency} />}
+    </Envelope>
   );
 }
 
@@ -91,11 +97,13 @@ export function PlanPots({ data }: { data: Ready }) {
   const stopped = data.pots.filter((p) => p.archived);
   return (
     <>
-      <section className="card" aria-labelledby="pots-h">
-        <h3 id="pots-h">Pots</h3>
+      <section aria-labelledby="pots-h">
+        <h3 id="pots-h" className="head">
+          Pots
+        </h3>
         {using.length === 0 && (
-          <>
-            <p className="tiny mute">Money for things bought bit by bit. Start with one of these:</p>
+          <div className="env-none">
+            <p className="small">Money for things bought bit by bit. Start with one of these:</p>
             <div className="chips">
               {STARTER_POTS.map((n) => (
                 <a key={n} className="btn link" href={`#Pot/new/${encodeURIComponent(n)}`}>
@@ -103,33 +111,72 @@ export function PlanPots({ data }: { data: Ready }) {
                 </a>
               ))}
             </div>
-          </>
+          </div>
         )}
-        {using.map((p) => (
-          <PotRow key={p.id} pot={p} spends={data.spends} href={`#Pot/${p.id}`} />
-        ))}
         {using.length > 0 && (
-          <a className="li tap link" href="#Spends/pots">
-            <span className="grow">All pot spends</span>
-            <span className="small mute">When and what ›</span>
-          </a>
+          <>
+            <div className="pair">
+              {using.map((p) => (
+                <PotEnvelope key={p.id} pot={p} spends={data.spends} href={`#Pot/${p.id}`} />
+              ))}
+            </div>
+            <a className="li tap link" href="#Spends/pots">
+              <span className="grow">All pot spends</span>
+              <span className="small mute">When and what ›</span>
+            </a>
+          </>
         )}
         <a className="btn link add" href="#Pot">
           + New pot
         </a>
       </section>
       {stopped.length > 0 && (
-        <section className="card" aria-labelledby="stopped-h">
-          <h3 id="stopped-h">Pots not in use</h3>
-          {stopped.map((p) => (
-            <a key={p.id} className="li tap link done" href={`#Pot/${p.id}`}>
-              <span className="grow">{p.name}</span>
-              <span className="tiny mute">Not in use</span>
-            </a>
-          ))}
+        <section aria-labelledby="stopped-h">
+          <h3 id="stopped-h" className="head">
+            Pots not in use
+          </h3>
+          <div className="pile">
+            {stopped.map((p) => (
+              <a key={p.id} className={`env-row paper ${paperOf(p.name)} off link`} href={`#Pot/${p.id}`}>
+                <b className="grow">{p.name}</b>
+                <span className="tiny">Not in use</span>
+              </a>
+            ))}
+          </div>
         </section>
       )}
     </>
+  );
+}
+
+/** The pot whose page it is: its envelope with the name as the page's title, only an outline when not in use. */
+function OpenedPot({ pot, spends }: { pot: Pot; spends: Spend[] }) {
+  if (pot.archived) {
+    return (
+      <div className={`env-row paper ${paperOf(pot.name)} off`}>
+        <div className="grow">
+          <h1>{pot.name}</h1>
+          <p className="small">Not in use. What was left in it went back to free money.</p>
+        </div>
+      </div>
+    );
+  }
+  const line = leftLine(pot, spends);
+  const [left, of] = line.text.split(" left of ");
+  return (
+    <Envelope
+      paper={paperOf(pot.name)}
+      up={1 - line.used}
+      data-testid="pot"
+      note={
+        <p>
+          <b className={`lg${line.over ? " bad" : ""}`}>{left}</b>
+          {of && ` left of ${of}`}
+        </p>
+      }
+    >
+      <h1>{pot.name}</h1>
+    </Envelope>
   );
 }
 
@@ -215,51 +262,52 @@ export function PotPage({
       <div className="row">
         <BackLink parent="Plan" />
       </div>
-      <h1>{editing ? editing.name : "New pot"}</h1>
-      {stopped && <p className="small mute">Not in use. What was left in it went back to free money.</p>}
-      <section className="card stack">
-        <label className="field">
-          Name
-          <input
-            value={name}
-            maxLength={NAME_MAX}
-            placeholder="Groceries, fuel…"
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        {!editing && (
-          <CurrencyChoice
-            currencies={currenciesOf(data.settings)}
-            value={cur}
-            onChange={(c) => {
-              setCur(c);
-              setText("");
-              setUsualText("");
-            }}
-          />
-        )}
-        {amountField("Amount this cycle", text, setText, "Set aside now, until the salary.")}
-        {amountField(
-          "Usual amount",
-          usualTouched ? usualText : text,
-          (t) => {
-            setUsualTouched(true);
-            setUsualText(t);
-          },
-          "Set aside again each cycle.",
-        )}
-        {!stopped && (
-          <p className="small" data-testid="pot-after">
-            You can spend today after this: <b>{formatMoney(after.allowanceMinor, spendCur)}</b>
-          </p>
-        )}
-      </section>
+      {!editing && <h1>New pot</h1>}
+      <div className={editing && "opened"}>
+        {editing && <OpenedPot pot={editing} spends={data.spends} />}
+        <section className="card stack">
+          <label className="field">
+            Name
+            <input
+              value={name}
+              maxLength={NAME_MAX}
+              placeholder="Groceries, fuel…"
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+          {!editing && (
+            <CurrencyChoice
+              currencies={currenciesOf(data.settings)}
+              value={cur}
+              onChange={(c) => {
+                setCur(c);
+                setText("");
+                setUsualText("");
+              }}
+            />
+          )}
+          {amountField("Amount this cycle", text, setText, "Set aside now, until the salary.")}
+          {amountField(
+            "Usual amount",
+            usualTouched ? usualText : text,
+            (t) => {
+              setUsualTouched(true);
+              setUsualText(t);
+            },
+            "Set aside again each cycle.",
+          )}
+          {!stopped && (
+            <p className="small" data-testid="pot-after">
+              You can spend today after this: <b>{formatMoney(after.allowanceMinor, spendCur)}</b>
+            </p>
+          )}
+        </section>
+      </div>
 
       {editing && (
         <section className="card" aria-labelledby="pot-spends-h">
           <h3 id="pot-spends-h">Spends from this pot</h3>
-          {!stopped && <PotRow pot={editing} spends={data.spends} />}
-          {spends.length === 0 && <p className="tiny mute">None yet. Pick this pot on the + sheet.</p>}
+          {spends.length === 0 && <p className="tiny mute">None yet. Pick this pot when you add a spend.</p>}
           {spends.map((s) => (
             <SpendRow key={s.id} spend={s} onOpen={() => onOpenSpend(s, today)} />
           ))}

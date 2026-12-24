@@ -45,6 +45,7 @@ import { SplitPage, splitActions } from "./Split";
 import { spendActions } from "./spend-actions";
 import { type SpendPrefill, TellIt } from "./TellIt";
 import { cycleActions } from "./ThisCycle";
+import { ToastView } from "./ToastView";
 import { Today } from "./Today";
 import { useToast } from "./toast";
 import { dayChoiceActions } from "./Underspend";
@@ -54,6 +55,15 @@ import { update, useNewVersion } from "./update";
 import { zoneActions } from "./ZoneSwitch";
 
 const tabs = ["Today", "Plan", "Money", "Past", "Settings"] as const;
+/** Each tab's drawing: a house, a calendar, a wallet, a clock, sliders. */
+const tabIcons: Record<(typeof tabs)[number], string> = {
+  Today: "M4 10l8-6 8 6v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM12 20v-5",
+  Plan: "M6 5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM4 10h16M9 3v4M15 3v4",
+  Money: "M5 6h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM15 12.5h6",
+  Past: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 7.5V12l3 2",
+  Settings:
+    "M4 8h9M17 8h3M4 16h3M11 16h9M15 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
+};
 /** Pages opened from a tab: they cover the tab bar and have a ← back (spec 10). */
 const pages = {
   Spends: "Money",
@@ -154,12 +164,12 @@ function OfflineBar({
     .join(" · ");
   if (!stale || stale.offline)
     return (
-      <p className="offline-bar small" data-testid="offline">
+      <p className="offline-bar airmail small" data-testid="offline">
         {words}
       </p>
     );
   return (
-    <div className="offline-bar update-bar small" data-testid="stale">
+    <div className="offline-bar airmail update-bar small" data-testid="stale">
       <span role="status">{words}</span>
       <button
         type="button"
@@ -181,7 +191,7 @@ function OfflineBar({
 function UpdateBar() {
   if (!useNewVersion()) return null;
   return (
-    <p className="offline-bar update-bar small" data-testid="new-version">
+    <p className="offline-bar airmail update-bar small" data-testid="new-version">
       New version
       <button type="button" className="btn ghost" onClick={() => update()}>
         Update
@@ -325,7 +335,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
     const card = tab === "Card" && id ? ready.cards.find((k) => k.id === id) : undefined;
     // "#Place" adds a place; "#Place/<id>" opens one (ticket SAB-50).
     const place = tab === "Place" && id ? ready.places.find((p) => p.id === id) : undefined;
-    // "#Goal" makes a savings goal; "#Goal/<id>" opens one (SAB-68).
+    // "#Goal" makes a savings goal; "#Goal/<id>" opens one (SAB-68), "#Goal/<id>/<date>" with that by date filled in (SAB-153).
     const goal =
       (tab === "Goal" || tab === "GoalSpend" || tab === "UseFreeMoney") && id
         ? ready.goals.find((g) => g.id === id)
@@ -434,7 +444,13 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
         )}
         {tab === "Goal" &&
           (!id || goal ? (
-            <GoalPage key={id ?? "new"} data={ready} editing={goal} actions={goals} />
+            <GoalPage
+              key={`${id ?? "new"}/${extra ?? ""}`}
+              data={ready}
+              editing={goal}
+              fitByOn={goal && extra}
+              actions={goals}
+            />
           ) : (
             <>
               <BackLink parent="Savings" />
@@ -474,7 +490,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             />
           )
         )}
-        {tab === "People" && <PeoplePage data={ready} />}
+        {tab === "People" && <PeoplePage data={ready} actions={people} />}
         {tab === "Lend" && <LendPage data={ready} actions={people} />}
         {tab === "Split" && <SplitPage data={ready} actions={split} />}
         {tab === "SplitBill" &&
@@ -517,7 +533,20 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
               <p className="mute">This card is no longer here.</p>
             </>
           ))}
-        {tab === "Places" && <PlacesPage data={ready} actions={places} savings={savings} />}
+        {tab === "Places" && (
+          <PlacesPage
+            data={ready}
+            actions={places}
+            savings={savings}
+            // No place: the balances typed already miss this spend, so it must not come out of one again.
+            onAdd={() =>
+              setSheet({
+                today: todayIn(ready.settings.homeTimeZone, Date.now()),
+                prefill: { placeId: null },
+              })
+            }
+          />
+        )}
         {tab === "Place" &&
           (!id || place ? (
             <PlacePage key={id ?? "new"} data={ready} editing={place} actions={places} />
@@ -536,7 +565,15 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
               <p className="mute">This plan is no longer here.</p>
             </>
           ))}
-        {tab === "ChangeDollars" && <ChangeDollarsPage data={ready} actions={conversions} onRate={reload} />}
+        {tab === "ChangeDollars" && (
+          <ChangeDollarsPage
+            key={id ?? "new"}
+            data={ready}
+            actions={conversions}
+            onRate={reload}
+            missed={id === "gap"}
+          />
+        )}
         {tab === "Settings" && (
           <Settings userId={userId} settings={ready.settings} onChanged={reload} onSignedOut={onSignedOut} />
         )}
@@ -566,6 +603,9 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
       <nav className="tabs" aria-label="Main" hidden={isPage}>
         {tabs.map((t) => (
           <a key={t} href={`#${t}`} aria-current={t === tab ? "page" : undefined}>
+            <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d={tabIcons[t]} />
+            </svg>
             {t}
           </a>
         ))}
@@ -610,26 +650,15 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
         </Guard>
       )}
       {toast && (
-        <div className="toast" role="status">
-          <span className="grow">{toast.text}</span>
-          {toast.undo && (
-            <button type="button" className="btn" onClick={toaster.undo}>
-              Undo
-            </button>
-          )}
-          {toast.report && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                openFeedback("toast");
-                toaster.dismiss();
-              }}
-            >
-              Report this
-            </button>
-          )}
-        </div>
+        <ToastView
+          toast={toast}
+          page={[tab, id, extra].join("/")}
+          onUndo={toaster.undo}
+          onReport={() => {
+            openFeedback("toast");
+            toaster.dismiss();
+          }}
+        />
       )}
       <Guard
         fallback={(retry) => (

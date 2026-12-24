@@ -110,7 +110,8 @@ test("removing a dollar change whose rate gain a goal counts on asks first", asy
   await expect(page.getByTestId("free-money")).toHaveText("Rs 40,000");
 
   // A bill needs all $100 at Rs 300; changed at Rs 400, Rs 10,000 is a gain and goes to savings.
-  const dueOn = new Date().toISOString().slice(0, 10);
+  // Today where the test runs: the UTC day is still yesterday after midnight here, before the cycle began.
+  const dueOn = new Date().toLocaleDateString("sv");
   const bill = { id: crypto.randomUUID(), name: "Rent", plannedMinor: 4_000_000, dueOn };
   expect((await page.request.post("/api/commitments", { data: bill })).ok()).toBe(true);
   const change = { id: crypto.randomUUID(), givenMinor: 10_000, receivedMinor: 4_000_000, doneOn: dueOn };
@@ -226,4 +227,65 @@ test("paid in the other currency: a dollar bill paid in rupees gives the dollars
   await page.getByRole("link", { name: "← Back" }).click();
   await tabs.getByRole("link", { name: "Today" }).click();
   await expect(page.getByTestId("free-money")).toHaveText("Rs 36,900");
+});
+
+test("salary day step 2 shows each bill in its own currency, dropped into its own leftover (SAB-168)", async ({
+  page,
+}) => {
+  await signInFresh(page);
+  const id = () => crypto.randomUUID();
+  const { zone, today, expected } = await page.evaluate(() => ({
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    today: new Date().toLocaleDateString("en-CA"),
+    expected: new Date(Date.now() + 9 * 864e5).toLocaleDateString("en-CA"),
+  }));
+  // Rs 10,000 and $100 held; $15.99 of it for Netflix, Rs 2,000 for Water, both due today.
+  const bill = (name: string, currency: string, plannedMinor: number) => ({
+    id: id(),
+    recurringId: id(),
+    name,
+    currency,
+    plannedMinor,
+    dueOn: today,
+  });
+  const firstUse = {
+    settingsId: id(),
+    cycleId: id(),
+    incomeId: id(),
+    salaryIncomeId: id(),
+    countingRateId: id(),
+    salaryCurrency: "USD",
+    spendingCurrency: "LKR",
+    homeTimeZone: zone,
+    askedTimeZone: zone,
+    usualPayDay: 25,
+    heldMinor: 1_000_000,
+    heldSalaryMinor: 100_00,
+    countingRate: "300",
+    expectedSalaryOn: expected,
+    commitments: [bill("Netflix", "USD", 15_99), bill("Water", "LKR", 200_000)],
+    pots: [],
+  };
+  const res = await page.request.post("/api/first-use", { data: firstUse });
+  expect(res.ok(), await res.text()).toBe(true);
+  await page.goto("/#SalaryDay");
+  await page.reload();
+  await page.getByLabel("Salary (USD)").fill("1000");
+  const next = page.getByRole("button", { name: "Next" });
+  await next.click();
+
+  const netflix = page.getByRole("region", { name: "Netflix" });
+  const water = page.getByRole("region", { name: "Water" });
+  await expect(netflix).toContainText("$15.99");
+  await expect(water).toContainText("Rs 2,000");
+  await netflix.getByRole("radio", { name: "Drop" }).click();
+  await water.getByRole("radio", { name: "Drop" }).click();
+  await expect(netflix).toContainText("$15.99 joins the leftover");
+  await expect(water).toContainText("Rs 2,000 joins the leftover");
+  await expect(netflix).not.toContainText("Rs");
+
+  // Each went back to its own currency's leftover.
+  await next.click();
+  await expect(page.getByTestId("leftover")).toHaveText("Rs 10,000");
+  await expect(page.getByTestId("salary-leftover")).toHaveText("$100");
 });

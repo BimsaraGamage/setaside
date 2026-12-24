@@ -16,8 +16,10 @@ import {
   goalDrafts,
   goalRoomMinor,
   heldForCardsMinor,
+  ignoredGapMinor,
   inHandFromPlaces,
   isComingUp,
+  keptMinor,
   leftoverOf,
   noAmountCount,
   noAmountInHandNote,
@@ -39,12 +41,22 @@ import {
 } from "../money";
 import { api } from "./api";
 import { currenciesOf, currencyContext } from "./CurrencyChoice";
-import { CommitmentsStep, type PotRow, PotsStep, type Row, typedOk } from "./CycleSteps";
+import {
+  CommitmentsStep,
+  DayFlap,
+  type PotRow,
+  PotsStep,
+  type Row,
+  StepsDone,
+  SumInput,
+  typedOk,
+} from "./CycleSteps";
 import { dayLabel, entriesOf, potEntry, type Ready, useToday } from "./data";
 import { goalEntry } from "./Goals";
 import { newId } from "./id";
 import { lastPlace, placesFor, rememberPlace } from "./last-place";
 import { BackLink, moveOn } from "./nav";
+import { Envelope, Money, paperOf, Sum } from "./Paper";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
 import { placesOf } from "./Places";
 import { toText } from "./SpendSheet";
@@ -90,17 +102,61 @@ const CHOICES: { choice: UnpaidChoice; label: string }[] = [
 ];
 
 /** Why "actually have in hand" starts where it does: the places against what the app counts (spec 6). */
-function placesStartNote(differenceMinor: number, currency: string): string {
+function placesStartNote(differenceMinor: number, currency: string, what = "leftover"): string {
   const by = formatMoney(Math.abs(differenceMinor), currency);
-  return differenceMinor < 0
-    ? `From your places: they hold ${by} less than the app counts. Clear it to keep the leftover.`
-    : `From your places: they hold ${by} more than the app counts. Clear it to keep the leftover.`;
+  const than = differenceMinor < 0 ? "less" : "more";
+  return `From your places: they hold ${by} ${than} than the app counts. Clear it to keep the ${what}.`;
+}
+
+/** Under "Ignore it" (SAB-167): what it does to the count; no amount when the places can't tell. */
+function ignoreNote(gapMinor: number | null, currency: string): string {
+  if (gapMinor === null) return "Ignore it: the overspend won't be taken off the new cycle.";
+  if (gapMinor === 0) return "Ignore it: the new cycle will count what your places hold.";
+  const by = formatMoney(Math.abs(gapMinor), currency);
+  return `Ignore it: the new cycle will count ${by} ${gapMinor > 0 ? "more" : "less"} than your places hold.`;
 }
 
 const OVERSPEND: { choice: OverspendChoice; label: string }[] = [
   { choice: "take", label: "Take it from the new cycle" },
   { choice: "ignore", label: "Ignore it" },
 ];
+
+/** Still an overspend once corrected: take it from the new cycle or ignore it, each currency its own (SAB-170). */
+function OverspendPick({
+  label,
+  picked,
+  pick,
+  gapMinor,
+  currency,
+}: {
+  label: string;
+  picked: OverspendChoice | null;
+  pick: (choice: OverspendChoice) => void;
+  gapMinor: number | null;
+  currency: string;
+}) {
+  return (
+    <>
+      <div className="row wrap" role="radiogroup" aria-label={label}>
+        {OVERSPEND.map((o) => (
+          <button
+            key={o.choice}
+            type="button"
+            role="radio"
+            aria-checked={picked === o.choice}
+            className={picked === o.choice ? "btn pri grow" : "btn grow"}
+            onClick={() => pick(o.choice)}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <p className="tiny mute" data-testid="ignore-note">
+        {ignoreNote(gapMinor, currency)}
+      </p>
+    </>
+  );
+}
 
 /** Something the leftover can go to in step 3 (SAB-128); null room: as much as there is. */
 interface Thing {
@@ -252,15 +308,21 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
   }));
   const [choices, setChoices] = useState<Record<string, { choice: UnpaidChoice; newId: string }>>({});
   // Null until typed in: the field starts from the places, when they differ from the app (spec 6).
-  const [inHandTyped, setInHandText] = useState<string | null>(null);
+  const [inHandEdit, setInHandEdit] = useState<{ text: string; over: boolean } | null>(null);
+  /** The places show a leftover is really an overspend, but the user has money in hand (SAB-169). */
+  const [hasMoney, setHasMoney] = useState(false);
   const [toSavingsText, setToSavingsText] = useState("");
-  const [salaryInHandTyped, setSalaryInHandText] = useState<string | null>(null);
+  const [salaryInHandEdit, setSalaryInHandEdit] = useState<{ text: string; over: boolean } | null>(null);
+  /** The same for dollars (SAB-170). */
+  const [hasSalaryMoney, setHasSalaryMoney] = useState(false);
   const [salaryToSavingsText, setSalaryToSavingsText] = useState("");
   /** Step 3: what is sent to each thing, as typed (SAB-128). */
   const [parts, setParts] = useState<Record<string, string>>({});
   /** The goal sends step 4's shares were worked out with. */
   const [filledWith, setFilledWith] = useState("");
-  const [overspend, setOverspend] = useState<OverspendChoice | null>(null);
+  /** Null until picked: "Take it" is picked already when the places show the overspend is real. */
+  const [overspendPicked, setOverspend] = useState<OverspendChoice | null>(null);
+  const [salaryOverspendPicked, setSalaryOverspend] = useState<OverspendChoice | null>(null);
 
   const money = (m: number) => formatMoney(m, cur);
   const amount = (t: string, c: string) => parseAmount(t, c) ?? -1;
@@ -286,20 +348,59 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
   const leftover = leftoverOf(entriesOf(data), chosen);
   // Two currencies: the salary currency's leftover, split into dollar savings and the new cycle (item 16).
   const salaryLeftover = salaryLeftoverOf(entriesOf(data), chosen);
-  const dollarsToSplit = salaryLeftover !== null && salaryLeftover > 0;
-  const overspent = leftover.leftoverMinor < 0;
+  /** The app counts an overspend; step 3 can correct it (SAB-167). */
+  const appOverspent = leftover.leftoverMinor < 0;
   // Step 3 starts "actually have in hand" from the places, where they differ from what the app counts.
   const placeTotals = placesOf(data).totals;
   const placesOwn = placeTotals.find((t) => t.currency === cur);
   const placesSalary = two ? placeTotals.find((t) => t.currency === salaryCur) : undefined;
   // Rupees short covered from the dollars: the two leftovers lean on each other, so nothing is started.
   const mixed = leftover.fromSalaryMinor > 0;
-  const inHandStart = mixed ? null : inHandFromPlaces(leftover.leftoverMinor, placesOwn);
-  const salaryInHandStart =
-    mixed || !dollarsToSplit ? null : inHandFromPlaces(salaryLeftover ?? 0, placesSalary);
-  const inHandText = inHandTyped ?? (inHandStart === null ? "" : toText(inHandStart, cur));
+  const fromPlaces = mixed ? null : inHandFromPlaces(leftover.leftoverMinor, placesOwn);
+  // Dollars the app itself counts below zero carry over whole: nothing to correct.
+  const salaryFromPlaces =
+    mixed || salaryLeftover === null || salaryLeftover < 0
+      ? null
+      : inHandFromPlaces(salaryLeftover, placesSalary);
+  /** Dollars left (or none) as counted, but the places show an overspend (SAB-170). */
+  const salaryReallyOver = salaryFromPlaces !== null && salaryFromPlaces < 0;
+  const dollarsToSplit = salaryLeftover !== null && (salaryLeftover > 0 || salaryReallyOver);
+  const salaryInHandStart = salaryReallyOver && hasSalaryMoney ? null : salaryFromPlaces;
+  const salaryAsksOver = salaryInHandStart !== null && salaryInHandStart < 0;
+  /** A leftover as the app counts it, but the places show an overspend (SAB-169): the user can say otherwise. */
+  const reallyOver = !appOverspent && fromPlaces !== null && fromPlaces < 0;
+  const inHandStart = reallyOver && hasMoney ? null : fromPlaces;
+  /** The field asks how much was really overspent; money in hand when there is some after all. */
+  const asksOver = inHandStart === null ? appOverspent : inHandStart < 0;
+  // Step 2 changed since can turn one question into the other: what was typed for that one is dropped.
+  const inHandTyped = inHandEdit?.over === asksOver ? inHandEdit.text : null;
+  const inHandText = inHandTyped ?? (inHandStart === null ? "" : toText(Math.abs(inHandStart), cur));
+  const inHandAmount = parseAmount(inHandText, cur);
+  const inHandBad = inHandText !== "" && inHandAmount === null;
+  // `0 -`, not `-`: no -0 for "overspent by 0".
+  const inHandMinor = inHandAmount !== null && asksOver ? 0 - inHandAmount : inHandAmount;
+  const kept = keptMinor({ inHandMinor }, leftover.leftoverMinor);
+  /** Still an overspend once corrected: nothing to split, take it or ignore it. */
+  const overspent = kept < 0;
+  const ignoredGap = mixed ? null : ignoredGapMinor(leftover.leftoverMinor, placesOwn);
+  const overspend = overspendPicked ?? (ignoredGap !== null && ignoredGap > 0 ? "take" : null);
+  const salaryInHandTyped = salaryInHandEdit?.over === salaryAsksOver ? salaryInHandEdit.text : null;
   const salaryInHandText =
-    salaryInHandTyped ?? (salaryInHandStart === null ? "" : toText(salaryInHandStart, salaryCur));
+    salaryInHandTyped ?? (salaryInHandStart === null ? "" : toText(Math.abs(salaryInHandStart), salaryCur));
+  const salaryInHandAmount = parseAmount(salaryInHandText, salaryCur);
+  const salaryInHandBad = dollarsToSplit && salaryInHandText !== "" && salaryInHandAmount === null;
+  const salaryInHandMinor = !dollarsToSplit
+    ? null
+    : salaryInHandAmount !== null && salaryAsksOver
+      ? 0 - salaryInHandAmount
+      : salaryInHandAmount;
+  const salaryKept = salaryInHandMinor ?? salaryLeftover ?? 0;
+  /** Dollars really overspent once corrected: nothing to split, take it or ignore it. */
+  const salaryOverspent = dollarsToSplit && salaryKept < 0;
+  const salaryIgnoredGap =
+    mixed || salaryLeftover === null ? null : ignoredGapMinor(salaryLeftover, placesSalary);
+  const salaryOverspend =
+    salaryOverspendPicked ?? (salaryIgnoredGap !== null && salaryIgnoredGap > 0 ? "take" : null);
   const carried = unpaid
     .filter((k) => choices[k.id]?.choice === "carry")
     .map((k) => ({ ...k, plannedMinor: stillToPayMinor(k), payments: [] }));
@@ -334,7 +435,7 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
   });
   /** What was sent to a thing: nothing while its leftover can't be split. */
   const sentTo = (key: string, currency: string) =>
-    (currency === cur ? overspent : !dollarsToSplit)
+    (currency === cur ? overspent : !dollarsToSplit || salaryOverspent)
       ? 0
       : Math.max(0, parseAmount(parts[key] ?? "", currency) ?? 0);
   const goalSends = goalThings.flatMap((t) => {
@@ -407,13 +508,15 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
 
   const closeInput: CloseInput = {
     unpaid: chosen.map(({ id, choice }) => ({ id, choice })),
-    inHandMinor: overspent || inHandText === "" ? null : (parseAmount(inHandText, cur) ?? -1),
+    inHandMinor,
     toSavingsMinor: overspent || toSavingsText === "" ? 0 : (parseAmount(toSavingsText, cur) ?? -1),
     overspend: overspent ? overspend : null,
-    salaryInHandMinor:
-      !dollarsToSplit || salaryInHandText === "" ? null : (parseAmount(salaryInHandText, salaryCur) ?? -1),
+    salaryInHandMinor,
     salaryToSavingsMinor:
-      !dollarsToSplit || salaryToSavingsText === "" ? 0 : (parseAmount(salaryToSavingsText, salaryCur) ?? -1),
+      !dollarsToSplit || salaryOverspent || salaryToSavingsText === ""
+        ? 0
+        : (parseAmount(salaryToSavingsText, salaryCur) ?? -1),
+    salaryOverspend: salaryOverspent ? salaryOverspend : null,
   };
   const closeCtx = {
     unpaidIds: unpaid.map((k) => k.id),
@@ -425,13 +528,13 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
   for (const p of checkCycleClose(closeInput, closeCtx)) {
     problems.push(`close.${p}`);
   }
+  if (inHandBad) problems.push("close.in_hand");
+  if (salaryInHandBad) problems.push("close.salary_in_hand");
   const brought = broughtIn(closeInput, leftover);
   const salaryBrought =
     salaryLeftover === null
       ? null
       : broughtInSalary(closeInput, salaryLeftover, salaryCarriedOf(entriesOf(data), chosen));
-  const salaryKept = closeInput.salaryInHandMinor ?? salaryLeftover ?? 0;
-  const kept = closeInput.inHandMinor ?? leftover.leftoverMinor;
   const has = (prefix: string) => problems.some((p) => p.startsWith(prefix));
 
   const heldMinor =
@@ -610,6 +713,7 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
         ...closeInput,
         salaryInHandMinor: closeInput.salaryInHandMinor ?? null,
         salaryToSavingsMinor: closeInput.salaryToSavingsMinor ?? 0,
+        salaryOverspend: closeInput.salaryOverspend ?? null,
         unpaid: chosen,
       },
     });
@@ -624,6 +728,86 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
       .filter((c) => c.dueOn <= expected && c.kind !== "card_bill")
       .map((c) => ({ currency: c.currency, minor: Math.max(0, c.plannedMinor) })),
   );
+  /** Step 3's correction, of a leftover or an overspend; still an overspend: take it or ignore it. */
+  const inHandField = (
+    <>
+      <label className="field">
+        {asksOver ? "Actually overspent by" : "Actually have in hand"} ({cur})
+        <input
+          value={inHandText}
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder={
+            reallyOver && asksOver
+              ? ""
+              : toText(asksOver ? -leftover.leftoverMinor : Math.max(0, leftover.leftoverMinor), cur)
+          }
+          onChange={(e) => typed(e.target.value) && setInHandEdit({ text: e.target.value, over: asksOver })}
+        />
+        <span className="tiny mute">Change it if some spends were never entered.</span>
+        {inHandTyped === null && inHandStart !== null && placesOwn?.differenceMinor && (
+          <span className="tiny mute block" data-testid="in-hand-from-places">
+            {placesStartNote(placesOwn.differenceMinor, cur, appOverspent ? "overspend" : "leftover")}
+          </span>
+        )}
+        {heldMinor > 0 && !asksOver && (
+          <span className="tiny mute block" data-testid="held-for-cards">
+            Leave out {money(heldMinor)} held for card bills: it is not leftover.
+          </span>
+        )}
+        {noAmount > 0 && (
+          <span className="tiny bad block" data-testid="no-amount-in-hand">
+            {noAmountInHandNote(noAmount)}
+          </span>
+        )}
+      </label>
+      {has("close.in_hand") && <p className="tiny bad">Type a plain amount.</p>}
+      {overspent && (
+        <OverspendPick
+          label="Overspend"
+          picked={overspend}
+          pick={setOverspend}
+          gapMinor={ignoredGap}
+          currency={cur}
+        />
+      )}
+      {reallyOver && (
+        <button type="button" className="btn" onClick={() => setHasMoney(!hasMoney)}>
+          {hasMoney ? "I overspent" : "I still have money in hand"}
+        </button>
+      )}
+    </>
+  );
+  /** Step 3's split of what is in hand: savings, things picked, the new cycle. */
+  const splitSlip = (
+    <div className="tuck slip stack">
+      <label className="field">
+        To savings ({cur})
+        <input
+          value={toSavingsText}
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="0"
+          onChange={(e) => typed(e.target.value) && setToSavingsText(e.target.value)}
+        />
+      </label>
+      {has("close.to_savings") && <p className="tiny bad">At most {money(Math.max(0, kept))}.</p>}
+      <LeftoverParts {...partProps(cur, kept - Math.max(0, closeInput.toSavingsMinor))} />
+      {has("close.sent") && (
+        <p className="tiny bad">
+          More than the leftover: at most {money(Math.max(0, kept - Math.max(0, closeInput.toSavingsMinor)))}{" "}
+          in all.
+        </p>
+      )}
+      <div className="li wrap">
+        <span className="grow">To the new cycle</span>
+        <b className="lg" data-testid="leftover-to-cycle">
+          <Money>{money(Math.max(0, kept - Math.max(0, closeInput.toSavingsMinor) - sentIn(cur)))}</Money>
+        </b>
+      </div>
+    </div>
+  );
+
   const fromLast = brought.amountMinor - brought.toSavingsMinor;
   const potsTotal = inSpending(
     input.pots.map((p) => ({ currency: p.currency, minor: Math.max(0, p.amountMinor) })),
@@ -637,20 +821,24 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
       <p className="tiny mute">
         Salary day · step {at + 1} of {STEPS.length}
       </p>
+      <StepsDone at={at + 1} of={STEPS.length} />
       <h1>{step === 6 && two ? "Next salary day and rate" : TITLES[step]}</h1>
 
       {step === 1 && (
-        <section className="card stack">
-          <label className="field">
-            Salary ({data.settings.salaryCurrency})
-            <input
-              value={salaryText}
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="0"
-              onChange={(e) => typedSalary(e.target.value) && setSalaryText(e.target.value)}
-            />
-          </label>
+        <Envelope
+          paper="plum"
+          size="hero"
+          className="step-hero"
+          note={
+            <label className="field">
+              Salary ({data.settings.salaryCurrency})
+              <SumInput
+                value={salaryText}
+                onChange={(e) => typedSalary(e.target.value) && setSalaryText(e.target.value)}
+              />
+            </label>
+          }
+        >
           <label className="field">
             Date received
             <input
@@ -669,105 +857,71 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
             <p className="tiny bad">Pick a day from {dayLabel(data.cycle.startedOn)} up to today.</p>
           )}
           <PlaceChoice label="Received in" choice={salaryPlace} />
-        </section>
+        </Envelope>
       )}
 
-      {step === 3 && !overspent && (
-        <section className="card stack" aria-label="Leftover">
-          <div className="li">
-            <span className="grow">Free money left</span>
-            <b>{money(leftover.freeMinor)}</b>
-          </div>
-          <div className="li">
-            <span className="grow">Left in pots</span>
-            <b>{money(leftover.potsMinor)}</b>
-          </div>
-          {leftover.droppedMinor > 0 && (
-            <div className="li">
-              <span className="grow">Bills dropped</span>
-              <b>{money(leftover.droppedMinor)}</b>
-            </div>
-          )}
-          <div className="li">
-            <span className="grow">Leftover</span>
-            <b data-testid="leftover">{money(leftover.leftoverMinor)}</b>
-          </div>
-          {leftover.fromSalaryMinor > 0 && (
-            <p className="tiny mute" data-testid="covered-from-salary">
-              Includes {money(leftover.fromSalaryMinor)} from your {salaryCur} at the reserve rate, for {cur}{" "}
-              bills paid before changing dollars.
-            </p>
-          )}
-          <label className="field">
-            Actually have in hand ({cur})
-            <input
-              value={inHandText}
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder={toText(leftover.leftoverMinor, cur)}
-              onChange={(e) => typed(e.target.value) && setInHandText(e.target.value)}
-            />
-            <span className="tiny mute">Change it if some spends were never entered.</span>
-            {inHandTyped === null && inHandStart !== null && placesOwn?.differenceMinor && (
-              <span className="tiny mute block" data-testid="in-hand-from-places">
-                {placesStartNote(placesOwn.differenceMinor, cur)}
-              </span>
-            )}
-            {heldMinor > 0 && (
-              <span className="tiny mute block" data-testid="held-for-cards">
-                Leave out {money(heldMinor)} held for card bills: it is not leftover.
-              </span>
-            )}
-            {noAmount > 0 && (
-              <span className="tiny bad block" data-testid="no-amount-in-hand">
-                {noAmountInHandNote(noAmount)}
-              </span>
-            )}
-          </label>
-          {has("close.in_hand") && <p className="tiny bad">Type a plain amount.</p>}
-          <label className="field">
-            To savings ({cur})
-            <input
-              value={toSavingsText}
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="0"
-              onChange={(e) => typed(e.target.value) && setToSavingsText(e.target.value)}
-            />
-          </label>
-          {has("close.to_savings") && <p className="tiny bad">At most {money(Math.max(0, kept))}.</p>}
-          <LeftoverParts {...partProps(cur, kept - Math.max(0, closeInput.toSavingsMinor))} />
-          {has("close.sent") && (
-            <p className="tiny bad">
-              More than the leftover: at most{" "}
-              {money(Math.max(0, kept - Math.max(0, closeInput.toSavingsMinor)))} in all.
-            </p>
-          )}
-          <div className="li">
-            <span className="grow">To the new cycle</span>
-            <b data-testid="leftover-to-cycle">
-              {money(Math.max(0, kept - Math.max(0, closeInput.toSavingsMinor) - sentIn(cur)))}
-            </b>
-          </div>
+      {step === 3 && !appOverspent && (
+        <section aria-label="Leftover">
+          <Envelope
+            paper="plum"
+            size="hero"
+            className="step-hero"
+            note={
+              <>
+                <div className="li">
+                  <span className="grow">Free money left</span>
+                  <b>{money(leftover.freeMinor)}</b>
+                </div>
+                <div className="li">
+                  <span className="grow">Left in pots</span>
+                  <b>{money(leftover.potsMinor)}</b>
+                </div>
+                {leftover.droppedMinor > 0 && (
+                  <div className="li">
+                    <span className="grow">Bills dropped</span>
+                    <b>{money(leftover.droppedMinor)}</b>
+                  </div>
+                )}
+                <div className="li total">
+                  <span>Leftover</span>
+                  <Sum data-testid="leftover">{money(leftover.leftoverMinor)}</Sum>
+                </div>
+                {leftover.fromSalaryMinor > 0 && (
+                  <p className="tiny mute" data-testid="covered-from-salary">
+                    Includes {money(leftover.fromSalaryMinor)} from your {salaryCur} at the reserve rate, for{" "}
+                    {cur} bills paid before changing dollars.
+                  </p>
+                )}
+              </>
+            }
+          >
+            {inHandField}
+          </Envelope>
+          {!overspent && splitSlip}
         </section>
       )}
 
       {step === 3 && salaryLeftover !== null && (
         <section className="card stack" aria-label={`${salaryCur} leftover`}>
-          <div className="li">
+          <div className="li wrap">
             <span className="grow">{salaryCur} not changed yet</span>
-            <b data-testid="salary-leftover">{formatMoney(salaryLeftover, salaryCur)}</b>
+            <b className="lg" data-testid="salary-leftover">
+              <Money>{formatMoney(salaryLeftover, salaryCur)}</Money>
+            </b>
           </div>
           {dollarsToSplit ? (
             <>
               <label className="field">
-                Actually have in hand ({salaryCur})
+                {salaryAsksOver ? "Actually overspent by" : "Actually have in hand"} ({salaryCur})
                 <input
                   value={salaryInHandText}
                   inputMode="decimal"
                   autoComplete="off"
-                  placeholder={toText(salaryLeftover, salaryCur)}
-                  onChange={(e) => typedSalary(e.target.value) && setSalaryInHandText(e.target.value)}
+                  placeholder={salaryAsksOver ? "" : toText(salaryLeftover, salaryCur)}
+                  onChange={(e) =>
+                    typedSalary(e.target.value) &&
+                    setSalaryInHandEdit({ text: e.target.value, over: salaryAsksOver })
+                  }
                 />
                 {salaryInHandTyped === null &&
                   salaryInHandStart !== null &&
@@ -778,44 +932,66 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
                   )}
               </label>
               {has("close.salary_in_hand") && <p className="tiny bad">Type a plain amount.</p>}
-              <label className="field">
-                To {salaryCur} savings
-                <input
-                  value={salaryToSavingsText}
-                  inputMode="decimal"
-                  autoComplete="off"
-                  placeholder="0"
-                  onChange={(e) => typedSalary(e.target.value) && setSalaryToSavingsText(e.target.value)}
+              {salaryOverspent && (
+                <OverspendPick
+                  label={`${salaryCur} overspend`}
+                  picked={salaryOverspend}
+                  pick={setSalaryOverspend}
+                  gapMinor={salaryIgnoredGap}
+                  currency={salaryCur}
                 />
-              </label>
-              {has("close.salary_to_savings") && (
-                <p className="tiny bad">At most {formatMoney(Math.max(0, salaryKept), salaryCur)}.</p>
               )}
-              <LeftoverParts
-                {...partProps(salaryCur, salaryKept - Math.max(0, closeInput.salaryToSavingsMinor ?? 0))}
-              />
-              {has("close.salary_sent") && (
-                <p className="tiny bad">
-                  More than the leftover: at most{" "}
-                  {formatMoney(
-                    Math.max(0, salaryKept - Math.max(0, closeInput.salaryToSavingsMinor ?? 0)),
-                    salaryCur,
-                  )}{" "}
-                  in all.
-                </p>
+              {salaryReallyOver && (
+                <button type="button" className="btn" onClick={() => setHasSalaryMoney(!hasSalaryMoney)}>
+                  {hasSalaryMoney ? "I overspent" : "I still have money in hand"}
+                </button>
               )}
-              <div className="li">
-                <span className="grow">Carried over, not changed</span>
-                <b data-testid="salary-leftover-to-cycle">
-                  {formatMoney(
-                    Math.max(
-                      0,
-                      salaryKept - Math.max(0, closeInput.salaryToSavingsMinor ?? 0) - sentIn(salaryCur),
-                    ),
-                    salaryCur,
+              {!salaryOverspent && (
+                <>
+                  <label className="field">
+                    To {salaryCur} savings
+                    <input
+                      value={salaryToSavingsText}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="0"
+                      onChange={(e) => typedSalary(e.target.value) && setSalaryToSavingsText(e.target.value)}
+                    />
+                  </label>
+                  {has("close.salary_to_savings") && (
+                    <p className="tiny bad">At most {formatMoney(Math.max(0, salaryKept), salaryCur)}.</p>
                   )}
-                </b>
-              </div>
+                  <LeftoverParts
+                    {...partProps(salaryCur, salaryKept - Math.max(0, closeInput.salaryToSavingsMinor ?? 0))}
+                  />
+                  {has("close.salary_sent") && (
+                    <p className="tiny bad">
+                      More than the leftover: at most{" "}
+                      {formatMoney(
+                        Math.max(0, salaryKept - Math.max(0, closeInput.salaryToSavingsMinor ?? 0)),
+                        salaryCur,
+                      )}{" "}
+                      in all.
+                    </p>
+                  )}
+                  <div className="li wrap">
+                    <span className="grow">Carried over, not changed</span>
+                    <b className="lg" data-testid="salary-leftover-to-cycle">
+                      <Money>
+                        {formatMoney(
+                          Math.max(
+                            0,
+                            salaryKept -
+                              Math.max(0, closeInput.salaryToSavingsMinor ?? 0) -
+                              sentIn(salaryCur),
+                          ),
+                          salaryCur,
+                        )}
+                      </Money>
+                    </b>
+                  </div>
+                </>
+              )}
             </>
           ) : (
             salaryLeftover < 0 && (
@@ -827,26 +1003,22 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
         </section>
       )}
 
-      {step === 3 && overspent && (
-        <section className="card stack" aria-label="Overspend">
-          <p>
-            You spent <b data-testid="overspend">{money(-leftover.leftoverMinor)}</b> more than your free
-            money last cycle.
-          </p>
-          <div className="row" role="radiogroup" aria-label="Overspend">
-            {OVERSPEND.map((o) => (
-              <button
-                key={o.choice}
-                type="button"
-                role="radio"
-                aria-checked={overspend === o.choice}
-                className={overspend === o.choice ? "btn pri grow" : "btn grow"}
-                onClick={() => setOverspend(o.choice)}
-              >
-                {o.label}
-              </button>
-            ))}
-          </div>
+      {step === 3 && appOverspent && (
+        <section aria-label="Overspend">
+          <Envelope
+            paper="plum"
+            size="hero"
+            className="step-hero"
+            note={
+              <p className="over">
+                You spent <b data-testid="overspend">{money(-leftover.leftoverMinor)}</b> more than your free
+                money last cycle.
+              </p>
+            }
+          >
+            {inHandField}
+          </Envelope>
+          {!overspent && splitSlip}
         </section>
       )}
 
@@ -861,52 +1033,60 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
             const rest = stillToPayMinor(k);
             const pick = choices[k.id]?.choice;
             return (
-              <section key={k.id} className="card stack" aria-label={k.name}>
-                <div className="li">
-                  <span className="grow">
-                    {k.name}
-                    <span className="tiny mute block">Due {dayLabel(k.dueOn)}</span>
-                  </span>
-                  <b>{money(rest)}</b>
+              <section key={k.id} className="step-slip" aria-label={k.name}>
+                <DayFlap day={k.dueOn} paper={paperOf(k.name)}>
+                  <div className="flap-line">
+                    <span className="grow">
+                      <b>{k.name}</b>
+                      <span className="tiny mute block">Due {dayLabel(k.dueOn)}</span>
+                    </span>
+                    <b>
+                      <Money>{formatMoney(rest, k.currency)}</Money>
+                    </b>
+                  </div>
+                </DayFlap>
+                <div className="card stack">
+                  <div className="row wrap" role="radiogroup" aria-label={`What happened to ${k.name}`}>
+                    {CHOICES.map((c) => (
+                      <button
+                        key={c.choice}
+                        type="button"
+                        role="radio"
+                        aria-checked={pick === c.choice}
+                        className={pick === c.choice ? "btn pri grow" : "btn grow"}
+                        onClick={() =>
+                          setChoices((cs) => ({
+                            ...cs,
+                            [k.id]: { choice: c.choice, newId: cs[k.id]?.newId ?? newId() },
+                          }))
+                        }
+                      >
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                  {pick === "paid" && rest > 0 && paidChoices(k).length > 0 && (
+                    <label className="field">
+                      Paid from
+                      <select
+                        value={paidPlace(k) ?? ""}
+                        onChange={(e) => setPaidPlaces((ps) => ({ ...ps, [k.id]: e.target.value || null }))}
+                      >
+                        {paidChoices(k).map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                        <option value="">No place</option>
+                      </select>
+                    </label>
+                  )}
+                  {pick === "drop" && rest > 0 && (
+                    <p className="tiny mute">
+                      {formatMoney(rest, k.currency)} joins the leftover (next step).
+                    </p>
+                  )}
                 </div>
-                <div className="row" role="radiogroup" aria-label={`What happened to ${k.name}`}>
-                  {CHOICES.map((c) => (
-                    <button
-                      key={c.choice}
-                      type="button"
-                      role="radio"
-                      aria-checked={pick === c.choice}
-                      className={pick === c.choice ? "btn pri grow" : "btn grow"}
-                      onClick={() =>
-                        setChoices((cs) => ({
-                          ...cs,
-                          [k.id]: { choice: c.choice, newId: cs[k.id]?.newId ?? newId() },
-                        }))
-                      }
-                    >
-                      {c.label}
-                    </button>
-                  ))}
-                </div>
-                {pick === "paid" && rest > 0 && paidChoices(k).length > 0 && (
-                  <label className="field">
-                    Paid from
-                    <select
-                      value={paidPlace(k) ?? ""}
-                      onChange={(e) => setPaidPlaces((ps) => ({ ...ps, [k.id]: e.target.value || null }))}
-                    >
-                      {paidChoices(k).map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                      <option value="">No place</option>
-                    </select>
-                  </label>
-                )}
-                {pick === "drop" && rest > 0 && (
-                  <p className="tiny mute">{money(rest)} joins the leftover (next step).</p>
-                )}
               </section>
             );
           })}
@@ -916,7 +1096,7 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
       {step === 4 && rows && (
         <>
           <p className="mute">Filled from your Every cycle list. Change any, remove any, or add more.</p>
-          {rows.length === 0 && <p className="tiny mute">Nothing to fill in yet.</p>}
+          {rows.length === 0 && <p className="env-none">Nothing to fill in yet.</p>}
           <CommitmentsStep
             rows={rows}
             setRows={(f) => setRows((rs) => f(rs ?? []))}
@@ -944,80 +1124,94 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
       )}
 
       {step === 6 && (
-        <section className="card stack">
-          <label className="field">
-            Expected next salary day
-            <input
-              type="date"
-              value={expected}
-              min={addDays(today, 1)}
-              onChange={(e) => setExpected(e.target.value)}
-            />
-            <span className="tiny mute">{dayLabel(expected)} · suggested from your usual pay day.</span>
-          </label>
-          {has("expected_salary_on") && <p className="tiny bad">Pick a day after today.</p>}
-          {two && (
+        <section className="step-slip">
+          <DayFlap day={expected} paper="plum">
             <label className="field">
-              Counting rate ({cur} for 1 {salaryCur})
+              Expected next salary day
               <input
-                inputMode="decimal"
-                autoComplete="off"
-                value={rateText}
-                onChange={(e) => setRateText(e.target.value)}
+                type="date"
+                value={expected}
+                min={addDays(today, 1)}
+                onChange={(e) => setExpected(e.target.value)}
               />
-              <span className="tiny mute">
-                {salaryCur} not changed yet count toward free money at this rate, and {cur} bills are reserved
-                from them at it this cycle. Your last one by default.
-              </span>
-              {rateBad && <span className="tiny bad">Type a plain rate above zero, like 302.50.</span>}
+              <span className="tiny mute">{dayLabel(expected)} · suggested from your usual pay day.</span>
             </label>
+            {has("expected_salary_on") && <p className="tiny bad">Pick a day after today.</p>}
+          </DayFlap>
+          {two && (
+            <div className="card">
+              <label className="field">
+                Counting rate ({cur} for 1 {salaryCur})
+                <input
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={rateText}
+                  onChange={(e) => setRateText(e.target.value)}
+                />
+                <span className="tiny mute">
+                  {salaryCur} not changed yet count toward free money at this rate, and {cur} bills are
+                  reserved from them at it this cycle. Your last one by default.
+                </span>
+                {rateBad && <span className="tiny bad">Type a plain rate above zero, like 302.50.</span>}
+              </label>
+            </div>
           )}
         </section>
       )}
 
       {step === 7 && (
         <>
-          <section className="card" aria-label="Summary">
-            <div className="li">
-              <span className="grow">Salary</span>
-              <b>{formatMoney(input.salaryMinor, salaryCur)}</b>
-            </div>
-            {fromLast !== 0 && (
+          <section aria-label="Summary">
+            <Envelope
+              paper="plum"
+              size="hero"
+              className="step-hero"
+              note={
+                <>
+                  <div className="li">
+                    <span className="grow">Salary</span>
+                    <b>{formatMoney(input.salaryMinor, salaryCur)}</b>
+                  </div>
+                  {fromLast !== 0 && (
+                    <div className="li">
+                      <span className="grow">From last cycle</span>
+                      <b data-testid="salary-day-from-last">{money(fromLast)}</b>
+                    </div>
+                  )}
+                  {goalSends.map((s) => (
+                    <div key={s.key} className="li" data-testid="salary-day-goal-send">
+                      <span className="grow">Sent to {s.name}</span>
+                      <b>−{formatMoney(s.amountMinor, s.currency)}</b>
+                    </div>
+                  ))}
+                  <div className="li">
+                    <span className="grow">Commitments set aside</span>
+                    <b>{money(setAside)}</b>
+                  </div>
+                  <div className="li">
+                    <span className="grow">Pots</span>
+                    <b>{money(potsTotal)}</b>
+                  </div>
+                  <div className="li total">
+                    <span>Free money</span>
+                    <Sum data-testid="salary-day-free">{money(view.today.freeMinor)}</Sum>
+                  </div>
+                </>
+              }
+            >
               <div className="li">
-                <span className="grow">From last cycle</span>
-                <b data-testid="salary-day-from-last">{money(fromLast)}</b>
+                <span className="grow">Days to salary</span>
+                <b>{view.today.daysLeft}</b>
               </div>
-            )}
-            {goalSends.map((s) => (
-              <div key={s.key} className="li" data-testid="salary-day-goal-send">
-                <span className="grow">Sent to {s.name}</span>
-                <b>−{formatMoney(s.amountMinor, s.currency)}</b>
+              <div className="li">
+                <span className="grow">Daily allowance</span>
+                <b data-testid="salary-day-allowance">{money(view.today.allowanceMinor)}</b>
               </div>
-            ))}
-            <div className="li">
-              <span className="grow">Commitments set aside</span>
-              <b>{money(setAside)}</b>
-            </div>
-            <div className="li">
-              <span className="grow">Pots</span>
-              <b>{money(potsTotal)}</b>
-            </div>
-            <div className="li">
-              <span className="grow">Free money</span>
-              <b data-testid="salary-day-free">{money(view.today.freeMinor)}</b>
-            </div>
-            <div className="li">
-              <span className="grow">Days to salary</span>
-              <b>{view.today.daysLeft}</b>
-            </div>
-            <div className="li">
-              <span className="grow">Daily allowance</span>
-              <b data-testid="salary-day-allowance">{money(view.today.allowanceMinor)}</b>
-            </div>
-            <div className="li">
-              <span className="grow">Verdict</span>
-              <VerdictChip verdict={view.today.verdict} currency={cur} />
-            </div>
+              <div className="li">
+                <span className="grow">Verdict</span>
+                <VerdictChip verdict={view.today.verdict} currency={cur} />
+              </div>
+            </Envelope>
           </section>
           {view.gapMinor > 0 && (
             <p className="error" role="alert" data-testid="salary-day-gap">

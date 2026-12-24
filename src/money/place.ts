@@ -165,42 +165,6 @@ export function setAsideTotal(p: SetAsideParts): Minor {
   return p.billsMinor + p.potsMinor + p.cardsMinor + p.savingsMinor;
 }
 
-export type CoverPart = "bills" | "pots" | "cards" | "savings" | "left";
-
-export interface CoverBar {
-  /** Set-aside parts in order, then what is left; each share of the bar, adding up to one. Empty parts left out. */
-  segments: { part: CoverPart; minor: Minor; share: number }[];
-  /** Where the places end on the bar: 1 when they cover it all, less when short. */
-  placesShare: number;
-}
-
-/**
- * The cover bar on Today (spec 10, SAB-114): one currency's places drawn
- * against everything set aside. The bar is as long as the bigger of the two;
- * pieces below zero (a pot spent past its amount, a place below zero) draw
- * nothing. Null while a place has no balance, or when there is nothing to draw.
- */
-export function coverBar(t: PlaceTotal): CoverBar | null {
-  if (t.afterMinor === null) return null;
-  const s = t.setAside;
-  const pieces: [CoverPart, Minor][] = [
-    ["bills", s.billsMinor],
-    ["pots", s.potsMinor],
-    ["cards", s.cardsMinor],
-    ["savings", s.savingsMinor],
-  ];
-  const held = Math.max(0, t.totalMinor);
-  const drawn = pieces.filter(([, m]) => m > 0);
-  const setAside = drawn.reduce((sum, [, m]) => sum + m, 0);
-  if (held > setAside) drawn.push(["left", held - setAside]);
-  const scale = Math.max(held, setAside);
-  if (scale === 0) return null;
-  return {
-    segments: drawn.map(([part, minor]) => ({ part, minor, share: minor / scale })),
-    placesShare: held / scale,
-  };
-}
-
 /**
  * The part of free money held in one currency (spec 6, 8): what can be spent
  * out of that currency's places. With one currency it is free money. With two,
@@ -320,6 +284,72 @@ export function savingsNotInPlacesMinor(
   return Math.max(0, Math.min(mine.setAside.savingsMinor, missing));
 }
 
+/** What every screen says about one currency's places (spec 6, SAB-151). */
+export interface PlacesSay {
+  currency: string;
+  /** A place in use, of either currency, has no balance yet: every amount is zero and `leftMinor` null. */
+  unset: boolean;
+  /** To find: what the app counts past what the places hold. The one amount that leads. */
+  gapMinor: Minor;
+  /** What the places hold past what the app counts: income not entered. */
+  moreMinor: Minor;
+  /** The part of the gap that is savings (`savingsNotInPlacesMinor`): never more than the gap. */
+  savingsMinor: Minor;
+  /** What the places hold past everything set aside and `keptMinor`, zero when short. */
+  leftMinor: Minor | null;
+  /** Dollars the places hold that are kept for rupees short (spec 8): not left over. Zero for the spending currency. */
+  keptMinor: Minor;
+  /** How much of what is set aside the places do not hold. */
+  shortMinor: Minor;
+  /** Short with no gap, and dollars kept for it cover it all (spec 8): how many. Null otherwise. */
+  dollarsMinor: Minor | null;
+  /** Dollars missing while the rupee places hold more: likely changed and not entered. */
+  likelyChanged: boolean;
+}
+
+/**
+ * The one gap (spec 6, SAB-151): Today, Savings and Where my money is all say this, so their amounts agree.
+ * It adds no rule: the difference leads, the savings missing are a part of it, and money short without a gap
+ * is an overspend the app knows of (or rupees still to come from the dollars). `totals` from `placesView`.
+ */
+export function placesSay(totals: PlaceTotal[], entries: CycleEntries): PlacesSay[] {
+  const unset = totals.some((t) => t.differenceMinor === null);
+  const reserved = reservedForRupees(entries);
+  return totals.map((t) => {
+    const difference = unset ? 0 : (t.differenceMinor ?? 0);
+    const after = unset ? null : t.afterMinor;
+    const gapMinor = Math.max(0, -difference);
+    const shortMinor = Math.max(0, -(after ?? 0));
+    const others = totals.filter((o) => o !== t);
+    const keptMinor =
+      t.currency !== entries.spendingCurrency && others.some((o) => (o.afterMinor ?? 0) < 0)
+        ? Math.min(Math.max(0, after ?? 0), reserved?.dollarsMinor ?? 0)
+        : 0;
+    const covered =
+      t.currency === entries.spendingCurrency &&
+      gapMinor === 0 &&
+      shortMinor > 0 &&
+      reserved !== null &&
+      reserved.rupeesMinor >= shortMinor &&
+      others.every((o) => (o.afterMinor ?? 0) >= reserved.dollarsMinor);
+    return {
+      currency: t.currency,
+      unset,
+      gapMinor,
+      moreMinor: Math.max(0, difference),
+      savingsMinor: savingsNotInPlacesMinor(totals, t.currency, entries),
+      leftMinor: after === null ? null : Math.max(0, after - keptMinor),
+      keptMinor,
+      shortMinor,
+      dollarsMinor: covered ? reserved.dollarsMinor : null,
+      likelyChanged:
+        t.currency !== entries.spendingCurrency &&
+        gapMinor > 0 &&
+        others.some((o) => (o.differenceMinor ?? 0) > 0),
+    };
+  });
+}
+
 /** One place in use, as Where my money is shows it (spec 6). */
 export interface PlaceLine<P> {
   place: P;
@@ -358,14 +388,24 @@ export interface PlaceTotal {
  * Salary day step 3 (spec 6): what "actually have in hand" starts on, from the
  * places. The leftover moved by the difference between the places and what the
  * app counts (less in the places: spends never entered; more: money never
- * entered), never below zero. Null (the leftover stands) when they match, when
- * the currency has no place or a place with no balance yet, or on an overspend.
+ * entered). Below zero it is really an overspend, by that much, whichever the app
+ * counted (SAB-167, SAB-169). Null (the leftover stands) when they match, or when
+ * the currency has no place or a place with no balance yet.
  */
 export function inHandFromPlaces(leftoverMinor: Minor, total: PlaceTotal | undefined): Minor | null {
-  if (leftoverMinor < 0 || !total || total.differenceMinor === null || total.differenceMinor === 0) {
-    return null;
-  }
-  return Math.max(0, leftoverMinor + total.differenceMinor);
+  if (!total || total.differenceMinor === null || total.differenceMinor === 0) return null;
+  return leftoverMinor + total.differenceMinor;
+}
+
+/**
+ * Salary day step 3, an overspend ignored (SAB-167): how much more the new cycle
+ * will count than the places hold (below zero: less). Ignoring brings nothing
+ * in, though the money is gone from the places. Null when they can't tell.
+ */
+export function ignoredGapMinor(leftoverMinor: Minor, total: PlaceTotal | undefined): Minor | null {
+  if (!total || total.differenceMinor === null) return null;
+  // Not `-(…)`: that would make a zero gap -0.
+  return 0 - (leftoverMinor + total.differenceMinor);
 }
 
 export interface PlacesView<P> {

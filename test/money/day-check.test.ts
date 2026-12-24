@@ -83,13 +83,13 @@ describe("dayCheck", () => {
           at: null,
           amountMinor: 300_00,
           currency: "LKR",
-          note: "Dilka",
+          note: "Bruno",
         },
       ],
     );
     const by = Object.fromEntries(out.rows.map((r) => [r.eventId ?? r.entryId, r]));
     expect(by.e1?.state).toBe("missing");
-    expect(by.e2).toMatchObject({ state: "recorded", recordedIn: "Setaside: lent to Dilka" });
+    expect(by.e2).toMatchObject({ state: "recorded", recordedIn: "Setaside: lent to Bruno" });
     expect(by.s1?.state).toBe("recorded");
   });
 

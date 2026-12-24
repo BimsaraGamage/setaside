@@ -85,7 +85,7 @@ After the first deploy, check in the Cloudflare dashboard that **preview URLs ar
 
 ## Phone reminders
 
-Phone notifications (spec 12) need a VAPID key pair as two more Worker secrets. Without them the app works the same, except Settings says phone alerts aren't set up and reminders only show at the top of Today.
+Phone notifications (spec 12) need a VAPID key pair as two more Worker secrets. Without them the app works the same, except Settings says phone alerts aren't set up and reminders only show on Today.
 
 1. Make the key pair on your computer (keep the private key to yourself):
 

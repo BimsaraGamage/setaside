@@ -156,8 +156,11 @@ export function moveOn(screen: string) {
 /** "← Back": to the screen the user came from inside the app, else to `parent` (a screen, without "#"). */
 export function BackLink({ parent }: { parent: string }) {
   return (
-    <a className="btn ghost link back" href={`#${backTo(parent)}`}>
-      ← Back
+    <a className="btn ghost link back" href={`#${backTo(parent)}`} aria-label="← Back">
+      <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M14 6l-6 6 6 6" />
+      </svg>
+      Back
     </a>
   );
 }

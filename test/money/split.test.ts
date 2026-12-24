@@ -18,16 +18,16 @@ import {
 
 const ctx = { cycleStartedOn: "2026-11-25", today: "2026-12-04" };
 
-/** The drinks night food: Rs 8,092.59 shared three ways, paid by me. */
+/** A drinks night food: Rs 8,100.39 shared three ways, paid by me. */
 const paidByMe: SplitInput = {
   what: "Drinks night food",
   on: "2026-12-03",
-  totalMinor: 809_259,
-  myShareMinor: 269_755,
+  totalMinor: 810_039,
+  myShareMinor: 270_015,
   paidBy: { kind: "me" },
   shares: [
-    { personName: "Janith", amountMinor: 269_752, backBy: "2026-12-26" },
-    { personName: "Niyomal", amountMinor: 269_752, backBy: "2026-12-26" },
+    { personName: "Elena", amountMinor: 270_012, backBy: "2026-12-26" },
+    { personName: "Marco", amountMinor: 270_012, backBy: "2026-12-26" },
   ],
 };
 
@@ -36,14 +36,14 @@ const paidByOther: SplitInput = {
   on: "2026-12-03",
   totalMinor: 1_200_000,
   myShareMinor: 300_000,
-  paidBy: { kind: "other", personName: "Shameera", backBy: "2026-12-10" },
+  paidBy: { kind: "other", personName: "Priya", backBy: "2026-12-10" },
   shares: [],
 };
 
 describe("equal shares (SAB-91)", () => {
   it("everyone gets the same; what does not divide goes to me, so it always adds up", () => {
-    expect(equalShares(809_260, 3)).toEqual([269_754, 269_753, 269_753]);
-    expect(equalShares(1_888_270, 7).reduce((t, n) => t + n, 0)).toBe(1_888_270);
+    expect(equalShares(810_040, 3)).toEqual([270_014, 270_013, 270_013]);
+    expect(equalShares(1_830_210, 7).reduce((t, n) => t + n, 0)).toBe(1_830_210);
     expect(equalShares(900, 3)).toEqual([300, 300, 300]);
   });
 
@@ -56,8 +56,8 @@ describe("equal shares (SAB-91)", () => {
 describe("what is left to place (SAB-91)", () => {
   it("the total less my share and the others'", () => {
     expect(splitLeftMinor(paidByMe)).toBe(0);
-    expect(splitLeftMinor({ ...paidByMe, myShareMinor: 100_000 })).toBe(169_755);
-    expect(splitLeftMinor({ ...paidByMe, myShareMinor: 300_000 })).toBe(-30_245);
+    expect(splitLeftMinor({ ...paidByMe, myShareMinor: 100_000 })).toBe(170_015);
+    expect(splitLeftMinor({ ...paidByMe, myShareMinor: 300_000 })).toBe(-29_985);
   });
 });
 
@@ -71,16 +71,16 @@ describe("checking a split (SAB-91)", () => {
   });
 
   it("my share may be nothing when I paid but had none", () => {
-    const s = { ...paidByMe, myShareMinor: 0, totalMinor: 539_504 };
+    const s = { ...paidByMe, myShareMinor: 0, totalMinor: 540_024 };
     expect(checkSplit(s, ctx)).toEqual([]);
     expect(splitEntries(s).spend).toBeNull();
   });
 
   it("paid by me needs someone to share with, each with a name and an amount", () => {
-    expect(checkSplit({ ...paidByMe, shares: [], myShareMinor: 809_259 }, ctx)).toEqual(["shares"]);
-    const noName = { ...paidByMe, shares: [{ personName: " ", amountMinor: 539_504, backBy: null }] };
+    expect(checkSplit({ ...paidByMe, shares: [], myShareMinor: 810_039 }, ctx)).toEqual(["shares"]);
+    const noName = { ...paidByMe, shares: [{ personName: " ", amountMinor: 540_024, backBy: null }] };
     expect(checkSplit(noName, ctx)).toEqual(["share"]);
-    const zero = { ...paidByMe, shares: [{ personName: "Janith", amountMinor: 0, backBy: null }] };
+    const zero = { ...paidByMe, shares: [{ personName: "Elena", amountMinor: 0, backBy: null }] };
     expect(checkSplit(zero, ctx)).toContain("share");
   });
 
@@ -116,7 +116,7 @@ describe("checking a split (SAB-91)", () => {
   it("someone else paid needs a back-by date: its payback is what takes my share out of free money", () => {
     const noDate = {
       ...paidByOther,
-      paidBy: { kind: "other" as const, personName: "Shameera", backBy: null },
+      paidBy: { kind: "other" as const, personName: "Priya", backBy: null },
     };
     expect(checkSplit(noDate, ctx)).toEqual(["back_by"]);
   });
@@ -141,26 +141,26 @@ describe("what a split saves and what it does to free money (SAB-91)", () => {
 
   it("paid by me: my share is a spend and each other person's share is money lent", () => {
     const e = splitEntries(paidByMe);
-    expect(e.spend).toEqual({ amountMinor: 269_755, note: "Drinks night food" });
+    expect(e.spend).toEqual({ amountMinor: 270_015, note: "Drinks night food" });
     expect(e.lent.map((l) => [l.personName, l.amountMinor, l.backBy])).toEqual([
-      ["Janith", 269_752, "2026-12-26"],
-      ["Niyomal", 269_752, "2026-12-26"],
+      ["Elena", 270_012, "2026-12-26"],
+      ["Marco", 270_012, "2026-12-26"],
     ]);
     expect(e.borrowed).toEqual([]);
     // Free money drops by the whole bill now.
     const after = freeMoney({
       ...base,
-      spends: [{ spentOn: "2026-12-03", currency: "LKR", amountMinor: 269_755 }],
+      spends: [{ spentOn: "2026-12-03", currency: "LKR", amountMinor: 270_015 }],
       lent: e.lent.map((l) => ({ currency: "LKR", amountMinor: l.amountMinor })),
     });
-    expect(after).toBe(30_000_000 - 809_259);
+    expect(after).toBe(30_000_000 - 810_039);
   });
 
   it("someone else paid: only my share, as a spend, and I owe it to the payer", () => {
     const e = splitEntries(paidByOther);
     expect(e.spend).toEqual({ amountMinor: 300_000, note: "Bottles" });
     expect(e.lent).toEqual([]);
-    expect(e.borrowed).toEqual([{ personName: "Shameera", amountMinor: 300_000, backBy: "2026-12-10" }]);
+    expect(e.borrowed).toEqual([{ personName: "Priya", amountMinor: 300_000, backBy: "2026-12-10" }]);
     // The borrowed money came in as the spend; the payback sets my share aside: free money drops by my share.
     const after = freeMoney({
       ...base,
@@ -184,7 +184,7 @@ describe("what a split saves and what it does to free money (SAB-91)", () => {
 });
 
 describe("a back-by date on money lent (SAB-91)", () => {
-  const lend = { personName: "Janith", direction: "lent", currency: "LKR", amountMinor: 100_000 };
+  const lend = { personName: "Elena", direction: "lent", currency: "LKR", amountMinor: 100_000 };
   const c = { spendingCurrency: "LKR", cycleStartedOn: "2026-11-25" };
 
   it("is optional, in this cycle or later", () => {
@@ -199,12 +199,12 @@ describe("a back-by date on money lent (SAB-91)", () => {
 });
 
 describe("money lent not back by its date (SAB-91: like a late payback)", () => {
-  const janith = {
+  const elena = {
     id: "p1",
-    personName: "Janith",
+    personName: "Elena",
     direction: "lent" as const,
     currency: "LKR",
-    amountMinor: 269_752,
+    amountMinor: 270_012,
     backMinor: 0,
     settledOn: null,
     backBy: "2026-11-10",
@@ -225,7 +225,7 @@ describe("money lent not back by its date (SAB-91: like a late payback)", () => 
     ],
     spends: [],
   };
-  const run = (people: (typeof janith)[], today = "2026-11-10", settings = DEFAULT_REMINDERS) =>
+  const run = (people: (typeof elena)[], today = "2026-11-10", settings = DEFAULT_REMINDERS) =>
     reminders({
       entries: { ...entries, dayChoices: [{ dayOn: today, choice: "spread" }] },
       commitments: [],
@@ -237,32 +237,32 @@ describe("money lent not back by its date (SAB-91: like a late payback)", () => 
     }).filter((r) => r.kind === "back_late");
 
   it("reminds from the back-by day, with what is still owed, and says how late", () => {
-    const today = run([{ ...janith, backMinor: 69_752 }]);
+    const today = run([{ ...elena, backMinor: 70_012 }]);
     expect(today).toEqual([
       {
         kind: "back_late",
         id: "p1",
-        personName: "Janith",
+        personName: "Elena",
         backBy: "2026-11-10",
         lateDays: 0,
         owedMinor: 200_000,
         currency: "LKR",
       },
     ]);
-    expect(reminderText(today[0] as Reminder)).toBe("Janith owes Rs 2,000 · back by today");
-    const late = run([janith], "2026-11-12");
-    expect(reminderText(late[0] as Reminder)).toBe("Janith owes Rs 2,697.52 · back by 10 Nov, 2 days late");
+    expect(reminderText(today[0] as Reminder)).toBe("Elena owes Rs 2,000 · back by today");
+    const late = run([elena], "2026-11-12");
+    expect(reminderText(late[0] as Reminder)).toBe("Elena owes Rs 2,700.12 · back by 10 Nov, 2 days late");
   });
 
   it("not before the date, not once back or settled, not on money borrowed or with no date", () => {
-    expect(run([{ ...janith, backBy: "2026-11-11" }])).toEqual([]);
-    expect(run([{ ...janith, backMinor: 269_752 }])).toEqual([]);
-    expect(run([{ ...janith, settledOn: "2026-11-09" as never }])).toEqual([]);
-    expect(run([{ ...janith, direction: "borrowed" as never }])).toEqual([]);
-    expect(run([{ ...janith, backBy: null as never }])).toEqual([]);
+    expect(run([{ ...elena, backBy: "2026-11-11" }])).toEqual([]);
+    expect(run([{ ...elena, backMinor: 270_012 }])).toEqual([]);
+    expect(run([{ ...elena, settledOn: "2026-11-09" as never }])).toEqual([]);
+    expect(run([{ ...elena, direction: "borrowed" as never }])).toEqual([]);
+    expect(run([{ ...elena, backBy: null as never }])).toEqual([]);
   });
 
   it("goes with the bill due today / overdue switch", () => {
-    expect(run([janith], "2026-11-10", { ...DEFAULT_REMINDERS, dueToday: false })).toEqual([]);
+    expect(run([elena], "2026-11-10", { ...DEFAULT_REMINDERS, dueToday: false })).toEqual([]);
   });
 });

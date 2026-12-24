@@ -95,7 +95,7 @@ test("move a goal's share to savings: its progress grows and it can no longer be
   // Plan: the share says which goal it is for, has no Bill/Savings switch and no Every cycle; Move it.
   await page.getByRole("link", { name: "← Back" }).click();
   await tabs.getByRole("link", { name: "Plan" }).click();
-  await page.getByRole("link", { name: /Laptop Rs 0 of Rs 300,000/ }).click();
+  await page.getByRole("link", { name: /Laptop [A-Z][a-z]{2} Rs 0 of Rs 300,000/ }).click();
   await expect(page.getByTestId("goal-share-note")).toContainText("This cycle's share of Laptop");
   await expect(page.getByRole("group", { name: "Kind" })).toHaveCount(0);
   await expect(page.getByText("Every cycle")).toHaveCount(0);
@@ -531,7 +531,7 @@ test("changing and deleting an income goals count on: which goal, several, and o
 test("deleting a savings set-aside whose move a goal counts on asks first", async ({ page }) => {
   await signInFreshToToday(page);
   const c = { id: crypto.randomUUID(), kind: "savings", name: "Rainy day", plannedMinor: 1_000_000 };
-  const dueOn = new Date().toISOString().slice(0, 10);
+  const dueOn = new Date().toLocaleDateString("sv");
   expect((await page.request.post("/api/commitments", { data: { ...c, dueOn } })).ok()).toBe(true);
   const move = { id: crypto.randomUUID(), amountMinor: 1_000_000, paidOn: dueOn };
   expect((await page.request.post(`/api/commitments/${c.id}/payments`, { data: move })).ok()).toBe(true);
@@ -565,7 +565,7 @@ test("a goal's share moved and spent since: deleting the move opens the goal, wh
     share,
   };
   expect((await page.request.post("/api/savings-goals", { data: goal })).ok()).toBe(true);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString("sv");
   const move = { id: crypto.randomUUID(), amountMinor: 2_000_000, paidOn: today };
   expect((await page.request.post(`/api/commitments/${share.id}/payments`, { data: move })).ok()).toBe(true);
   const spend = {
@@ -620,7 +620,7 @@ test("a goal's share moved and spent since: deleting the move opens the goal, wh
 test("Undo salary day asks when a goal counts on the leftover saved that day", async ({ page }) => {
   await signInFreshToToday(page);
   const { Laptop } = await savingsAndGoals(page, 1_000_000, { Laptop: 1_000_000 });
-  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString("sv");
   const salaryDay = {
     cycleId: crypto.randomUUID(),
     incomeId: crypto.randomUUID(),
@@ -686,21 +686,22 @@ test("savings the places do not hold: said on both screens, lowered from a goal,
 
   // Free money Rs 90,000 and savings Rs 120,000. Rs 90,000 missing could all be spends not entered.
   await setPlace(page, "Bank", "120,000");
-  await expect(page.getByTestId("places-difference-LKR")).toContainText("Rs 90,000 less than the app counts");
+  await expect(page.getByTestId("places-difference-LKR")).toHaveText("Rs 90,000 to find");
   await expect(missing).toHaveCount(0);
 
   // Rs 50,000 less: that much is savings. Where my money is leads to the place to check.
-  await page.getByRole("link", { name: /Bank/ }).click();
+  await page.getByRole("link", { name: "Check Bank" }).click();
   await page.getByLabel("It holds now (LKR)").fill("70000");
   await page.getByRole("button", { name: "Set balance" }).click();
   await expect(page.getByTestId("place-balance")).toHaveText("Rs 70,000");
   await page.goto("/#Places");
   await expect(missing).toContainText("Rs 50,000 of your Rs 120,000 savings is not in your places.");
-  await expect(missing).toContainText("Your place's balance was set");
-  // Only the card says what is missing from savings: the count below can also hold an overspend.
-  await expect(page.getByTestId("places-cover-LKR")).toContainText("is Rs 50,000 short once savings count");
-  await expect(page.getByText(/of savings is not in your places/)).toHaveCount(0);
-  await missing.getByRole("link", { name: "Check Bank" }).click();
+  // It is a part of the one gap, said once (SAB-151).
+  await expect(page.getByTestId("places-difference-LKR")).toHaveText("Rs 140,000 to find");
+  const gap = page.getByTestId("places-gap-LKR");
+  await expect(gap).toContainText("Bank's balance was set");
+  await expect(page.getByText(/savings is not in your places/)).toHaveCount(1);
+  await gap.getByRole("link", { name: "Check Bank" }).click();
   await expect(page.getByTestId("place-balance")).toHaveText("Rs 70,000");
 
   // Savings says it too; Rs 20,000 of it is a goal's, so it waits for a pick.
@@ -752,4 +753,32 @@ test("savings missing past what one goal has: lowered in two goes; Check my plac
   await page.getByRole("button", { name: "Undo" }).click();
   await missing.getByRole("link", { name: "Check my places" }).click();
   await expect(page.getByRole("heading", { name: "Where my money is" })).toBeVisible();
+});
+
+test("a goal's envelope: 99% until all of it is there, Behind on a slip under it", async ({ page }) => {
+  await signInFreshToToday(page);
+  const put = { id: crypto.randomUUID(), kind: "put_in", amountMinor: 10_000_000 };
+  expect((await page.request.post("/api/savings-movements", { data: put })).ok()).toBe(true);
+  const add = async (name: string, startMinor: number, share?: number) => {
+    const goal = {
+      id: crypto.randomUUID(),
+      name,
+      targetMinor: 3_000_000,
+      byOn: "2999-07-01",
+      startMinor,
+      ...(share ? { share: { id: crypto.randomUUID(), plannedMinor: share } } : {}),
+    };
+    expect((await page.request.post("/api/savings-goals", { data: goal })).ok()).toBe(true);
+  };
+  await add("Dentist", 3_000_000);
+  await add("Laptop", 2_999_900);
+  await add("Bicycle", 600_000, 100);
+  await page.goto("/#Savings");
+  await page.reload();
+  await expect(page.getByRole("meter", { name: "Dentist saved" })).toHaveText("100%");
+  await expect(page.getByRole("meter", { name: "Laptop saved" })).toHaveText("99%");
+  const bicycle = page.getByTestId("goal").filter({ hasText: "Bicycle" });
+  await expect(bicycle.getByRole("link")).toContainText("By 1 Jul 2999");
+  await expect(bicycle.getByRole("link")).not.toContainText("Behind");
+  await expect(bicycle).toContainText("Behind:");
 });

@@ -18,7 +18,7 @@ Working terms from charting (2026-11-10), sharpened by tickets 04, 11, 08 and 10
 - **Free before goals**: free money plus this cycle's goal shares still to move: what would be free with nothing put into goals. Not money to spend; what is already saved in goals is not in it.
 - **Spend**: one purchase, entered by hand. It reduces free money unless the user assigns it to a pot.
 - **Leftover**: what is unspent when a pay cycle ends: free money, unused pot money, and the money of dropped commitments. On salary day the user splits it between savings, things they pick (a goal, bill or pot) and the new pay cycle.
-- **Overspend**: the amount spent beyond free money when a pay cycle ends. On salary day the user chooses to take it from the new pay cycle or ignore it.
+- **Overspend**: the amount spent beyond free money when a pay cycle ends. On salary day the user can correct it to what was really overspent, then chooses to take it from the new pay cycle or ignore it.
 - **Prepayment**: a cost paid for a long period up front (a year of gym). Funded from savings, a commitment in each later pay cycle pays the savings back; funded by an instalment plan, its payments are the commitments.
 - **Daily allowance**: free money at the start of the day divided over the days left in the pay cycle (today included, up to the day before the expected salary day). Fixed for the day: spends show against it and change the following days; new money or changed commitments update it at once.
 - **Underspend**: the part of a day's allowance not spent. Next day the user chooses: spread it over the days left, or add it all to that day.
@@ -42,8 +42,10 @@ Working terms from charting (2026-11-10), sharpened by tickets 04, 11, 08 and 10
 - **Prepayment saving**: what paying a long period up front saved, against the normal monthly price the user typed, after any instalment interest.
 - **Card balance**: what is owed on one credit card: card spends add to it, card payments take it down. Its money is held, not part of free money or the leftover.
 - **Place**: somewhere the user's money sits: a bank account or cash in hand, in one currency. Its balance is what the user last typed (Set balance), moved by the entries saved since that name it (money paid from it, money that landed in it, Move money). For spending or Kept aside. Avoid: account (that is the person's sign-in account), wallet.
+- **To find** (also: the gap): how much less the places of a currency hold than the app counts there. Mostly spends not entered; the part past free money is savings. Not the same as **short**: more set aside than there is, with nothing missing. Avoid: missing, difference.
 - **Can spend** (of a place): the part of a place's balance that is free money; free money is shared out to For spending places first.
 - **Person debt**: money lent to or borrowed from a person (not a bank). Lent money lowers free money and is split like extra income when paid back; borrowed money is added like extra income and paid back by a commitment.
+- **Person** (on People): the person debts under exactly the same name, shown as one row with the total still owed each way. Two spellings become one person only when the user says so. Avoid: contact, friend.
 - **Back by**: the day money lent should be back; from then a reminder says who still owes it.
 - **Split a bill**: one step that records a shared bill: my share as a spend, and each other person's share as money lent (paid by me) or my share as money owed to the payer (someone else paid). Avoid: group expense.
 - **Reminder**: a message from the app about something that needs attention: a commitment due soon, due today or overdue, money lent not back by its date, a verdict turning Tight or Runs out, a late salary, a question waiting, or spends not yet logged today. Shown as a phone notification when the user has turned alerts on, and always in the app.

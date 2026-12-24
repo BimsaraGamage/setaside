@@ -24,6 +24,8 @@ export interface NextCyclePreview {
   items: NextCycleItem[];
   /** Per group, counted in the spending currency (the salary currency's at the counting rate). */
   groups: Record<NextCycleGroup, Minor>;
+  /** What each goal's shares need (by goal id), in the goal's own currency (SAB-153). */
+  goalShares: Record<string, Minor>;
   /** All set-asides, counted in the spending currency. */
   totalMinor: Minor;
   /** This cycle's salary, counted in the spending currency; null when none came yet (first cycle). */
@@ -43,15 +45,7 @@ const GROUP: Record<string, NextCycleGroup> = {
   plan_payment: "plans",
 };
 
-/**
- * Next cycle preview (spec 6): what salary day would set aside if it came on the
- * expected day and this cycle's open commitments were paid as planned. The same
- * rows salary day's step 4 fills (coming-up commitments, active Every cycle ones,
- * prepayment paybacks, plan payments) plus the pots in use at their usual amounts,
- * against this cycle's salary. Card bills are left out: their money is already held
- * (spec 9), as in the salary-day gap.
- */
-export function nextCyclePreview(a: {
+export interface NextCycleInput {
   spendingCurrency: string;
   salaryCurrency?: string;
   countingRate?: Rate | null;
@@ -66,7 +60,17 @@ export function nextCyclePreview(a: {
   plans: PlanEntry[];
   /** Savings goals (SAB-68): each live one's fair share counts under Savings. */
   goals?: SavingsGoalEntry[];
-}): NextCyclePreview {
+}
+
+/**
+ * Next cycle preview (spec 6): what salary day would set aside if it came on the
+ * expected day and this cycle's open commitments were paid as planned. The same
+ * rows salary day's step 4 fills (coming-up commitments, active Every cycle ones,
+ * prepayment paybacks, plan payments) plus the pots in use at their usual amounts,
+ * against this cycle's salary. Card bills are left out: their money is already held
+ * (spec 9), as in the salary-day gap.
+ */
+export function nextCyclePreview(a: NextCycleInput): NextCyclePreview {
   const startsOn = a.expectedSalaryOn;
   const open = a.commitments.filter((c) => c.state === "open");
   const comingUp: ComingUpEntry[] = open
@@ -100,6 +104,7 @@ export function nextCyclePreview(a: {
   const plans = a.plans.map((p) => ({ ...p, paidMinor: p.paidMinor + (planPaid[p.id] ?? 0) }));
   const nextSalaryOn = suggestSalaryDay(startsOn, a.usualPayDay);
 
+  const goalShares: Record<string, Minor> = {};
   const items: NextCycleItem[] = [
     ...[
       ...drafts,
@@ -114,6 +119,7 @@ export function nextCyclePreview(a: {
       const group = GROUP[d.kind];
       // Money kept for it this cycle comes with it (SAB-100): only the rest is the next salary's.
       const minor = d.plannedMinor - ("keptMinor" in d ? (d.keptMinor ?? 0) : 0);
+      if (minor > 0) add(goalShares, "goalId" in d ? d.goalId : null, minor);
       return group && minor > 0 ? [{ group, name: d.name, currency: d.currency, minor }] : [];
     }),
     ...a.pots
@@ -142,6 +148,7 @@ export function nextCyclePreview(a: {
     startsOn,
     items,
     groups,
+    goalShares,
     totalMinor,
     salaryMinor,
     freeMinor: salaryMinor === null ? null : salaryMinor - totalMinor,

@@ -1,13 +1,15 @@
-import { combinedSavingsMinor, formatMoney, hasNoAmount } from "../money";
+import { combinedSavingsMinor, formatMoney, hasNoAmount, type PaymentMade, paymentsMade } from "../money";
 import { MoneyCards } from "./Cards";
 import { currencyContext } from "./CurrencyChoice";
-import { dayLabel, type Ready, type Spend, useToday } from "./data";
+import { type Commitment, dayLabel, type Pot, type Ready, type Spend, useToday } from "./data";
 import { MoneyIncomeRow } from "./Incomes";
 import { BackLink } from "./nav";
+import { Money as Amount, Envelope, paperOf } from "./Paper";
+import { PaidSum, PaymentRows } from "./PaymentsMade";
 import { MoneyPeople } from "./People";
 import { MoneyPlacesRow } from "./Places";
 import { MoneyPlans } from "./Plans";
-import { PotRow } from "./Pots";
+import { leftLine } from "./Pots";
 
 /** The pot a spend came from, by name; none for free money. */
 export function potName(data: Pick<Ready, "pots">, s: Spend): string | undefined {
@@ -60,56 +62,71 @@ export function SpendRow({
         {tags.length > 0 && <span className="tiny mute block">{tags.join(" · ")}</span>}
       </span>
       <span className="when">
-        <b>{hasNoAmount(spend) ? "No amount" : formatMoney(spend.amountMinor, spend.currency)}</b>
+        <b>
+          {hasNoAmount(spend) ? (
+            "No amount"
+          ) : (
+            <Amount>{formatMoney(spend.amountMinor, spend.currency)}</Amount>
+          )}
+        </b>
         {when && <span className="tiny mute block">{when}</span>}
       </span>
     </button>
   );
 }
 
-/** Money (spec 10): Spends, Savings, Where my money is (ticket SAB-50), Change dollars (two currencies), Income (SAB-90), Add income, cards (item 18), plans (item 19), People (item 20). */
+/** Money (spec 10): Spends, Savings, Where my money is (ticket SAB-50), Income (SAB-90), Change dollars (two currencies), Add income, cards (item 18), plans (item 19), People (item 20). */
 export function Money({ data }: { data: Ready }) {
   const n = data.spends.length;
+  const paid = paymentsMade(data.commitments).length;
   const cur = data.settings.spendingCurrency;
   return (
     <>
       <h1>Money</h1>
-      <section className="card">
-        <a className="li tap link" href="#Spends">
-          <span className="grow">Spends</span>
-          <span className="small mute">{n} this cycle ›</span>
-        </a>
-        <a className="li tap link" href="#Savings">
-          <span className="grow">Savings</span>
-          <span className="small mute" data-testid="money-savings">
-            {formatMoney(
-              combinedSavingsMinor(data.savings, {
-                ...currencyContext(data),
-                countingRate: data.settings.countingRate,
-              }),
-              cur,
-            )}{" "}
-            ›
-          </span>
-        </a>
-        <MoneyPlacesRow data={data} />
-        {data.settings.salaryCurrency !== cur && (
-          <a className="li tap link" href="#ChangeDollars">
-            <span className="grow">Change {data.settings.salaryCurrency}</span>
-            <span className="small mute">
-              {data.conversions.length ? `${data.conversions.length} this cycle ` : ""}›
+      <div className="money-tab stack">
+        <div className="pile">
+          <a className="env-row paper rose link" href="#Spends">
+            <span className="grow">Spends</span>
+            <span className="when">
+              <b className="small">{n} this cycle</b>
+              {paid > 0 && (
+                <span className="tiny mute block">
+                  {paid} {paid === 1 ? "bill payment" : "bill payments"}
+                </span>
+              )}
             </span>
           </a>
-        )}
-        <MoneyIncomeRow data={data} />
-        <a className="li tap link" href="#AddIncome">
-          <span className="grow">Add income</span>
-          <span className="small mute">›</span>
-        </a>
-      </section>
-      <MoneyCards data={data} />
-      <MoneyPlans data={data} />
-      <MoneyPeople data={data} />
+          <a className="env-row paper leaf link" href="#Savings">
+            <span className="grow">Savings</span>
+            <b className="lg" data-testid="money-savings">
+              <Amount>
+                {formatMoney(
+                  combinedSavingsMinor(data.savings, {
+                    ...currencyContext(data),
+                    countingRate: data.settings.countingRate,
+                  }),
+                  cur,
+                )}
+              </Amount>
+            </b>
+          </a>
+          <MoneyPlacesRow data={data} />
+          <MoneyIncomeRow data={data} />
+        </div>
+        <div className="row wrap">
+          {data.settings.salaryCurrency !== cur && (
+            <a className="btn link wide grow" href="#ChangeDollars">
+              Change {data.settings.salaryCurrency}
+            </a>
+          )}
+          <a className="btn link wide grow" href="#AddIncome">
+            Add income
+          </a>
+        </div>
+        <MoneyCards data={data} />
+        <MoneyPlans data={data} />
+        <MoneyPeople data={data} />
+      </div>
     </>
   );
 }
@@ -137,6 +154,29 @@ function SpendsViews({ byPot }: { byPot: boolean }) {
 function newestFirst(a: Spend, b: Spend): number {
   if (a.spentOn !== b.spentOn) return a.spentOn < b.spentOn ? 1 : -1;
   return (b.spentAt ?? "").localeCompare(a.spentAt ?? "");
+}
+
+/** A pot over its spends: an envelope that opens the pot, what is left on its note. One not in use is only its name. */
+function PotLid({ pot, spends }: { pot: Pot; spends: Spend[] }) {
+  if (pot.archived) {
+    return (
+      <Envelope paper={paperOf(pot.name)} up={0} note="Not in use">
+        <h3>{pot.name}</h3>
+      </Envelope>
+    );
+  }
+  const line = leftLine(pot, spends);
+  return (
+    <Envelope
+      paper={paperOf(pot.name)}
+      up={line.over ? 0 : 1 - line.used}
+      href={`#Pot/${pot.id}`}
+      data-testid="pot"
+      note={<b className={line.over ? "bad" : undefined}>{line.text}</b>}
+    >
+      <h3 data-testid="pot-name">{pot.name}</h3>
+    </Envelope>
+  );
 }
 
 /**
@@ -173,13 +213,11 @@ function SpendsByPot({
     <>
       {pots.length === 0 && <p className="mute">No pots yet. Make one on Plan.</p>}
       {pots.map(({ pot, spends }) => (
-        <section key={pot.id} className="card" aria-label={`${pot.name} pot`} data-testid="pot-spends">
-          {pot.archived ? (
-            <h3>{pot.name} · not in use</h3>
-          ) : (
-            <PotRow pot={pot} spends={data.spends} href={`#Pot/${pot.id}`} />
-          )}
-          {spends.length === 0 ? <p className="tiny mute">No spends yet.</p> : spends.map(row)}
+        <section key={pot.id} aria-label={`${pot.name} pot`} data-testid="pot-spends">
+          <PotLid pot={pot} spends={data.spends} />
+          <div className="tuck slip">
+            {spends.length === 0 ? <p className="tiny mute">No spends yet.</p> : spends.map(row)}
+          </div>
         </section>
       ))}
       {free.length > 0 && (
@@ -203,9 +241,17 @@ export function SpendsPage({
   byPot?: boolean;
 }) {
   const today = useToday(data.settings.homeTimeZone);
-  const days = new Map<string, Spend[]>();
-  for (const s of data.spends) days.set(s.spentOn, [...(days.get(s.spentOn) ?? []), s]);
+  // Each day's spends, and the payments made that day, which are no part of its total (SAB-171).
+  const days = new Map<string, { spends: Spend[]; paid: PaymentMade<Commitment>[] }>();
+  const on = (day: string) => {
+    const d = days.get(day) ?? { spends: [], paid: [] };
+    days.set(day, d);
+    return d;
+  };
+  for (const s of data.spends) on(s.spentOn).spends.push(s);
+  for (const m of paymentsMade(data.commitments)) on(m.payment.paidOn).paid.push(m);
   const sorted = [...days.entries()].sort(([a], [b]) => (a < b ? 1 : -1));
+  const cur = data.settings.spendingCurrency;
   return (
     <>
       <div className="row">
@@ -219,21 +265,20 @@ export function SpendsPage({
       {byPot && <SpendsByPot data={data} today={today} onOpen={onOpen} />}
       {!byPot && sorted.length === 0 && <p className="mute">No spends yet.</p>}
       {!byPot &&
-        sorted.map(([day, list]) => (
+        sorted.map(([day, { spends, paid }]) => (
           <section key={day} className="card" aria-label={dayLabel(day)}>
-            <div className="row">
+            <div className="row day-head">
               <h3 className="grow">{day === today ? "Today" : dayLabel(day)}</h3>
-              <span className="tiny mute">
-                {formatMoney(
-                  list.reduce(
-                    (n, s) => n + (s.currency === data.settings.spendingCurrency ? s.amountMinor : 0),
-                    0,
-                  ),
-                  data.settings.spendingCurrency,
-                )}
+              <span className="small mute when">
+                <Amount>
+                  {formatMoney(
+                    spends.reduce((n, s) => n + (s.currency === cur ? s.amountMinor : 0), 0),
+                    cur,
+                  )}
+                </Amount>
               </span>
             </div>
-            {list.map((s) => (
+            {spends.map((s) => (
               <SpendRow
                 key={s.id}
                 spend={s}
@@ -243,6 +288,15 @@ export function SpendsPage({
                 onOpen={() => onOpen(s, today)}
               />
             ))}
+            {paid.length > 0 && (
+              <div className="row paid-head">
+                <h3 className="grow">Bills paid</h3>
+                <span className="small mute">
+                  <PaidSum made={paid} first={cur} />
+                </span>
+              </div>
+            )}
+            <PaymentRows made={paid} />
           </section>
         ))}
     </>

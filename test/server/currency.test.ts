@@ -250,6 +250,135 @@ describe("two currencies (item 15, spec 8)", () => {
     expect(row).toEqual({ reserve_rate: "300" });
   });
 
+  it("an overspend past the dollars too can be corrected in rupees; the dollars stand (SAB-167)", async () => {
+    const { cookie, cycleId } = await setUp({ commitments: [], pots: [] });
+    // Rs 10,000 and $500 (Rs 150,000 at 300) held; Rs 170,000 spent: Rs 10,000 past all of it.
+    await send("POST", "/api/spends", { id: id(), spentOn: today(), amountMinor: 17_000_000 }, cookie);
+    const newCycle = id();
+    const res = await send(
+      "POST",
+      "/api/salary-day",
+      {
+        cycleId: newCycle,
+        incomeId: id(),
+        salaryMinor: 200_000,
+        receivedOn: today(),
+        expectedSalaryOn: addDays(today(), 30),
+        commitments: [],
+        pots: [],
+        close: {
+          closeId: id(),
+          leftoverIncomeId: id(),
+          salaryLeftoverIncomeId: id(),
+          salaryCloseId: id(),
+          unpaid: [],
+          inHandMinor: -1_200_000,
+          toSavingsMinor: 0,
+          overspend: "take",
+        },
+      },
+      cookie,
+    );
+    expect(res.status).toBe(201);
+    expect((await currentOf(cookie)).incomes.map((i) => [i.kind, i.currency, i.amountMinor]).sort()).toEqual([
+      ["leftover", "LKR", -1_200_000],
+      ["salary", "USD", 200_000],
+    ]);
+    const closes = await env.DB.prepare(
+      "select currency, leftover_minor as l, leftover_correction_minor as c from cycle_close where next_cycle_id = ? order by currency",
+    )
+      .bind(newCycle)
+      .all();
+    expect(closes.results).toEqual([
+      { currency: "LKR", l: -1_000_000, c: -200_000 },
+      { currency: "USD", l: 0, c: 0 },
+    ]);
+    const undone = await send("POST", "/api/salary-day/undo", { cycleId: newCycle }, cookie);
+    expect(undone.status).toBe(200);
+    expect((await currentOf(cookie)).cycle.id).toBe(cycleId);
+  });
+
+  it("dollars left that were really an overspend (SAB-170): each currency its own choice, Past keeps both, Undo exact", async () => {
+    const cases = [
+      // $500 left as counted; really $50 overspent. Rs 10,000 left as counted.
+      { inHandMinor: null, overspend: null, salaryOverspend: "take", rupees: 1_000_000, dollars: -5_000 },
+      { inHandMinor: null, overspend: null, salaryOverspend: "ignore", rupees: 1_000_000, dollars: null },
+      // Rupees really Rs 2,000 overspent too, with the other choice.
+      {
+        inHandMinor: -200_000,
+        overspend: "take",
+        salaryOverspend: "ignore",
+        rupees: -200_000,
+        dollars: null,
+      },
+      { inHandMinor: -200_000, overspend: "ignore", salaryOverspend: "take", rupees: null, dollars: -5_000 },
+      // Exactly nothing left as counted.
+      {
+        held: 0,
+        inHandMinor: null,
+        overspend: null,
+        salaryOverspend: "take",
+        rupees: 1_000_000,
+        dollars: -5_000,
+      },
+    ];
+    for (const { rupees, dollars, held = 50_000, ...step3 } of cases) {
+      const { cookie, cycleId } = await setUp({ commitments: [], pots: [], heldSalaryMinor: held });
+      const before = await currentOf(cookie);
+      const newCycle = id();
+      const body = (close: Record<string, unknown>) => ({
+        cycleId: newCycle,
+        incomeId: id(),
+        salaryMinor: 200_000,
+        receivedOn: today(),
+        expectedSalaryOn: addDays(today(), 30),
+        commitments: [],
+        pots: [],
+        close: {
+          closeId: id(),
+          leftoverIncomeId: id(),
+          salaryLeftoverIncomeId: id(),
+          salaryCloseId: id(),
+          unpaid: [],
+          toSavingsMinor: 0,
+          ...step3,
+          salaryInHandMinor: -5_000,
+          ...close,
+        },
+      });
+      // Without a choice it is refused, and nothing is written.
+      const refused = await send("POST", "/api/salary-day", body({ salaryOverspend: undefined }), cookie);
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toMatchObject({ problems: ["close.salary_overspend"] });
+      expect((await send("POST", "/api/salary-day", body({}), cookie)).status).toBe(201);
+      const now = await currentOf(cookie);
+      expect(now.incomes.map((i) => [i.kind, i.currency, i.amountMinor]).sort()).toEqual([
+        ...(rupees === null ? [] : [["leftover", "LKR", rupees]]),
+        ...(dollars === null ? [] : [["leftover", "USD", dollars]]),
+        ["salary", "USD", 200_000],
+      ]);
+      const closes = await env.DB.prepare(
+        "select currency, leftover_minor as l, leftover_correction_minor as c, overspend_choice as o from cycle_close where next_cycle_id = ? order by currency",
+      )
+        .bind(newCycle)
+        .all();
+      expect(closes.results).toEqual([
+        {
+          currency: "LKR",
+          l: 1_000_000,
+          c: step3.inHandMinor === null ? 0 : -1_200_000,
+          o: step3.overspend,
+        },
+        { currency: "USD", l: held, c: -5_000 - held, o: step3.salaryOverspend },
+      ]);
+      const undone = await send("POST", "/api/salary-day/undo", { cycleId: newCycle }, cookie);
+      expect(undone.status).toBe(200);
+      const after = await currentOf(cookie);
+      expect(after.cycle.id).toBe(cycleId);
+      expect(after).toEqual(before);
+    }
+  });
+
   it("salary day step 6: a new counting rate is kept, is the new cycle's reserve rate, and Undo removes it", async () => {
     const { cookie, cycleId } = await setUp({ commitments: [], pots: [] });
     await env.DB.prepare("update cycle set started_on = ? where id = ?")

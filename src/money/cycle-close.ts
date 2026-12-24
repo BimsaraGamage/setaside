@@ -174,16 +174,25 @@ export function paidItOn(dueOn: Day, cycleStartedOn: Day, receivedOn: Day): Day 
 export interface CloseInput {
   /** One choice for each unpaid commitment. */
   unpaid: { id: string; choice: UnpaidChoice }[];
-  /** "Actually have in hand", when it differs from the leftover; null keeps the leftover. */
+  /**
+   * "Actually have in hand", when it differs from the leftover; null keeps the
+   * leftover. Below zero: actually overspent by that much, also when the app
+   * counts a leftover (SAB-169).
+   */
   inHandMinor: number | null;
   /** Part of the leftover (or what is in hand) sent to savings; the rest goes to the new cycle. */
   toSavingsMinor: number;
-  /** Only when there is an overspend. */
+  /** Only when there is an overspend once corrected. */
   overspend: OverspendChoice | null;
-  /** Two currencies (item 16): dollars actually in hand, when they differ; null keeps the dollar leftover. */
+  /**
+   * Two currencies (item 16): dollars actually in hand, when they differ; null keeps
+   * the dollar leftover. Below zero: actually overspent by that much (SAB-170).
+   */
   salaryInHandMinor?: number | null;
   /** Two currencies: dollars sent to dollar savings; the rest carries over unconverted. */
   salaryToSavingsMinor?: number;
+  /** Two currencies: the dollars' own choice, only when what was left was really an overspend (SAB-170). */
+  salaryOverspend?: OverspendChoice | null;
 }
 
 /** Part of the leftover sent to goals, pots and the new cycle's commitments (SAB-128), by currency. */
@@ -201,10 +210,15 @@ export type CloseProblem =
   | "overspend"
   | "salary_in_hand"
   | "salary_to_savings"
+  | "salary_overspend"
   | "sent"
   | "salary_sent";
 
 const minor = (n: number) => Number.isSafeInteger(n) && n >= 0;
+
+/** The leftover, or what is actually in hand when corrected (spec 6); below zero is an overspend. */
+export const keptMinor = (input: Pick<CloseInput, "inHandMinor">, leftoverMinor: Minor): Minor =>
+  input.inHandMinor ?? leftoverMinor;
 
 /** Checks steps 2 and 3 (spec 6). The phone shows the problems; the server refuses them. */
 export function checkCycleClose(
@@ -219,28 +233,36 @@ export function checkCycleClose(
   if (new Set(ids).size !== ids.length || ids.length !== want.size || ids.some((id) => !want.has(id))) {
     out.push("unpaid");
   }
-  if (ctx.leftover.leftoverMinor >= 0) {
-    const inHand = input.inHandMinor ?? ctx.leftover.leftoverMinor;
-    const inHandOk = input.inHandMinor === null || minor(input.inHandMinor);
-    if (!inHandOk) out.push("in_hand");
+  const inHand = keptMinor(input, ctx.leftover.leftoverMinor);
+  // Below zero is an overspend: how much it really was.
+  const inHandOk = Number.isSafeInteger(inHand);
+  if (!inHandOk) out.push("in_hand");
+  if (inHand >= 0) {
     if (!minor(input.toSavingsMinor) || (inHandOk && input.toSavingsMinor > inHand)) out.push("to_savings");
     // Savings and things together: at most what is in hand.
     else if (sent > 0 && inHandOk && input.toSavingsMinor + sent > inHand) out.push("sent");
     if (input.overspend !== null) out.push("overspend");
   } else {
-    if (input.inHandMinor !== null) out.push("in_hand");
     if (input.toSavingsMinor !== 0) out.push("to_savings");
     if (sent > 0) out.push("sent");
     if (input.overspend === null) out.push("overspend");
   }
   const dollarInHand = input.salaryInHandMinor ?? null;
   const dollarSaved = input.salaryToSavingsMinor ?? 0;
+  const dollarChoice = input.salaryOverspend ?? null;
   const dollars = ctx.salaryLeftoverMinor ?? null;
   if (dollars === null || dollars < 0) {
     // One currency, or dollars below zero: carried whole, nothing to correct or save.
     if (dollarInHand !== null) out.push("salary_in_hand");
     if (dollarSaved !== 0) out.push("salary_to_savings");
     if (salarySent > 0) out.push("salary_sent");
+    if (dollarChoice !== null) out.push("salary_overspend");
+  } else if (dollarInHand !== null && dollarInHand < 0) {
+    // Dollars left as counted, but really overspent (SAB-170): how much it really was.
+    if (!Number.isSafeInteger(dollarInHand)) out.push("salary_in_hand");
+    if (dollarSaved !== 0) out.push("salary_to_savings");
+    if (salarySent > 0) out.push("salary_sent");
+    if (dollarChoice === null) out.push("salary_overspend");
   } else {
     const inHandOk = dollarInHand === null || minor(dollarInHand);
     if (!inHandOk) out.push("salary_in_hand");
@@ -249,6 +271,7 @@ export function checkCycleClose(
     } else if (salarySent > 0 && inHandOk && dollarSaved + salarySent > (dollarInHand ?? dollars)) {
       out.push("salary_sent");
     }
+    if (dollarChoice !== null) out.push("salary_overspend");
   }
   return out;
 }
@@ -257,8 +280,9 @@ export function checkCycleClose(
  * What the cycle that ends brings into the new one in the salary currency
  * (spec 6, 8), stored as the new cycle's second `leftover` income: the dollar
  * leftover (or what is in hand), split into dollar savings and unconverted
- * dollars, plus the carried dollar commitments' money. Below zero it is
- * carried whole.
+ * dollars, plus the carried dollar commitments' money. Below zero as the app
+ * counts it, it is carried whole; dollars left that were really an overspend
+ * (SAB-170) are taken from the new cycle's, or ignored.
  */
 export function broughtInSalary(
   input: CloseInput,
@@ -269,6 +293,10 @@ export function broughtInSalary(
     return { amountMinor: salaryLeftover + carriedMinor, toSavingsMinor: 0, correctionMinor: 0 };
   }
   const kept = input.salaryInHandMinor ?? salaryLeftover;
+  if (kept < 0) {
+    const taken = input.salaryOverspend === "take" ? kept : 0;
+    return { amountMinor: taken + carriedMinor, toSavingsMinor: 0, correctionMinor: kept - salaryLeftover };
+  }
   return {
     amountMinor: kept + carriedMinor,
     toSavingsMinor: input.salaryToSavingsMinor ?? 0,
@@ -280,18 +308,18 @@ export function broughtInSalary(
  * What the cycle that ends brings into the new one (spec 6), stored as the new
  * cycle's `leftover` income: the leftover (or what is actually in hand), split
  * into savings and free money, plus the carried ones' set-aside money. An
- * overspend taken lowers the new free money; ignored, it is gone.
+ * overspend (as corrected) taken lowers the new free money; ignored, it is gone.
  */
 export function broughtIn(
   input: CloseInput,
   leftover: Leftover,
 ): { amountMinor: Minor; toSavingsMinor: Minor; correctionMinor: Minor } {
   const l = leftover.leftoverMinor;
-  if (l < 0) {
-    const taken = input.overspend === "take" ? l : 0;
-    return { amountMinor: taken + leftover.carriedMinor, toSavingsMinor: 0, correctionMinor: 0 };
+  const kept = keptMinor(input, l);
+  if (kept < 0) {
+    const taken = input.overspend === "take" ? kept : 0;
+    return { amountMinor: taken + leftover.carriedMinor, toSavingsMinor: 0, correctionMinor: kept - l };
   }
-  const kept = input.inHandMinor ?? l;
   return {
     amountMinor: kept + leftover.carriedMinor,
     toSavingsMinor: input.toSavingsMinor,

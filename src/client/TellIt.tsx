@@ -17,6 +17,7 @@ import type { Ready } from "./data";
 import { restMinor } from "./FromGoal";
 import { newId } from "./id";
 import { lastPlace } from "./last-place";
+import { Envelope, paperOf } from "./Paper";
 import type { PeopleActions } from "./People";
 import type { PlaceActions } from "./Places";
 import type { PotActions } from "./pot-actions";
@@ -398,7 +399,7 @@ export function TellIt({
   return (
     <div className="sheet-back" onClick={onClose} onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <section
-        className="sheet"
+        className="sheet tell-sheet"
         role="dialog"
         aria-modal="true"
         aria-labelledby="tell-h"
@@ -409,39 +410,46 @@ export function TellIt({
           <h2 id="tell-h" className="grow">
             Tell it
           </h2>
-          <button type="button" className="btn ghost" onClick={onClose}>
-            Close
+          <button type="button" className="btn ghost shut" aria-label="Close" onClick={onClose}>
+            ✕
           </button>
         </div>
-        <label className="field">
-          <span className="sr">What happened</span>
-          <textarea
-            autoFocus
-            rows={3}
-            maxLength={300}
-            value={text}
-            placeholder={"lunch 900 from wallet\nkasun paid me 2,000"}
-            onChange={(e) => {
-              setText(e.target.value);
-              setRead({ state: "idle" });
-            }}
-          />
-        </label>
-        <p className="tiny mute">
-          One thing a line. Spends, bill payments, extra income, money lent, borrowed or got back, pots ("8000
-          for fuel this month"), moves between your places, savings. Or paste a bank message.
-        </p>
-        {read.state !== "cards" && (
-          <button type="button" className="btn pri grow" disabled={!text.trim()} onClick={readIt}>
-            Read it
-          </button>
-        )}
+        <Envelope
+          paper="plum"
+          size="hero"
+          note={
+            <label className="field">
+              <span className="sr">What happened</span>
+              <textarea
+                autoFocus
+                rows={3}
+                maxLength={300}
+                value={text}
+                placeholder={"lunch 900 from wallet\nfelix paid me 2,000"}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  setRead({ state: "idle" });
+                }}
+              />
+            </label>
+          }
+        >
+          <p className="tiny">
+            One thing a line. Spends, bill payments, extra income, money lent, borrowed or got back, pots
+            ("8000 for fuel this month"), moves between your places, savings. Or paste a bank message.
+          </p>
+          {read.state !== "cards" && (
+            <button type="button" className="btn pri grow" disabled={!text.trim()} onClick={readIt}>
+              Read it
+            </button>
+          )}
+        </Envelope>
 
         {read.state === "cant" && (
           <div className="card" role="status">
             <p>I can't do that from a sentence yet. {CANT[read.cant].text}</p>
             <p className="tiny mute">Sent to be fixed: see Your feedback.</p>
-            <a className="btn" href={CANT[read.cant].href} onClick={onClose}>
+            <a className="btn link" href={CANT[read.cant].href} onClick={onClose}>
               {CANT[read.cant].link}
             </a>
           </div>
@@ -456,51 +464,59 @@ export function TellIt({
           </div>
         )}
 
-        {read.state === "cards" &&
-          read.entries.map((e, i) => {
-            const { title, detail } = lines(e);
-            const countedMinor = countedFor(e).reduce((n, x) => n + x.amountMinor, 0);
-            return (
-              <div key={i} className="card tell" aria-label={title}>
-                <div className="row">
-                  <strong className="grow">{title}</strong>
+        {read.state === "cards" && (
+          <div className="told">
+            {read.entries.map((e, i) => {
+              const { title, detail } = lines(e);
+              const [amount, ...rest] = detail;
+              const countedMinor = countedFor(e).reduce((n, x) => n + x.amountMinor, 0);
+              return (
+                <div
+                  key={i}
+                  className={`env-row paper ${paperOf("potId" in e ? (nameOf(names.pots, e.potId) ?? title) : title)}`}
+                  aria-label={title}
+                >
+                  <strong>{title}</strong>
+                  <b className="lg">{amount}</b>
+                  {rest.length > 0 && <p className="small">{rest.join(" · ")}</p>}
+                  {asksGoal(e) && !saved.has(i) && (
+                    <p className="small">Part of this is a goal's money. Tap Change to pick the goal.</p>
+                  )}
+                  {countedMinor > 0 && !saved.has(i) && (
+                    <p className="small">
+                      Is this the {formatMoney(countedMinor, e.currency)} counted already as money not
+                      entered?
+                    </p>
+                  )}
+                  {saved.has(i) ? (
+                    <p className="small">Saved</p>
+                  ) : (
+                    <div className="row">
+                      {canSave(e) && (
+                        <button type="button" className="btn pri" disabled={busy} onClick={() => saveAt([i])}>
+                          {countedMinor > 0 ? "No, new money: save" : "Save"}
+                        </button>
+                      )}
+                      {countedMinor > 0 && (
+                        <button
+                          type="button"
+                          className="btn pri"
+                          disabled={busy}
+                          onClick={() => saveAt([i], true)}
+                        >
+                          Yes, the same: save
+                        </button>
+                      )}
+                      <button type="button" className="btn" disabled={busy} onClick={() => change(e)}>
+                        Change
+                      </button>
+                    </div>
+                  )}
                 </div>
-                <p className="small mute">{detail.join(" · ")}</p>
-                {asksGoal(e) && !saved.has(i) && (
-                  <p className="small">Part of this is a goal's money. Tap Change to pick the goal.</p>
-                )}
-                {countedMinor > 0 && !saved.has(i) && (
-                  <p className="small">
-                    Is this the {formatMoney(countedMinor, e.currency)} counted already as money not entered?
-                  </p>
-                )}
-                {saved.has(i) ? (
-                  <p className="small">Saved</p>
-                ) : (
-                  <div className="row">
-                    {canSave(e) && (
-                      <button type="button" className="btn pri" disabled={busy} onClick={() => saveAt([i])}>
-                        {countedMinor > 0 ? "No, new money: save" : "Save"}
-                      </button>
-                    )}
-                    {countedMinor > 0 && (
-                      <button
-                        type="button"
-                        className="btn pri"
-                        disabled={busy}
-                        onClick={() => saveAt([i], true)}
-                      >
-                        Yes, the same: save
-                      </button>
-                    )}
-                    <button type="button" className="btn" disabled={busy} onClick={() => change(e)}>
-                      Change
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+        )}
         {read.state === "cards" &&
           open.length > 1 &&
           open.every(

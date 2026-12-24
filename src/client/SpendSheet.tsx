@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { type CSSProperties, useMemo, useState } from "react";
 import {
   addDays,
   checkSpend,
@@ -15,6 +15,7 @@ import { currencyContext } from "./CurrencyChoice";
 import { dayLabel, entriesOf, potEntry, type Ready, type Spend, useTimeOfDay } from "./data";
 import { newId } from "./id";
 import { lastPlace, placesFor, rememberPlace } from "./last-place";
+import { Envelope, Money, paperOf } from "./Paper";
 import type { SpendActions } from "./spend-actions";
 import type { SpendPrefill } from "./TellIt";
 
@@ -33,6 +34,13 @@ export function dayName(day: string, today: string): string {
 
 const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"] as const;
 
+/** On opening, a pot further along the line than the sheet is wide shows at once. */
+const showPicked = (line: HTMLElement | null) => {
+  const picked = line?.querySelector<HTMLElement>("[aria-pressed=true]");
+  if (line && picked && picked.offsetLeft > 0)
+    line.scrollLeft = picked.offsetLeft + picked.offsetWidth - line.clientWidth + 48;
+};
+
 /** Minor units back to the text the number pad shows ("1850.5"). */
 export function toText(minor: number, currency: string): string {
   const digits = minorDigits(currency);
@@ -44,8 +52,8 @@ export function toText(minor: number, currency: string): string {
 }
 
 /**
- * The spend sheet (spec 10): date chip, amount on a number pad, the live
- * "left today" (or "from <pot> pot") line, the place it is paid from (starts on
+ * The spend sheet (spec 10): date chip, the amount and the live "left today" (or "from <pot> pot") line on
+ * the envelope it comes out of, the number pad and Save fixed at the bottom while the rest scrolls, the place it is paid from (starts on
  * the one used last; hidden without places and on a card), note, Free money or a pot, Card
  * (with the card choice when there are several, item 18), One-off, Finish later beside Save (SAB-76).
  * Opened with a spend, it edits it and can delete it; opened with a spend to finish, Save finishes it.
@@ -117,7 +125,7 @@ export function SpendSheet({
   // The place it is paid from (spec 6): the one used last, no extra tap. A card spend moves no place.
   const placeChoices = placesFor(data.places, cur, editing?.placeId);
   const [placeChoice, setPlaceChoice] = useState<string | null | undefined>(
-    editing ? (editing.placeId ?? null) : (prefill?.placeId ?? undefined),
+    editing ? (editing.placeId ?? null) : prefill?.placeId,
   );
   const placePicked =
     placeChoice === null || placeChoices.some((p) => p.id === placeChoice)
@@ -127,6 +135,8 @@ export function SpendSheet({
         : undefined;
   const placeId =
     cardId !== null ? null : placePicked === undefined ? lastPlace(data.places, cur) : placePicked;
+  // A spend the balances already miss (Where my money is, SAB-151): kept on No place, and not the next one's start.
+  const missed = !editing && prefill?.placeId === null && placeId === null && cardId === null;
   const draft = {
     spentOn,
     spentAt: timePick === undefined ? clock : timePick,
@@ -158,6 +168,7 @@ export function SpendSheet({
   const after = todayView({ ...entriesOf(data), spends: spendsAfter }, today);
   const potAfter = pot ? potView(potEntry(pot), spendsAfter) : null;
   const money = (m: number) => formatMoney(m, spendCur);
+  const amountShown = money(text ? amountMinor : 0);
   const todayLine =
     after.leftTodayMinor < 0
       ? `Over today by ${money(-after.leftTodayMinor)}`
@@ -199,7 +210,7 @@ export function SpendSheet({
     const spentAt = timePick === undefined ? timeIn(zone, Date.now()) : timePick;
     const d = { spentOn, spentAt, amountMinor, note: draft.note, potId, cardId, placeId, oneOff, toFinish };
     // The next spend starts on this place (a card spend leaves the choice as it was).
-    if (cardId === null && placeChoices.length > 0) rememberPlace(data.places, cur, placeId);
+    if (cardId === null && placeChoices.length > 0 && !missed) rememberPlace(data.places, cur, placeId);
     return run(() =>
       editing ? actions.change(editing, cur, d) : actions.add(prefill?.id ?? newId(), cur, d),
     );
@@ -208,222 +219,247 @@ export function SpendSheet({
   return (
     <div className="sheet-back" onClick={onClose} onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <section
-        className="sheet"
+        className="sheet spend-sheet"
         role="dialog"
         aria-modal="true"
         aria-labelledby="sheet-h"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
       >
-        {/* Wraps on a narrow phone so Close stays on screen (SAB-124). */}
-        <div className="row wrap">
-          <h2 id="sheet-h" className="grow">
-            {editing ? "Change spend" : "Add a spend"}
-          </h2>
-          {!editing && onTell && (
-            // Tell it (SAB-121): a sentence or two in plain words.
-            <button type="button" className="btn ghost link" onClick={onTell}>
-              Tell it
+        <div className="spend-top">
+          {/* One row, its words smaller on a narrow phone, so Close stays on screen (SAB-124). */}
+          <div className="row spend-head">
+            <h2 id="sheet-h" className="grow">
+              {editing ? "Change spend" : "Add a spend"}
+            </h2>
+            {!editing && onTell && (
+              // Tell it (SAB-121): a sentence or two in plain words.
+              <button type="button" className="btn ghost link" onClick={onTell}>
+                Tell it
+              </button>
+            )}
+            {!editing && !offline && (
+              // A shared bill (SAB-91): its own page makes the spend and what each person owes.
+              <a className="btn ghost link" href="#Split" onClick={onClose}>
+                Split with others
+              </a>
+            )}
+            <button type="button" className="btn ghost shut" aria-label="Close" onClick={onClose}>
+              ✕
             </button>
-          )}
-          {!editing && !offline && (
-            // A shared bill (SAB-91): its own page makes the spend and what each person owes.
-            <a className="btn ghost link" href="#Split" onClick={onClose}>
-              Split with others
-            </a>
-          )}
-          <button type="button" className="btn ghost" onClick={onClose}>
-            Close
-          </button>
-        </div>
+          </div>
 
-        <div className="row wrap">
-          <label className="chip">
-            <span className="sr">Date</span>
-            <select value={spentOn} onChange={(e) => setSpentOn(e.target.value)} aria-label="Date">
-              {days.map((d) => (
-                <option key={d} value={d}>
-                  {dayName(d, today)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="chip">
-            <span className="sr">Time</span>
-            <input
-              type="time"
-              aria-label="Time"
-              value={timePick === undefined ? clock : (timePick ?? "")}
-              onChange={(e) => setTimePick(e.target.value || null)}
-            />
-          </label>
-          {placeChoices.length > 0 && cardId === null && (
+          <div className="row wrap spend-when">
             <label className="chip">
-              <span className="sr">Paid from</span>
-              <select
-                value={placeId ?? ""}
-                onChange={(e) => setPlaceChoice(e.target.value || null)}
-                aria-label="Paid from"
-              >
-                {placeChoices.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
+              <span className="sr">Date</span>
+              <select value={spentOn} onChange={(e) => setSpentOn(e.target.value)} aria-label="Date">
+                {days.map((d) => (
+                  <option key={d} value={d}>
+                    {dayName(d, today)}
                   </option>
                 ))}
-                <option value="">No place</option>
               </select>
             </label>
+            <label className="chip">
+              <span className="sr">Time</span>
+              <input
+                type="time"
+                aria-label="Time"
+                value={timePick === undefined ? clock : (timePick ?? "")}
+                onChange={(e) => setTimePick(e.target.value || null)}
+              />
+            </label>
+            {placeChoices.length > 0 && cardId === null && (
+              <label className="chip">
+                <span className="sr">Paid from</span>
+                <select
+                  value={placeId ?? ""}
+                  onChange={(e) => setPlaceChoice(e.target.value || null)}
+                  aria-label="Paid from"
+                >
+                  {placeChoices.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                  <option value="">No place</option>
+                </select>
+              </label>
+            )}
+          </div>
+          {missed && placeChoices.length > 0 && (
+            <p className="tiny mute" data-testid="sheet-missed">
+              No place: your balances already show this money gone.
+            </p>
           )}
-        </div>
 
-        <p className="amount" data-testid="sheet-amount">
-          {text ? money(amountMinor) : <span className="mute">{money(0)}</span>}
-        </p>
-
-        {/* Hidden while the amount is empty: a spend to finish may be saved with none (SAB-83).
-            Hidden, not removed: its line keeps its space so the number pad never moves while typing (SAB-105). */}
-        <p
-          className={`small live-line ${after.leftTodayMinor < 0 && (!pot || potAfter?.overMinor) ? "bad" : "mute"}`}
-          data-testid="sheet-left"
-          style={amountMinor > 0 ? undefined : { visibility: "hidden" }}
-        >
-          {liveLine}
-        </p>
-
-        {choices.length > 0 && (
-          <fieldset className="chips" aria-label="Spend from">
-            <button
-              type="button"
-              className="btn"
-              aria-pressed={potId === null}
-              onClick={() => setPotId(null)}
-            >
-              Free money
-            </button>
-            {choices.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className="btn"
-                aria-pressed={potId === p.id}
-                onClick={() => setPotId(p.id)}
-              >
-                {p.name}
-              </button>
-            ))}
-          </fieldset>
-        )}
-
-        <label className="field">
-          <span className="sr">Note</span>
-          <input
-            placeholder="Note (optional)"
-            aria-label="Note"
-            value={note}
-            maxLength={NOTE_MAX}
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </label>
-
-        {cards.length > 0 && (
-          <label className="row check">
-            <input
-              type="checkbox"
-              checked={cardId !== null}
-              onChange={(e) => setCardChoice(e.target.checked ? (cards[0]?.id ?? null) : null)}
-            />
-            <span className="grow">
-              Card
-              <span className="tiny mute block">
-                Held for the card bill; paying the bill takes nothing more
-              </span>
-            </span>
-          </label>
-        )}
-        {cardId !== null && cards.length > 1 && (
-          <fieldset className="chips" aria-label="Card">
-            {cards.map((k) => (
-              <button
-                key={k.id}
-                type="button"
-                className="btn"
-                aria-pressed={cardId === k.id}
-                onClick={() => setCardChoice(k.id)}
-              >
-                {k.name}
-              </button>
-            ))}
-          </fieldset>
-        )}
-
-        <label className="row check">
-          <input type="checkbox" checked={oneOff} onChange={(e) => setOneOff(e.target.checked)} />
-          <span className="grow">
-            One-off
-            <span className="tiny mute block">Left out of your spending speed</span>
-          </span>
-        </label>
-
-        <div className="pad">
-          {keys.map((k) => (
-            <button
-              key={k}
-              type="button"
-              className="btn"
-              aria-label={k === "⌫" ? "Delete digit" : k === "." ? "Point" : k}
-              disabled={k === "." && minorDigits(cur) === 0}
-              onClick={() => press(k)}
-            >
-              {k}
-            </button>
-          ))}
-        </div>
-
-        {failed && <p className="error">Not saved. Check the connection and try again.</p>}
-        {waits && (
-          <p className="small mute" data-testid="waits">
-            Offline: saved spends can be changed when you're back online.
-          </p>
-        )}
-
-        {/* Save is off only for the empty amount (SAB-84): say how to save. Hidden, not removed, so the
-            bottom sheet keeps its height and the number pad stays put after the first digit (SAB-105). */}
-        <p
-          className="small mute save-hint"
-          data-testid="save-hint"
-          style={
-            !toFinish && amountMinor === 0 && problems.length === 1 && problems[0] === "amount"
-              ? undefined
-              : { visibility: "hidden" }
-          }
-        >
-          Enter an amount, or tick Finish later to add it later
-        </p>
-
-        <div className="row">
-          {editing && (
-            <button
-              type="button"
-              className="btn"
-              disabled={busy || waits}
-              onClick={() => run(() => actions.remove(editing))}
-            >
-              Delete
-            </button>
-          )}
-          {/* Next to Save (SAB-77): a quick save is amount, Finish later, Save; no extra height. */}
-          <label className="row check finish-later">
-            <input type="checkbox" checked={toFinish} onChange={(e) => setToFinish(e.target.checked)} />
-            Finish later
-          </label>
-          <button
-            type="button"
-            className="btn pri grow"
-            disabled={busy || waits || problems.length > 0}
-            onClick={save}
+          {/* The amount is a note in the envelope it comes out of: plum for free money, else the pot's own paper. */}
+          <Envelope
+            paper={pot ? paperOf(pot.name) : "plum"}
+            size="hero"
+            note={
+              <p className="amount" data-testid="sheet-amount">
+                <span
+                  className={text ? undefined : "mute"}
+                  style={{ "--chars": amountShown.length } as CSSProperties}
+                >
+                  <Money>{amountShown}</Money>
+                </span>
+              </p>
+            }
           >
-            Save
-          </button>
+            {/* Two lines in one place, both always there and one of them hidden, so nothing under them ever
+              moves while typing (SAB-105): what is left after this, or, while the amount is empty, how to
+              save (SAB-84). A spend to finish may be saved with none (SAB-83): then neither shows. */}
+            <div className="one-of">
+              <p
+                className={`small live-line ${after.leftTodayMinor < 0 && (!pot || potAfter?.overMinor) ? "bad" : ""}`}
+                data-testid="sheet-left"
+                style={amountMinor > 0 ? undefined : { visibility: "hidden" }}
+              >
+                {liveLine}
+              </p>
+              <p
+                className="tiny save-hint"
+                data-testid="save-hint"
+                style={
+                  !toFinish && amountMinor === 0 && problems.length === 1 && problems[0] === "amount"
+                    ? undefined
+                    : { visibility: "hidden" }
+                }
+              >
+                Enter an amount, or tick Finish later to add it later
+              </p>
+            </div>
+          </Envelope>
+
+          {choices.length > 0 && (
+            <fieldset className="pots-line" aria-label="Spend from" ref={showPicked}>
+              <button
+                type="button"
+                className="btn paper plum"
+                aria-pressed={potId === null}
+                onClick={() => setPotId(null)}
+              >
+                Free money
+              </button>
+              {choices.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`btn paper ${paperOf(p.name)}`}
+                  aria-pressed={potId === p.id}
+                  onClick={() => setPotId(p.id)}
+                >
+                  {p.name}
+                </button>
+              ))}
+            </fieldset>
+          )}
+
+          <label className="field">
+            <span className="sr">Note</span>
+            <input
+              placeholder="Note (optional)"
+              aria-label="Note"
+              value={note}
+              maxLength={NOTE_MAX}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </label>
+
+          <div className="card spend-more">
+            {cards.length > 0 && (
+              <label className="li">
+                <span className="grow">
+                  Card
+                  <span className="tiny mute block">
+                    Held for the card bill; paying the bill takes nothing more
+                  </span>
+                </span>
+                <span className="switch">
+                  <input
+                    type="checkbox"
+                    checked={cardId !== null}
+                    onChange={(e) => setCardChoice(e.target.checked ? (cards[0]?.id ?? null) : null)}
+                  />
+                </span>
+              </label>
+            )}
+            {cardId !== null && cards.length > 1 && (
+              <fieldset className="chips" aria-label="Card">
+                {cards.map((k) => (
+                  <button
+                    key={k.id}
+                    type="button"
+                    className="btn"
+                    aria-pressed={cardId === k.id}
+                    onClick={() => setCardChoice(k.id)}
+                  >
+                    {k.name}
+                  </button>
+                ))}
+              </fieldset>
+            )}
+            <label className="li">
+              <span className="grow">
+                One-off
+                <span className="tiny mute block">Left out of your spending speed</span>
+              </span>
+              <span className="switch">
+                <input type="checkbox" checked={oneOff} onChange={(e) => setOneOff(e.target.checked)} />
+              </span>
+            </label>
+          </div>
+        </div>
+        <div className="spend-dock">
+          <div className="pad">
+            {keys.map((k) => (
+              <button
+                key={k}
+                type="button"
+                className="btn"
+                aria-label={k === "⌫" ? "Delete digit" : k === "." ? "Point" : k}
+                disabled={k === "." && minorDigits(cur) === 0}
+                onClick={() => press(k)}
+              >
+                {k}
+              </button>
+            ))}
+          </div>
+
+          {failed && <p className="error">Not saved. Check the connection and try again.</p>}
+          {waits && (
+            <p className="small mute" data-testid="waits">
+              Offline: saved spends can be changed when you're back online.
+            </p>
+          )}
+
+          <div className="row">
+            {editing && (
+              <button
+                type="button"
+                className="btn"
+                disabled={busy || waits}
+                onClick={() => run(() => actions.remove(editing))}
+              >
+                Delete
+              </button>
+            )}
+            {/* Next to Save (SAB-77): a quick save is amount, Finish later, Save; no extra height. */}
+            <label className="row check finish-later">
+              <input type="checkbox" checked={toFinish} onChange={(e) => setToFinish(e.target.checked)} />
+              Finish later
+            </label>
+            <button
+              type="button"
+              className="btn pri grow"
+              disabled={busy || waits || problems.length > 0}
+              onClick={save}
+            >
+              Save
+            </button>
+          </div>
         </div>
       </section>
     </div>
