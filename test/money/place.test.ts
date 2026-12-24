@@ -72,7 +72,7 @@ const view = (places: PlaceEntry[], entries = one, more: { savings?: never[]; ca
 describe("a place (spec 6)", () => {
   it("needs a name, one of the user's currencies and a kind", () => {
     const ctx = { spendingCurrency: "LKR", salaryCurrency: "USD" };
-    expect(checkPlace({ name: "Pan Asia Bank", currency: "LKR", kind: "spending" }, ctx)).toEqual([]);
+    expect(checkPlace({ name: "Lotus Bank", currency: "LKR", kind: "spending" }, ctx)).toEqual([]);
     expect(checkPlace({ name: "Dollar account", currency: "USD", kind: "kept" }, ctx)).toEqual([]);
     expect(checkPlace({ name: "  ", currency: "LKR", kind: "spending" }, ctx)).toEqual(["name"]);
     expect(checkPlace({ name: "x".repeat(41), currency: "LKR", kind: "spending" }, ctx)).toEqual(["name"]);
@@ -153,9 +153,9 @@ describe("free money held in each currency (spec 6, 8)", () => {
 
 describe("where my money is (spec 6)", () => {
   it("shows each place's balance and the total", () => {
-    const v = view([place("Pan Asia", 4_800_000), place("In hand", 1_200_000)]);
+    const v = view([place("Lotus", 4_800_000), place("In hand", 1_200_000)]);
     expect(v.lines.map((l) => [l.place.id, l.balanceMinor])).toEqual([
-      ["Pan Asia", 4_800_000],
+      ["Lotus", 4_800_000],
       ["In hand", 1_200_000],
     ]);
     expect(v.totals).toEqual([
@@ -169,14 +169,14 @@ describe("where my money is (spec 6)", () => {
     const v = view([
       place("Kept", 5_000_000, { kind: "kept" }),
       place("In hand", 1_200_000),
-      place("Pan Asia", 4_000_000),
+      place("Lotus", 4_000_000),
     ]);
     const can = Object.fromEntries(v.lines.map((l) => [l.place.id, l.canSpendMinor]));
-    expect(can).toEqual({ "In hand": 1_200_000, "Pan Asia": 4_000_000, Kept: 800_000 });
+    expect(can).toEqual({ "In hand": 1_200_000, Lotus: 4_000_000, Kept: 800_000 });
   });
 
   it("gives a place nothing once free money is shared out", () => {
-    const v = view([place("In hand", 7_000_000), place("Pan Asia", 4_000_000)]);
+    const v = view([place("In hand", 7_000_000), place("Lotus", 4_000_000)]);
     expect(v.lines.map((l) => l.canSpendMinor)).toEqual([6_000_000, 0]);
   });
 

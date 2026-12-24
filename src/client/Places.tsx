@@ -192,7 +192,7 @@ export function MoneyPlacesRow({ data }: { data: Ready }) {
 
 /**
  * Today's line under free money (spec 10), once a place is in use: what can be
- * spent from each place ("In hand Rs 12,000 · Pan Asia Rs 48,000").
+ * spent from each place ("In hand Rs 12,000 · Lotus Rs 48,000").
  */
 export function TodayPlacesLine({ data }: { data: Ready }) {
   const view = placesOf(data);
@@ -588,7 +588,7 @@ export function PlacePage({
       <input
         value={name}
         maxLength={PLACE_NAME_MAX}
-        placeholder="Pan Asia Bank, In hand…"
+        placeholder="Lotus Bank, In hand…"
         onChange={(e) => setName(e.target.value)}
       />
     </label>

@@ -49,7 +49,7 @@ function titleOf(data: Pick<Ready, "people">, i: IncomeItem): string {
   return kindName[i.kind];
 }
 
-/** "Extra income · 4 Dec · People's Bank · Rs 1,000 to savings". */
+/** "Extra income · 4 Dec · Palm Bank · Rs 1,000 to savings". */
 function detailsOf(data: Pick<Ready, "people" | "places">, i: IncomeItem): string {
   const title = titleOf(data, i);
   const place = i.placeId ? data.places.find((p) => p.id === i.placeId)?.name : undefined;

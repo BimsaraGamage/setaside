@@ -93,7 +93,7 @@ for (const width of [320, 411]) {
     // A place with a long name, as in real use: its Paid from select is as wide as its longest name.
     const place = {
       id: crypto.randomUUID(),
-      name: "Commercial Bank salary account (main)",
+      name: "Lotus Bank salary account (main)",
       balance: { id: crypto.randomUUID(), amountMinor: 2_000_000 },
     };
     expect((await page.request.post("/api/places", { data: place })).ok()).toBe(true);

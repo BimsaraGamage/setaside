@@ -151,8 +151,8 @@ describe("places (ticket SAB-50)", () => {
     const { cookie, addPlace } = await setUp(true);
     const placeId = await addPlace("Bank");
     const patch = (body: unknown) => send("PATCH", `/api/places/${placeId}`, body, cookie);
-    expect((await patch({ name: " Pan Asia ", kind: "kept", archived: true })).status).toBe(200);
-    expect((await placesOf(cookie))[0]).toMatchObject({ name: "Pan Asia", kind: "kept", archived: true });
+    expect((await patch({ name: " Lotus ", kind: "kept", archived: true })).status).toBe(200);
+    expect((await placesOf(cookie))[0]).toMatchObject({ name: "Lotus", kind: "kept", archived: true });
     expect((await patch({ archived: false, currency: "USD" })).status).toBe(200);
     expect((await placesOf(cookie))[0]).toMatchObject({ archived: false, currency: "LKR" });
     expect((await patch({ name: "" })).status).toBe(400);

@@ -552,7 +552,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "id": "full-place-bank",
       "kind": "kept",
       "movedMinor": 0,
-      "name": "Pan Asia",
+      "name": "Lotus",
     },
     {
       "alertBelowMinor": null,

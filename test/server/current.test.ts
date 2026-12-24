@@ -459,7 +459,7 @@ async function seedFullMonth(userId: string, p: string) {
   // Places in list order (not the order made), each with its newest balance; one has none yet.
   const placeRow = (n: string, name: string, currency: string, kind: string, sort: number, archived = 0) =>
     add("place", { id: id(n), name, currency, kind, sort_order: sort, archived });
-  placeRow("place-bank", "Pan Asia", "LKR", "kept", 1);
+  placeRow("place-bank", "Lotus", "LKR", "kept", 1);
   placeRow("place-hand", "In hand", "LKR", "spending", 0);
   placeRow("place-usd", "Dollar account", "USD", "kept", 2);
   placeRow("place-old", "Old bank", "LKR", "spending", 3, 1);
