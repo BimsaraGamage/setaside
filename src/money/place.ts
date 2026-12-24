@@ -322,14 +322,26 @@ export interface PlaceTotal {
  * Salary day step 3 (spec 6): what "actually have in hand" starts on, from the
  * places. The leftover moved by the difference between the places and what the
  * app counts (less in the places: spends never entered; more: money never
- * entered), never below zero. Null (the leftover stands) when they match, when
- * the currency has no place or a place with no balance yet, or on an overspend.
+ * entered). A leftover never starts below zero; an overspend (SAB-167) can stay
+ * below zero (how much it really was) or turn into money in hand. Null (the
+ * leftover stands) when they match, or when the currency has no place or a
+ * place with no balance yet.
  */
 export function inHandFromPlaces(leftoverMinor: Minor, total: PlaceTotal | undefined): Minor | null {
-  if (leftoverMinor < 0 || !total || total.differenceMinor === null || total.differenceMinor === 0) {
-    return null;
-  }
-  return Math.max(0, leftoverMinor + total.differenceMinor);
+  if (!total || total.differenceMinor === null || total.differenceMinor === 0) return null;
+  const inHand = leftoverMinor + total.differenceMinor;
+  return leftoverMinor < 0 ? inHand : Math.max(0, inHand);
+}
+
+/**
+ * Salary day step 3, an overspend ignored (SAB-167): how much more the new cycle
+ * will count than the places hold (below zero: less). Ignoring brings nothing
+ * in, though the money is gone from the places. Null when they can't tell.
+ */
+export function ignoredGapMinor(leftoverMinor: Minor, total: PlaceTotal | undefined): Minor | null {
+  if (!total || total.differenceMinor === null) return null;
+  // Not `-(…)`: that would make a zero gap -0.
+  return 0 - (leftoverMinor + total.differenceMinor);
 }
 
 export interface PlacesView<P> {

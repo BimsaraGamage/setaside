@@ -22,6 +22,7 @@ interface Current {
   pots: { id: string; name: string; amountMinor: number | null; archived: boolean }[];
   recurring: { id: string; name: string; usualAmountMinor: number; usualDay: number; active: boolean }[];
   savings: { kind: string; amountMinor: number }[];
+  spends: { id: string; amountMinor: number }[];
 }
 
 /** A user with first use done 20 days ago: Rs 90,000 held. `who` "demo" is the other user. */
@@ -364,6 +365,45 @@ describe("closing the old cycle (item 12, spec 3, 6)", () => {
     const b = salaryDay({ close: close({ overspend: "ignore" }) });
     expect((await send("POST", "/api/salary-day", b, cookie)).status).toBe(201);
     expect((await currentOf(cookie)).incomes.map((i) => i.kind)).toEqual(["salary"]);
+  });
+
+  it("an overspend corrected (SAB-167): the new cycle starts from it, Past keeps both, Undo takes it back", async () => {
+    const cases = [
+      // Rs 10,000 overspent as counted; really Rs 12,000.
+      { inHandMinor: -1_200_000, overspend: "take", comesIn: -1_200_000, correction: -200_000 },
+      { inHandMinor: -1_200_000, overspend: "ignore", comesIn: null, correction: -200_000 },
+      // Exactly nothing left; Rs 4,000 in hand after all, half of it saved.
+      { inHandMinor: 0, comesIn: null, correction: 1_000_000 },
+      { inHandMinor: 400_000, toSavingsMinor: 200_000, comesIn: 400_000, correction: 1_400_000 },
+    ];
+    for (const { comesIn, correction, ...step3 } of cases) {
+      const { cookie, cycleId } = await setUp();
+      await send("POST", "/api/spends", { id: id(), spentOn: today(), amountMinor: 10_000_000 }, cookie);
+      const before = await currentOf(cookie);
+      const b = salaryDay({ close: close(step3) });
+      expect((await send("POST", "/api/salary-day", b, cookie)).status).toBe(201);
+      const came = (await currentOf(cookie)).incomes.filter((i) => i.kind === "leftover");
+      expect(came.map((i) => i.amountMinor)).toEqual(comesIn === null ? [] : [comesIn]);
+      expect(
+        await row(
+          "select leftover_minor l, leftover_correction_minor c, leftover_to_savings_minor s, overspend_choice o from cycle_close where id = ?",
+          b.close.closeId,
+        ),
+      ).toEqual({
+        l: -1_000_000,
+        c: correction,
+        s: step3.toSavingsMinor ?? 0,
+        o: step3.overspend ?? null,
+      });
+      const undone = await send("POST", "/api/salary-day/undo", { cycleId: b.cycleId }, cookie);
+      expect(undone.status).toBe(200);
+      const after = await currentOf(cookie);
+      expect(after.cycle.id).toBe(cycleId);
+      expect(after.incomes).toEqual(before.incomes);
+      expect(after.spends).toEqual(before.spends);
+      expect(after.savings).toEqual(before.savings);
+      expect(await row("select id from cycle_close where id = ?", b.close.closeId)).toBeNull();
+    }
   });
 
   it("refuses a missing choice, a carry or Paid it without its new id, and saving more than the leftover", async () => {

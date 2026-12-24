@@ -18,7 +18,7 @@ Working terms from charting (2026-11-10), sharpened by tickets 04, 11, 08 and 10
 - **Free before goals**: free money plus this cycle's goal shares still to move: what would be free with nothing put into goals. Not money to spend; what is already saved in goals is not in it.
 - **Spend**: one purchase, entered by hand. It reduces free money unless the user assigns it to a pot.
 - **Leftover**: what is unspent when a pay cycle ends: free money, unused pot money, and the money of dropped commitments. On salary day the user splits it between savings, things they pick (a goal, bill or pot) and the new pay cycle.
-- **Overspend**: the amount spent beyond free money when a pay cycle ends. On salary day the user chooses to take it from the new pay cycle or ignore it.
+- **Overspend**: the amount spent beyond free money when a pay cycle ends. On salary day the user can correct it to what was really overspent, then chooses to take it from the new pay cycle or ignore it.
 - **Prepayment**: a cost paid for a long period up front (a year of gym). Funded from savings, a commitment in each later pay cycle pays the savings back; funded by an instalment plan, its payments are the commitments.
 - **Daily allowance**: free money at the start of the day divided over the days left in the pay cycle (today included, up to the day before the expected salary day). Fixed for the day: spends show against it and change the following days; new money or changed commitments update it at once.
 - **Underspend**: the part of a day's allowance not spent. Next day the user chooses: spread it over the days left, or add it all to that day.

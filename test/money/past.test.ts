@@ -82,6 +82,27 @@ describe("how it ended (spec 6: the leftover and its split, or the overspend)", 
     ]);
   });
 
+  it("an overspend corrected (SAB-167): what it really was, or money in hand after all", () => {
+    const over = close({ leftoverMinor: -300_000, correctionMinor: -50_000, overspendChoice: "take" });
+    expect(howItEnded([over], C)).toEqual([
+      { currency: C, kind: "overspend", overMinor: 300_000, actualMinor: 350_000, choice: "take" },
+    ]);
+    const had = close({ leftoverMinor: -300_000, correctionMinor: 700_000, toSavingsMinor: 100_000 });
+    expect(howItEnded([had], C)).toEqual([
+      {
+        currency: C,
+        kind: "leftover",
+        leftoverMinor: -300_000,
+        inHandMinor: 400_000,
+        toSavingsMinor: 100_000,
+        toNewCycleMinor: 300_000,
+      },
+    ]);
+    expect(howItEnded([close({ leftoverMinor: -300_000, correctionMinor: 300_000 })], C)).toMatchObject([
+      { kind: "leftover", inHandMinor: 0, toNewCycleMinor: 0 },
+    ]);
+  });
+
   it("dollars below zero carry over whole (spec 6, two currencies): taken from the new cycle", () => {
     expect(howItEnded([close({ currency: D, leftoverMinor: -2_500 })], C)).toEqual([
       { currency: D, kind: "overspend", overMinor: 2_500, choice: "take" },

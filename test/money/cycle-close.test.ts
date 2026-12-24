@@ -228,12 +228,28 @@ describe("checks on the closing choices (spec 6 steps 2 and 3)", () => {
     expect(checkCycleClose(close({ overspend: "take" }), ctx)).toEqual(["overspend"]);
   });
 
-  it("an overspend: take or ignore must be chosen; nothing to correct or save", () => {
+  it("an overspend: take or ignore must be chosen; nothing to save", () => {
     const ctx = { unpaidIds: [], leftover: left(-5_000) };
     expect(checkCycleClose(close(), ctx)).toEqual(["overspend"]);
     expect(checkCycleClose(close({ overspend: "ignore" }), ctx)).toEqual([]);
     expect(checkCycleClose(close({ overspend: "take", toSavingsMinor: 1 }), ctx)).toEqual(["to_savings"]);
-    expect(checkCycleClose(close({ overspend: "take", inHandMinor: 0 }), ctx)).toEqual(["in_hand"]);
+  });
+
+  it("an overspend corrected (SAB-167): still one, take or ignore; money in hand after all, split it", () => {
+    const ctx = { unpaidIds: [], leftover: left(-5_000) };
+    expect(checkCycleClose(close({ overspend: "take", inHandMinor: -7_000 }), ctx)).toEqual([]);
+    expect(checkCycleClose(close({ overspend: "ignore", inHandMinor: -1 }), ctx)).toEqual([]);
+    expect(checkCycleClose(close({ inHandMinor: -7_000 }), ctx)).toEqual(["overspend"]);
+    expect(
+      checkCycleClose(close({ overspend: "take", inHandMinor: -7_000, toSavingsMinor: 1 }), ctx),
+    ).toEqual(["to_savings"]);
+    // Exactly nothing left: no choice to make, nothing to save.
+    expect(checkCycleClose(close({ inHandMinor: 0 }), ctx)).toEqual([]);
+    expect(checkCycleClose(close({ inHandMinor: 0, overspend: "take" }), ctx)).toEqual(["overspend"]);
+    expect(checkCycleClose(close({ inHandMinor: 0, toSavingsMinor: 1 }), ctx)).toEqual(["to_savings"]);
+    expect(checkCycleClose(close({ inHandMinor: 2_000, toSavingsMinor: 2_000 }), ctx)).toEqual([]);
+    expect(checkCycleClose(close({ inHandMinor: 2_000 }), { ...ctx, sentMinor: 2_001 })).toEqual(["sent"]);
+    expect(checkCycleClose(close({ overspend: "take", inHandMinor: -0.5 }), ctx)).toEqual(["in_hand"]);
   });
 });
 
@@ -293,6 +309,27 @@ describe("what the old cycle brings into the new one (spec 6)", () => {
       correctionMinor: 0,
     });
     expect(broughtIn(close({ overspend: "ignore" }), left(-400_000, 100_000)).amountMinor).toBe(100_000);
+  });
+
+  it("an overspend corrected: what it really was is taken; ignored, nothing is (SAB-167)", () => {
+    const corrected = (inHandMinor: number, more: Partial<CloseInput> = {}) =>
+      broughtIn(close({ inHandMinor, ...more }), left(-400_000, 100_000));
+    expect(corrected(-600_000, { overspend: "take" })).toEqual({
+      amountMinor: -500_000,
+      toSavingsMinor: 0,
+      correctionMinor: -200_000,
+    });
+    expect(corrected(-600_000, { overspend: "ignore" })).toEqual({
+      amountMinor: 100_000,
+      toSavingsMinor: 0,
+      correctionMinor: -200_000,
+    });
+    expect(corrected(0)).toEqual({ amountMinor: 100_000, toSavingsMinor: 0, correctionMinor: 400_000 });
+    expect(corrected(300_000, { toSavingsMinor: 50_000 })).toEqual({
+      amountMinor: 400_000,
+      toSavingsMinor: 50_000,
+      correctionMinor: 700_000,
+    });
   });
 });
 
