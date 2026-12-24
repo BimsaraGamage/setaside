@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  broughtIn,
   broughtInSalary,
   type ClosingEntries,
   type CycleEntries,
@@ -281,7 +282,7 @@ describe("salary day: the leftover per currency (spec 6, 8)", () => {
     };
     expect(checkCycleClose(input, ctx)).toEqual(["salary_to_savings"]);
     expect(checkCycleClose({ ...input, salaryToSavingsMinor: 100_000 }, ctx)).toEqual([]);
-    expect(checkCycleClose({ ...input, salaryInHandMinor: -1, salaryToSavingsMinor: 0 }, ctx)).toEqual([
+    expect(checkCycleClose({ ...input, salaryInHandMinor: 0.5, salaryToSavingsMinor: 0 }, ctx)).toEqual([
       "salary_in_hand",
     ]);
     const below = { ...ctx, salaryLeftoverMinor: -500 };
@@ -291,5 +292,63 @@ describe("salary day: the leftover per currency (spec 6, 8)", () => {
       toSavingsMinor: 0,
       correctionMinor: 0,
     });
+  });
+
+  it("dollars left that were really an overspend (SAB-170): take or ignore, nothing to save or send", () => {
+    const leftover = leftoverOf({ ...closing, commitments: [] }, []);
+    const input = { unpaid: [], inHandMinor: null, toSavingsMinor: 0, overspend: null };
+    // $100 left as counted, or exactly nothing; really $50 overspent.
+    for (const dollars of [10_000, 0]) {
+      const ctx = { unpaidIds: [], leftover, salaryLeftoverMinor: dollars };
+      const over = { ...input, salaryInHandMinor: -5_000 };
+      const take = { ...over, salaryOverspend: "take" as const };
+      const ignore = { ...over, salaryOverspend: "ignore" as const };
+      expect(checkCycleClose(over, ctx)).toEqual(["salary_overspend"]);
+      expect(checkCycleClose(take, ctx)).toEqual([]);
+      expect(checkCycleClose(ignore, ctx)).toEqual([]);
+      expect(checkCycleClose({ ...take, salaryToSavingsMinor: 1 }, ctx)).toEqual(["salary_to_savings"]);
+      expect(checkCycleClose(take, { ...ctx, salarySentMinor: 1 })).toEqual(["salary_sent"]);
+      // Taken or ignored, the carried dollar bills' money ($20) still goes with them.
+      const brought = { toSavingsMinor: 0, correctionMinor: -5_000 - dollars };
+      expect(broughtInSalary(take, dollars, 2_000)).toEqual({ amountMinor: -3_000, ...brought });
+      expect(broughtInSalary(ignore, dollars, 2_000)).toEqual({ amountMinor: 2_000, ...brought });
+    }
+  });
+
+  it("a dollar choice is only for dollars really overspent (SAB-170)", () => {
+    const leftover = leftoverOf({ ...closing, commitments: [] }, []);
+    const input = {
+      unpaid: [],
+      inHandMinor: null,
+      toSavingsMinor: 0,
+      overspend: null,
+      salaryOverspend: "take" as const,
+    };
+    const ctx = { unpaidIds: [], leftover };
+    // Exactly nothing left, some left, dollars the app itself counts below zero, or one currency.
+    expect(checkCycleClose({ ...input, salaryInHandMinor: 0 }, { ...ctx, salaryLeftoverMinor: 100 })).toEqual(
+      ["salary_overspend"],
+    );
+    for (const salaryLeftoverMinor of [100, -500, null]) {
+      expect(checkCycleClose(input, { ...ctx, salaryLeftoverMinor })).toEqual(["salary_overspend"]);
+    }
+    expect(broughtInSalary(input, -500)).toEqual({
+      amountMinor: -500,
+      toSavingsMinor: 0,
+      correctionMinor: 0,
+    });
+  });
+
+  it("each currency has its own choice: rupees taken, dollars ignored, and the other way (SAB-170)", () => {
+    const leftover = leftoverOf({ ...closing, commitments: [] }, []);
+    const ctx = { unpaidIds: [], leftover, salaryLeftoverMinor: 100_000 };
+    const both = { unpaid: [], inHandMinor: -700, toSavingsMinor: 0, salaryInHandMinor: -300 };
+    const a = { ...both, overspend: "take" as const, salaryOverspend: "ignore" as const };
+    const b = { ...both, overspend: "ignore" as const, salaryOverspend: "take" as const };
+    expect([checkCycleClose(a, ctx), checkCycleClose(b, ctx)]).toEqual([[], []]);
+    expect(broughtIn(a, leftover).amountMinor).toBe(-700);
+    expect(broughtInSalary(a, 100_000).amountMinor).toBe(0);
+    expect(broughtIn(b, leftover).amountMinor).toBe(0);
+    expect(broughtInSalary(b, 100_000).amountMinor).toBe(-300);
   });
 });

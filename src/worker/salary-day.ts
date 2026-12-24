@@ -178,9 +178,14 @@ const salaryDayBody = z.object({
     salaryLeftoverIncomeId: z.uuid().optional(),
     /** Two currencies: the `cycle_close` row for the salary currency's leftover (item 16). */
     salaryCloseId: z.uuid().optional(),
-    /** Two currencies: dollars actually in hand (null keeps the dollar leftover) and sent to dollar savings. */
+    /**
+     * Two currencies: dollars actually in hand (null keeps the dollar leftover; below zero: actually
+     * overspent by) and sent to dollar savings.
+     */
     salaryInHandMinor: z.number().int().nullable().default(null),
     salaryToSavingsMinor: z.number().int().default(0),
+    /** The dollars' own choice (SAB-170); an app opened before it sends none, and never below zero. */
+    salaryOverspend: z.enum(["take", "ignore"]).nullable().default(null),
     /** The `cycle_close` row and the new cycle's `leftover` income. */
     closeId: z.uuid(),
     leftoverIncomeId: z.uuid(),
@@ -738,7 +743,7 @@ export const salaryDay = new Hono<SignedIn>()
         salaryLeftover,
         salaryBrought.correctionMinor,
         salaryBrought.toSavingsMinor,
-        null,
+        b.close.salaryOverspend,
         null,
         ms,
       ]);
