@@ -402,10 +402,23 @@ test("an overspend starts from what the places hold, and is corrected, taken and
   await expect(page.getByTestId("ignore-note")).toHaveText(
     "Ignore it: the new cycle will count Rs 12,000 more than your places hold.",
   );
-  for (const heading of ["This cycle's commitments", "Pots", "Next salary day", "Summary"]) {
-    await next.click();
-    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
-  }
+  const toSummary = async () => {
+    for (const heading of ["This cycle's commitments", "Pots", "Next salary day", "Summary"]) {
+      await next.click();
+      await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    }
+  };
+  // Ignored: picked instead of Take, and nothing comes off the new cycle.
+  await ignore.click();
+  await expect(ignore).toHaveAttribute("aria-checked", "true");
+  await expect(take).toHaveAttribute("aria-checked", "false");
+  await toSummary();
+  await expect(page.getByTestId("salary-day-free")).toHaveText("Rs 100,000");
+  // Taken: all Rs 12,000 of it.
+  await toStep3();
+  await take.click();
+  await expect(ignore).toHaveAttribute("aria-checked", "false");
+  await toSummary();
   await expect(page.getByTestId("salary-day-free")).toHaveText("Rs 88,000");
   await page.getByRole("button", { name: "Start new cycle" }).click();
   await expect(page.getByTestId("free-money")).toHaveText("Rs 88,000");
