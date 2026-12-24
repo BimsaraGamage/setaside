@@ -400,13 +400,12 @@ main.with-tabs > * {
   white-space: nowrap;
 }
 
-/* Toast with Undo, above the tab bar. */
+/* Toast with Undo: `ToastView` finds its place. */
 .toast {
   position: fixed;
   z-index: 20;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(5.5rem + env(safe-area-inset-bottom));
   width: min(30rem, calc(100vw - 2rem));
   display: flex;
   align-items: center;
@@ -711,12 +710,6 @@ textarea {
   min-height: 2.75rem;
   padding: 0.2rem 0.75rem;
   white-space: nowrap;
-}
-.day-check-row {
-  margin-bottom: 0.75rem;
-}
-.day-check-row .li {
-  border-top: 0;
 }
 .day-summary h2 {
   margin: 0 0 0.25rem;
@@ -1560,6 +1553,140 @@ body:has(.spend-sheet) .toast {
 .split-pile .paper input::placeholder {
   color: var(--paper-ink);
   opacity: 0.75;
+}
+
+/* Past, Settings, sign-in and the app's own messages (SAB-165). */
+/* A message from the app itself comes by air mail: its slip has the striped edge. */
+.airmail {
+  --stripe: #c4443c;
+  --stripe-2: #3f6fb5;
+  padding-top: calc(0.75rem + 0.35rem);
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      var(--stripe) 0 0.5rem,
+      #fffdf6 0.5rem 1rem,
+      var(--stripe-2) 1rem 1.5rem,
+      #fffdf6 1.5rem 2rem
+    )
+    top / 100% 0.35rem no-repeat,
+    var(--card);
+}
+.card.stack.airmail {
+  padding-top: calc(1rem + 0.35rem);
+}
+.offline-bar.airmail {
+  padding-top: calc(0.5rem + 0.35rem);
+}
+.feedback-pick.airmail {
+  overflow: hidden;
+}
+/* Short, so what he can spend today stays near the top. */
+.reminders .li {
+  min-height: 2.75rem;
+}
+.reminders .stack {
+  margin-top: 0.35rem;
+}
+.look {
+  padding-top: 0.75rem;
+}
+.look + .look {
+  margin-top: 0.75rem;
+  border-top: 1px dashed var(--line);
+}
+/* The message about the last change. Where it is comes from `ToastView`; the margins tell it the phone's own edges. */
+.toast {
+  scroll-margin-top: calc(0.5rem + env(safe-area-inset-top));
+  scroll-margin-bottom: env(safe-area-inset-bottom);
+  box-shadow: 0 0.2rem 0.75rem rgb(42 23 48 / 0.35);
+}
+
+/* Settings: a slip each, with a tab of coloured paper. */
+.topped > h3 {
+  margin: -0.75rem -1rem 0.5rem;
+  padding: 0.55rem 1rem;
+  border-radius: 0.625rem 0.625rem 0 0;
+  background: var(--c);
+  color: var(--paper-ink);
+}
+.card.topped {
+  border-radius: 0.625rem 0.625rem 0.25rem 0.25rem;
+}
+.topped.rose {
+  --c: var(--rose);
+}
+.topped.sky {
+  --c: var(--sky);
+}
+.topped.leaf {
+  --c: var(--leaf);
+}
+.topped.sun {
+  --c: var(--sun);
+}
+.topped.clay {
+  --c: var(--clay);
+}
+.li > .switch {
+  margin: -0.5rem -1rem -0.5rem -0.75rem;
+  padding-right: 1rem;
+}
+.topped > .btn {
+  margin-top: 0.75rem;
+}
+.topped > p + .li {
+  margin-top: 0.6rem;
+}
+.topped h4 {
+  margin: 0.75rem 0 0.25rem;
+}
+
+/* Past: the ended cycles as a pile; one opened has its totals on the plum envelope. */
+.past-pile .ending {
+  font-weight: 650;
+}
+.tuck .tiny {
+  font-weight: 450;
+}
+.verdict.locked {
+  border: 1.5px solid var(--mute);
+  background: none;
+}
+.env.hero .li {
+  border-color: var(--line);
+}
+.env-pocket > .li:first-child {
+  border-top: 0;
+}
+
+.sign-in {
+  padding-top: 14vh;
+}
+.sign-in .env-note p {
+  margin: 0;
+}
+.sign-in .btn {
+  min-height: 3.25rem;
+}
+.sign-in > p {
+  margin: 1rem 0 0;
+}
+
+/* Send feedback: on the page's own lilac, what he writes on a slip. */
+.sheet.feedback {
+  background: var(--bg);
+}
+.feedback textarea {
+  border-color: transparent;
+  border-radius: 0.25rem;
+  box-shadow: 0 1px 2px rgb(42 23 48 / 0.12);
+}
+.feedback .chips .btn {
+  min-height: 2.75rem;
+}
+.feedback .check {
+  gap: 0.75rem;
 }
 
 /* The smallest phones: the day gives way, so the name beside it keeps whole words. */

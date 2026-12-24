@@ -374,13 +374,15 @@ A pile of coloured envelopes, each opening its page: Spends ("18 this cycle"), S
 ### Past
 
 - **Day check** (SAB-115, [ADR 0006](adr/0006-day-check-events-from-agents.md)), a row at the top of Past: pick a day (‹ ›, a date field; today at most) and see every money event of it by time, each ✓ recorded or ✗ not recorded with where it got recorded; the summary ("2 not recorded", "All recorded", "Nothing on this day") with the count of events; under it, on the same envelope, the last 7 days with their not-recorded counts, each opening its day; **All · Not recorded (N)**. Events are this day's spends and money lent, and the payments an agent saw and sent with its key (a bank message, a purse spend), each with its amount. A payment is recorded once a spend or money lent of that amount and currency is in Setaside that day (each entry answers one payment, the closest in time). A row not recorded has **Recorded** and **Not needed** (left out of both counts); a marked row has **Undo**.
-- **Past cycles**: list, newest first, each with dates, salary, spent, how it ended. Dates run from its first day to the day before the next cycle started. The very first cycle has no salary: it shows what it started with.
-- **One ended cycle**: locked badge, salary, spent, how it ended, average a day, commitments (planned vs paid, carried), pots, spends list. Read only.
+- **Past cycles**: a pile of envelopes, newest first, each with dates, salary, spent, how it ended. Dates run from its first day to the day before the next cycle started. The very first cycle has no salary: it shows what it started with.
+- **One ended cycle**: locked badge; a plum envelope with spent on its note, salary and average a day in it, and how it ended on a slip under it; commitments (planned vs paid, carried), pots (an envelope each: what was left on the note, spent of its amount under it), spends list. Read only.
   - **Spent**: its spends (cash, card, pots), per currency. **Average a day**: its spending speed over its whole length (section 7: one-offs left out, pots only past their amount).
   - **How it ended**, per currency (section 6): the leftover worked out, what was actually in hand when corrected, and how much went to savings and to the next cycle; or the overspend, taken from the next cycle or ignored (dollars below zero carry over: taken).
   - **Commitments**: paid, finished with less paid, carried (what went to the next cycle), dropped; each with paid of planned.
 
 ### Settings
+
+A slip each, with a tab of coloured paper (SAB-165).
 
 Salary and spending currency, counting rate, usual pay day, home time zone; **Reminders** (section 12: seven switches, Low balance the seventh); passkeys + Add, Google backup, Sign out, Sign out everywhere; **Agent keys** (section 13); **Send feedback** (section 14); **Download my data**; **Delete account**.
 
@@ -391,6 +393,11 @@ Section 6 and section 2.
 ### Home time zone
 
 Asked at first use, suggested from the phone. If the phone's time zone later differs, Today asks once whether to switch (Keep <home> / Switch to <phone zone>, with what today would become there); the answer becomes the new home time zone. "Once" means once per phone zone: the zone asked about is saved whatever the answer, and so is the phone's zone when a home is picked by hand at first use or in Settings. A new zone, or coming back home after a switch, is asked about again. After a switch "today" follows the new zone at once; dates already saved stay as they are, so after switching west a spend dated the next day counts in today's spent and can be changed once the new zone reaches that day. Due dates are plain calendar days with no time.
+
+### The app's own messages
+
+- **After a change** a message says what happened, for six seconds, mostly with **Undo**. It floats at the bottom, over the tabs, and takes the lowest place where it lies on nothing to tap; it moves out of the way when the page scrolls or changes (SAB-165). While a spend is being added it stays behind the sheet, so the number pad is free.
+- **From the app itself** (reminders, needs a look, a new time zone, offline, no new numbers, a new version, a screen that didn't open): a slip with the striped edge of air mail (SAB-165).
 
 ### A screen that doesn't open
 

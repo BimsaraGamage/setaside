@@ -176,7 +176,7 @@ export function FeedbackHost({
   if (!state) return null;
   if (state.at === "picking") {
     return (
-      <section className="feedback-pick" data-feedback aria-label="Feedback screenshot">
+      <section className="feedback-pick airmail" data-feedback aria-label="Feedback screenshot">
         <span className="grow small">Go to the screen with the problem</span>
         <button type="button" className="btn" onClick={() => setState(null)}>
           Cancel
@@ -314,8 +314,8 @@ function FeedbackSheet({
           <h2 id="feedback-h" className="grow">
             Send feedback
           </h2>
-          <button type="button" className="btn ghost" onClick={onClose}>
-            Close
+          <button type="button" className="btn ghost shut" aria-label="Close" onClick={onClose}>
+            ✕
           </button>
         </div>
 
