@@ -335,7 +335,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
     const card = tab === "Card" && id ? ready.cards.find((k) => k.id === id) : undefined;
     // "#Place" adds a place; "#Place/<id>" opens one (ticket SAB-50).
     const place = tab === "Place" && id ? ready.places.find((p) => p.id === id) : undefined;
-    // "#Goal" makes a savings goal; "#Goal/<id>" opens one (SAB-68).
+    // "#Goal" makes a savings goal; "#Goal/<id>" opens one (SAB-68), "#Goal/<id>/<date>" with that by date filled in (SAB-153).
     const goal =
       (tab === "Goal" || tab === "GoalSpend" || tab === "UseFreeMoney") && id
         ? ready.goals.find((g) => g.id === id)
@@ -444,7 +444,13 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
         )}
         {tab === "Goal" &&
           (!id || goal ? (
-            <GoalPage key={id ?? "new"} data={ready} editing={goal} actions={goals} />
+            <GoalPage
+              key={`${id ?? "new"}/${extra ?? ""}`}
+              data={ready}
+              editing={goal}
+              fitByOn={goal && extra}
+              actions={goals}
+            />
           ) : (
             <>
               <BackLink parent="Savings" />
