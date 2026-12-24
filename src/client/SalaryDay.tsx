@@ -699,11 +699,6 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
         )}
       </label>
       {has("close.in_hand") && <p className="tiny bad">Type a plain amount.</p>}
-      {reallyOver && (
-        <button type="button" className="btn" onClick={() => setHasMoney(!hasMoney)}>
-          {hasMoney ? "I overspent" : "I still have money in hand"}
-        </button>
-      )}
       {overspent && (
         <>
           <div className="row wrap" role="radiogroup" aria-label="Overspend">
@@ -724,6 +719,11 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
             {ignoreNote(ignoredGap, cur)}
           </p>
         </>
+      )}
+      {reallyOver && (
+        <button type="button" className="btn" onClick={() => setHasMoney(!hasMoney)}>
+          {hasMoney ? "I overspent" : "I still have money in hand"}
+        </button>
       )}
     </>
   );
