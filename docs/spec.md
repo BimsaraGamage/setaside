@@ -390,6 +390,8 @@ Salary and spending currency, counting rate, usual pay day, home time zone; **Re
 
 Section 6 and section 2.
 
+Look (Envelopes): only the look; steps, words, numbers and order are those of sections 6 and 2. A row of small slips shows which step this is. The step's main sum (salary, leftover, overspend, days to salary) is the slip in a plum envelope; each commitment is a slip under its coloured flap with its day stamped on it; each pot is its own envelope, two to a row, with the amount typed on the slip.
+
 ### Home time zone
 
 Asked at first use, suggested from the phone. If the phone's time zone later differs, Today asks once whether to switch (Keep <home> / Switch to <phone zone>, with what today would become there); the answer becomes the new home time zone. "Once" means once per phone zone: the zone asked about is saved whatever the answer, and so is the phone's zone when a home is picked by hand at first use or in Settings. A new zone, or coming back home after a switch, is asked about again. After a switch "today" follows the new zone at once; dates already saved stay as they are, so after switching west a spend dated the next day counts in today's spent and can be changed once the new zone reaches that day. Due dates are plain calendar days with no time.
