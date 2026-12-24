@@ -1838,6 +1838,14 @@ body:has(.spend-sheet) .toast {
   margin: 1rem 0 0;
 }
 
+/* The screenshot's place is as tall before it is there as after. */
+.feedback-shot.screen {
+  height: 12rem;
+}
+div.feedback-shot.screen {
+  width: 6rem;
+  background: var(--card);
+}
 /* Send feedback: on the page's own lilac, what he writes on a slip. */
 .sheet.feedback {
   background: var(--bg);

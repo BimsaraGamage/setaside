@@ -367,8 +367,10 @@ function FeedbackSheet({
             </span>
           </span>
         </label>
+        {/* Its place is kept while it is taken: else the buttons below jump and a tap then is lost (SAB-165). */}
+        {withScreenshot && screenshot === "taking" && <div className="feedback-shot screen" />}
         {withScreenshot && screenshot && screenshot !== "taking" && (
-          <img className="feedback-shot" src={screenshot} alt="Screenshot of the screen behind" />
+          <img className="feedback-shot screen" src={screenshot} alt="Screenshot of the screen behind" />
         )}
         <button
           type="button"

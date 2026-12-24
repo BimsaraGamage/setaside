@@ -75,8 +75,6 @@ test("send feedback with a screenshot and read it back with the script", async (
 
 // Journey: the screenshot of another screen than Settings (ticket SAB-58).
 test("pick another screen for the screenshot, keeping what was typed", async ({ page }, info) => {
-  // A long journey: 23 to 30 s on GitHub's slow days, with nothing stuck.
-  test.slow();
   await signInFreshToToday(page);
   const tabs = page.getByRole("navigation", { name: "Main" });
   const openSheet = async () => {
@@ -131,4 +129,37 @@ test("pick another screen for the screenshot, keeping what was typed", async ({ 
   await expect(bar).toBeHidden();
   await openSheet();
   await expect(sheet.getByLabel("Feedback")).toHaveValue("");
+});
+
+// The screenshot comes a moment after the sheet: a tap at that moment must still land (ticket SAB-165).
+test("the buttons stay where they are when the screenshot arrives", async ({ page }) => {
+  await signInFreshToToday(page);
+  let arrive = () => {};
+  const held = new Promise<void>((done) => {
+    arrive = done;
+  });
+  await page.route(/snapdom/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Settings" }).click();
+  await page
+    .getByRole("region", { name: "Feedback" })
+    .getByRole("button", { name: /Send feedback/ })
+    .click();
+  const sheet = page.getByRole("dialog", { name: "Send feedback" });
+  await expect(sheet.getByText("Taking it…")).toBeVisible();
+  const pick = sheet.getByRole("button", { name: "Pick another screen" });
+  await pick.scrollIntoViewIfNeeded();
+  const before = await pick.boundingBox();
+  if (!before) throw new Error("no button");
+
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  await page.mouse.down();
+  arrive();
+  await expect(sheet.getByRole("img", { name: "Screenshot of the screen behind" })).toBeVisible();
+  // A pressed button sits 1 px lower.
+  expect(Math.abs(((await pick.boundingBox())?.y ?? 0) - before.y)).toBeLessThanOrEqual(2);
+  await page.mouse.up();
+  await expect(page.getByRole("region", { name: "Feedback screenshot" })).toBeVisible();
 });
