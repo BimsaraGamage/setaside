@@ -82,6 +82,13 @@ describe("how it ended (spec 6: the leftover and its split, or the overspend)", 
     ]);
   });
 
+  it("a leftover that was really an overspend (SAB-169): both amounts are kept", () => {
+    const c = close({ leftoverMinor: 1_000_000, correctionMinor: -1_500_000, overspendChoice: "ignore" });
+    expect(howItEnded([c], C)).toEqual([
+      { currency: C, kind: "overspend", overMinor: -1_000_000, actualMinor: 500_000, choice: "ignore" },
+    ]);
+  });
+
   it("an overspend corrected (SAB-167): what it really was, or money in hand after all", () => {
     const over = close({ leftoverMinor: -300_000, correctionMinor: -50_000, overspendChoice: "take" });
     expect(howItEnded([over], C)).toEqual([

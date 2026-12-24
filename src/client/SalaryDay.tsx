@@ -272,6 +272,8 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
   const [choices, setChoices] = useState<Record<string, { choice: UnpaidChoice; newId: string }>>({});
   // Null until typed in: the field starts from the places, when they differ from the app (spec 6).
   const [inHandEdit, setInHandEdit] = useState<{ text: string; over: boolean } | null>(null);
+  /** The places show a leftover is really an overspend, but the user has money in hand (SAB-169). */
+  const [hasMoney, setHasMoney] = useState(false);
   const [toSavingsText, setToSavingsText] = useState("");
   const [salaryInHandTyped, setSalaryInHandText] = useState<string | null>(null);
   const [salaryToSavingsText, setSalaryToSavingsText] = useState("");
@@ -315,11 +317,16 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
   const placesSalary = two ? placeTotals.find((t) => t.currency === salaryCur) : undefined;
   // Rupees short covered from the dollars: the two leftovers lean on each other, so nothing is started.
   const mixed = leftover.fromSalaryMinor > 0;
-  const inHandStart = mixed ? null : inHandFromPlaces(leftover.leftoverMinor, placesOwn);
-  const salaryInHandStart =
+  const fromPlaces = mixed ? null : inHandFromPlaces(leftover.leftoverMinor, placesOwn);
+  const salaryFromPlaces =
     mixed || !dollarsToSplit ? null : inHandFromPlaces(salaryLeftover ?? 0, placesSalary);
-  /** The field asks how much was really overspent; money in hand when the places show some after all. */
-  const asksOver = appOverspent && (inHandStart === null || inHandStart < 0);
+  // Take or Ignore is asked in the spending currency only (spec 6).
+  const salaryInHandStart = salaryFromPlaces === null ? null : Math.max(0, salaryFromPlaces);
+  /** A leftover as the app counts it, but the places show an overspend (SAB-169): the user can say otherwise. */
+  const reallyOver = !appOverspent && fromPlaces !== null && fromPlaces < 0;
+  const inHandStart = reallyOver && hasMoney ? null : fromPlaces;
+  /** The field asks how much was really overspent; money in hand when there is some after all. */
+  const asksOver = inHandStart === null ? appOverspent : inHandStart < 0;
   // Step 2 changed since can turn one question into the other: what was typed for that one is dropped.
   const inHandTyped = inHandEdit?.over === asksOver ? inHandEdit.text : null;
   const inHandText = inHandTyped ?? (inHandStart === null ? "" : toText(Math.abs(inHandStart), cur));
@@ -658,7 +665,7 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
       .filter((c) => c.dueOn <= expected && c.kind !== "card_bill")
       .map((c) => ({ currency: c.currency, minor: Math.max(0, c.plannedMinor) })),
   );
-  /** Step 3's correction, of a leftover or an overspend. */
+  /** Step 3's correction, of a leftover or an overspend; still an overspend: take it or ignore it. */
   const inHandField = (
     <>
       <label className="field">
@@ -667,7 +674,11 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
           value={inHandText}
           inputMode="decimal"
           autoComplete="off"
-          placeholder={toText(asksOver ? -leftover.leftoverMinor : Math.max(0, leftover.leftoverMinor), cur)}
+          placeholder={
+            reallyOver && asksOver
+              ? ""
+              : toText(asksOver ? -leftover.leftoverMinor : Math.max(0, leftover.leftoverMinor), cur)
+          }
           onChange={(e) => typed(e.target.value) && setInHandEdit({ text: e.target.value, over: asksOver })}
         />
         <span className="tiny mute">Change it if some spends were never entered.</span>
@@ -688,6 +699,32 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
         )}
       </label>
       {has("close.in_hand") && <p className="tiny bad">Type a plain amount.</p>}
+      {reallyOver && (
+        <button type="button" className="btn" onClick={() => setHasMoney(!hasMoney)}>
+          {hasMoney ? "I overspent" : "I still have money in hand"}
+        </button>
+      )}
+      {overspent && (
+        <>
+          <div className="row wrap" role="radiogroup" aria-label="Overspend">
+            {OVERSPEND.map((o) => (
+              <button
+                key={o.choice}
+                type="button"
+                role="radio"
+                aria-checked={overspend === o.choice}
+                className={overspend === o.choice ? "btn pri grow" : "btn grow"}
+                onClick={() => setOverspend(o.choice)}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+          <p className="tiny mute" data-testid="ignore-note">
+            {ignoreNote(ignoredGap, cur)}
+          </p>
+        </>
+      )}
     </>
   );
   /** Step 3's split of what is in hand: savings, things picked, the new cycle. */
@@ -809,7 +846,7 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
           >
             {inHandField}
           </Envelope>
-          {splitSlip}
+          {!overspent && splitSlip}
         </section>
       )}
 
@@ -906,27 +943,6 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
             }
           >
             {inHandField}
-            {overspent && (
-              <>
-                <div className="row wrap" role="radiogroup" aria-label="Overspend">
-                  {OVERSPEND.map((o) => (
-                    <button
-                      key={o.choice}
-                      type="button"
-                      role="radio"
-                      aria-checked={overspend === o.choice}
-                      className={overspend === o.choice ? "btn pri grow" : "btn grow"}
-                      onClick={() => setOverspend(o.choice)}
-                    >
-                      {o.label}
-                    </button>
-                  ))}
-                </div>
-                <p className="tiny mute" data-testid="ignore-note">
-                  {ignoreNote(ignoredGap, cur)}
-                </p>
-              </>
-            )}
           </Envelope>
           {!overspent && splitSlip}
         </section>
