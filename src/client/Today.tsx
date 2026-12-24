@@ -9,6 +9,7 @@ import {
   noAmountCount,
   noAmountLine,
   otherCurrency,
+  paymentsMade,
   potVerdict,
   setAsideMinor,
   stillToPayMinor,
@@ -20,6 +21,7 @@ import { canSend } from "./FreeMoney";
 import { TodayGoalsOver } from "./Goals";
 import { agoLabel } from "./offline-copy";
 import { Envelope, Money, Postmark, paperOf } from "./Paper";
+import { lookB, PaidSum, PaymentRows } from "./PaymentsMade";
 import { TodayCoverLine, TodayPlacesLine } from "./Places";
 import { commitmentNote, notInBillNote } from "./Plan";
 import { PotEnvelope } from "./Pots";
@@ -179,6 +181,8 @@ export function Today({
   const over = view.leftTodayMinor < 0;
   const allowance = money(view.allowanceMinor);
   const spentToday = data.spends.filter((s) => s.spentOn === today);
+  // Paid from money already set aside (SAB-171): shown beside "Spent", never part of it.
+  const paidToday = paymentsMade(data.commitments, today);
   // Spends to finish with no amount count as zero meanwhile (SAB-83): the numbers may be lower.
   const noAmount = noAmountCount(data.spends);
 
@@ -267,11 +271,19 @@ export function Today({
               + Add a spend
             </button>
           </div>
+          {!lookB() && paidToday.length > 0 && (
+            <p data-testid="paid-today">
+              Bills paid today <PaidSum made={paidToday} first={view.currency} />
+            </p>
+          )}
         </Envelope>
       </section>
 
-      {spentToday.length > 0 && (
-        <section className="card" aria-label="Today's spends">
+      {(spentToday.length > 0 || (!lookB() && paidToday.length > 0)) && (
+        <section
+          className="card"
+          aria-label={!lookB() && paidToday.length ? "Today's spends and bills paid" : "Today's spends"}
+        >
           {spentToday.map((s) => (
             <SpendRow
               key={s.id}
@@ -282,6 +294,21 @@ export function Today({
               onOpen={() => onEdit(s, today)}
             />
           ))}
+          {!lookB() && <PaymentRows made={paidToday} />}
+        </section>
+      )}
+
+      {lookB() && paidToday.length > 0 && (
+        <section className="card" aria-labelledby="paid-today-h">
+          <div className="row">
+            <h3 id="paid-today-h" className="grow">
+              Bills paid today
+            </h3>
+            <b data-testid="paid-today">
+              <PaidSum made={paidToday} first={view.currency} />
+            </b>
+          </div>
+          <PaymentRows made={paidToday} />
         </section>
       )}
 

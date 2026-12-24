@@ -243,3 +243,39 @@ export function checkPayment(input: PaymentInput, ctx: PaymentContext): PaymentP
   }
   return out;
 }
+
+/** One payment with the commitment it is on. */
+export interface PaymentMade<C extends CommitmentEntry> {
+  commitment: C;
+  payment: NonNullable<C["payments"]>[number];
+  /** Its commitment is still open: part of it is paid. */
+  part: boolean;
+}
+
+/**
+ * Payments made to someone (spec 10), on one day or all, newest day first: bills, card bills, plan payments
+ * and paybacks to a person. A move to savings is paid to no one, so it is left out. Only for showing them:
+ * no money rule reads this, a payment from set-aside money is not a spend.
+ */
+export function paymentsMade<C extends CommitmentEntry>(list: C[], on?: Day): PaymentMade<C>[] {
+  return list
+    .filter((c) => !staysInPlaces(c.kind ?? "bill"))
+    .flatMap((c) =>
+      (c.payments ?? [])
+        .filter((p) => on === undefined || p.paidOn === on)
+        .map((payment) => ({ commitment: c, payment, part: c.state !== "finished" })),
+    )
+    .sort((a, b) => b.payment.paidOn.localeCompare(a.payment.paidOn));
+}
+
+/** What payments come to as paid, each currency on its own, `first` before the others. */
+export function paidTotals(
+  made: { payment: PaymentEntry }[],
+  first: string,
+): { currency: string; minor: Minor }[] {
+  const totals = new Map<string, Minor>();
+  for (const { payment: p } of made) totals.set(p.currency, (totals.get(p.currency) ?? 0) + p.amountMinor);
+  return [...totals]
+    .map(([currency, minor]) => ({ currency, minor }))
+    .sort((a, b) => Number(b.currency === first) - Number(a.currency === first));
+}
