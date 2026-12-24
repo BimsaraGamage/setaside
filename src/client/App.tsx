@@ -25,6 +25,7 @@ import { GoalPage, GoalSpendPage, goalActions } from "./Goals";
 import { GoalsKept, keepAsIs } from "./GoalsKept";
 import { IncomesPage } from "./Incomes";
 import { BackLink, showSpot } from "./nav";
+import { Opening } from "./Opening";
 import { agoLabel, clearCopy, readCopy } from "./offline-copy";
 import { PastCyclePage, PastList } from "./Past";
 import { PayPage } from "./Pay";
@@ -122,7 +123,7 @@ export function App() {
     if (noSession) clearCopy();
   }, [noSession]);
 
-  if (session.isPending) return <main className="loading mute">Loading…</main>;
+  if (session.isPending) return <Opening />;
   if (!session.data) {
     // The sign-in couldn't be checked (no connection): the phone's saved copy, if any (item 23, spec 11).
     const copy = session.error ? readCopy() : null;
@@ -294,22 +295,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
   // The screen just opened is drawn: to its top, or back to where he left it (SAB-145).
   useLayoutEffect(showSpot, [route]);
 
-  if (!data) {
-    return (
-      <main className="loading mute">
-        {error ? (
-          <>
-            Couldn't load.{" "}
-            <button type="button" className="btn ghost" onClick={reload}>
-              Try again
-            </button>
-          </>
-        ) : (
-          "Loading…"
-        )}
-      </main>
-    );
-  }
+  if (!data) return <Opening retry={error ? reload : undefined} />;
   if (!data.settings || !data.cycle) return <FirstUse onDone={reload} onSignedOut={onSignedOut} />;
 
   const ready = { ...data, settings: data.settings, cycle: data.cycle };

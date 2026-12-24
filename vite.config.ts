@@ -5,6 +5,7 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { appIcons, withIconAddresses } from "./scripts/icon-addresses";
+import { stylesAfterOpening } from "./scripts/opening";
 
 /**
  * Changes with every build: a phone's saved copy from another build is not used (src/client/offline-copy.ts),
@@ -19,7 +20,7 @@ const appVersion: string = JSON.parse(
 ).version;
 
 export default defineConfig({
-  plugins: [serviceWorker(), react(), cloudflare()],
+  plugins: [serviceWorker(), openingFirst(), react(), cloudflare()],
   define: { __BUILD_ID__: JSON.stringify(buildId), __APP_VERSION__: JSON.stringify(appVersion) },
 });
 
@@ -78,5 +79,14 @@ function serviceWorker(): Plugin {
         source: withIconAddresses(fill(hash.digest("hex").slice(0, 12), files), icons),
       });
     },
+  };
+}
+
+/** The built page shows its opening screen without waiting for the app's styles (SAB-175). */
+function openingFirst(): Plugin {
+  return {
+    name: "setaside-opening-first",
+    apply: "build",
+    transformIndexHtml: { order: "post", handler: stylesAfterOpening },
   };
 }
