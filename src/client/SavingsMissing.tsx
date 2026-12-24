@@ -1,42 +1,54 @@
-import { useState } from "react";
-import { formatMoney, mostInOneGoMinor, savingsNotInPlacesMinor, savingsTotal } from "../money";
-import { currenciesOf } from "./CurrencyChoice";
-import { entriesOf, type Ready } from "./data";
+import { type ReactNode, useState } from "react";
+import { formatMoney, mostInOneGoMinor, savingsTotal } from "../money";
+import type { Ready } from "./data";
 import { useGoalPick, WhichGoal } from "./FromGoal";
 import { heldGoals } from "./Goals";
 import { placesOf } from "./Places";
 import { balancesAge } from "./PutToward";
 import type { SavingsActions } from "./Savings";
 
-interface Props {
-  data: Ready;
-  actions: SavingsActions;
-  /** The screen it is on: Savings leads to the places, Where my money is to the place set longest ago. */
-  on: "savings" | "places";
-}
-
 /**
- * Savings the places do not hold (spec 5, 10, SAB-136): how much, how old the
- * balances are, and one tap that lowers savings by it, with Undo, or a look at
- * the places first. Nothing changes by itself.
+ * Savings the places do not hold (spec 5, 10, SAB-136), on Savings: how much, and that it is a part of the one
+ * gap on Where my money is (SAB-151). Checking the places comes first; nothing changes by itself.
  */
-export function SavingsMissing({ data, actions, on }: Props) {
-  const { totals } = placesOf(data);
-  const entries = entriesOf(data);
-  return currenciesOf(data.settings).map((currency) => {
-    const missingMinor = savingsNotInPlacesMinor(totals, currency, entries);
-    if (missingMinor === 0) return null;
-    return <Missing key={currency} {...{ data, actions, on, currency, missingMinor }} />;
-  });
+export function SavingsMissing({ data, actions }: { data: Ready; actions: SavingsActions }) {
+  return placesOf(data)
+    .says.filter((s) => s.savingsMinor > 0)
+    .map((s) => (
+      <section
+        key={s.currency}
+        className="card stack airmail"
+        role="alert"
+        aria-label={`${s.currency} savings not in your places`}
+      >
+        <SavingsPart data={data} actions={actions} currency={s.currency} missingMinor={s.savingsMinor}>
+          <p className="small">
+            {s.gapMinor > s.savingsMinor && `Part of the ${formatMoney(s.gapMinor, s.currency)} to find. `}
+            {balancesAge(data)}
+          </p>
+          <a className="btn pri link wide" href="#Places">
+            Check my places
+          </a>
+        </SavingsPart>
+      </section>
+    ));
 }
 
-function Missing({
+/** How much of the savings is missing, and one tap that lowers savings by it, with Undo. */
+export function SavingsPart({
   data,
   actions,
-  on,
   currency,
   missingMinor,
-}: Props & { currency: string; missingMinor: number }) {
+  children,
+}: {
+  data: Ready;
+  actions: SavingsActions;
+  currency: string;
+  missingMinor: number;
+  /** What to do before lowering savings. */
+  children?: ReactNode;
+}) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const totalMinor = savingsTotal(data.savings, currency);
@@ -44,20 +56,12 @@ function Missing({
   const byMinor = Math.min(missingMinor, mostInOneGoMinor(heldGoals(data), currency, totalMinor));
   const ask = useGoalPick(data, currency, byMinor);
   const money = (n: number) => formatMoney(n, currency);
-  const oldest = data.places
-    .filter((p) => !p.archived && p.checkedAt !== null)
-    .sort((a, b) => (a.checkedAt ?? 0) - (b.checkedAt ?? 0))[0];
   return (
-    <section
-      className="card stack"
-      role="alert"
-      aria-label={`${currency} savings not in your places`}
-      data-testid={`savings-missing-${currency}`}
-    >
-      <p className="small bad">
+    <div className="stack" data-testid={`savings-missing-${currency}`}>
+      <p className="bad">
         {money(missingMinor)} of your {money(totalMinor)} savings is not in your places.
       </p>
-      <p className="tiny mute">{balancesAge(data)}</p>
+      {children}
       <WhichGoal ask={ask} />
       <button
         type="button"
@@ -71,19 +75,8 @@ function Missing({
       >
         Lower savings by {money(byMinor)}
       </button>
-      <p className="tiny mute">For money that is gone. Free money stays the same.</p>
-      {on === "savings" ? (
-        <a className="btn link" href="#Places">
-          Check my places
-        </a>
-      ) : (
-        oldest && (
-          <a className="btn link" href={`#Place/${oldest.id}`}>
-            Check {oldest.name}
-          </a>
-        )
-      )}
+      <p className="tiny mute">Only for money that is gone. Free money stays the same.</p>
       {failed && <p className="error">Not saved. Check the connection and try again.</p>}
-    </section>
+    </div>
   );
 }

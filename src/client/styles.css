@@ -1955,3 +1955,59 @@ div.feedback-shot.screen {
     font-size: 0.72rem;
   }
 }
+
+/* Where my money is (SAB-151): the money to find leads, then an envelope a place. */
+.find {
+  margin: 0;
+  font-size: clamp(1.25rem, 8vw, 2rem);
+  font-weight: 780;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.to-find p {
+  margin: 0;
+}
+.to-find .btn {
+  height: auto;
+  padding-block: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.places .env-row {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  min-height: 6rem;
+  row-gap: 0.15rem;
+}
+.places .env-row:last-child {
+  min-height: 5.25rem;
+}
+.places .env-row > .grow {
+  flex-basis: 8rem;
+}
+.places .holds {
+  max-width: 100%;
+  margin-left: auto;
+  text-align: right;
+}
+.by-currency {
+  margin: 0 0 0.5rem;
+}
+.for-what {
+  margin-top: 1rem;
+}
+.for-what > .li:nth-child(2) {
+  border-top: 0;
+}
+.places-do {
+  margin-top: 1rem;
+}
+.places-do > .btn {
+  height: auto;
+  margin: 0;
+  padding-inline: 0.5rem;
+}
+.places-do > .card {
+  grid-column: 1 / -1;
+  margin: 0;
+}

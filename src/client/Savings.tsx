@@ -414,7 +414,7 @@ export function SavingsPage({
           Save from free money
         </a>
       )}
-      <SavingsMissing data={data} actions={actions} on="savings" />
+      <SavingsMissing data={data} actions={actions} />
       <GoalsList data={data} actions={goals} />
       {data.prepayments.length > 0 && (
         <section className="goals" aria-labelledby="prepay-h">

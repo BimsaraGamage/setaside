@@ -9,6 +9,7 @@ import {
   isAlertBelow,
   isPlaceBalance,
   type PlaceEntry,
+  placesSay,
   placesView,
   savingsNotInPlacesMinor,
 } from "../../src/money";
@@ -469,5 +470,112 @@ describe("savings the places do not hold (spec 5, 6, SAB-136)", () => {
       expect(missing([place("Bank", 0), usd(100_000)], noRate, saved(5_000_000))).toBe(0);
       expect(missing([place("Bank", 0), usd(0)], noRate, saved(5_000_000))).toBe(5_000_000);
     });
+  });
+});
+
+describe("one gap, said the same on every screen (spec 6, SAB-151)", () => {
+  const usd = (minor: number | null) => place("Dollars", minor, { currency: "USD" });
+  const say = (
+    places: PlaceEntry[],
+    entries: CycleEntries = one,
+    savings: { currency: string; amountMinor: number }[] = [],
+  ) => placesSay(placesView(places, { entries, savings, cards: [] }).totals, entries);
+  const saved = [{ currency: "LKR", amountMinor: 5_000_000 }];
+  /** Rs 100,000 held less Rs 4,000 spent, and Rs 50,000 saved. */
+  const app = appCountsMinor({ entries: one, savings: saved, cards: [] }, "LKR");
+
+  it("matching places have nothing to find", () => {
+    expect(say([place("Bank", app)], one, saved)).toEqual([
+      {
+        currency: "LKR",
+        unset: false,
+        gapMinor: 0,
+        moreMinor: 0,
+        savingsMinor: 0,
+        leftMinor: freeMoney(one),
+        shortMinor: 0,
+        dollarsMinor: null,
+        likelyChanged: false,
+      },
+    ]);
+  });
+
+  it("places holding less: that much to find, and what is left with it taken off", () => {
+    const [t] = say([place("Bank", app - 650_000)], one, saved);
+    expect(t).toMatchObject({ gapMinor: 650_000, savingsMinor: 0, leftMinor: freeMoney(one) - 650_000 });
+    expect(t?.shortMinor).toBe(0);
+  });
+
+  it("past free money, the savings missing are a part of the gap, and are what is short", () => {
+    const [t] = say([place("Bank", app - freeMoney(one) - 500_000)], one, saved);
+    expect(t).toMatchObject({
+      gapMinor: freeMoney(one) + 500_000,
+      savingsMinor: 500_000,
+      shortMinor: 500_000,
+      leftMinor: 0,
+    });
+  });
+
+  it("places holding more have nothing to find", () => {
+    expect(say([place("Bank", app + 20_000)], one, saved)[0]).toMatchObject({
+      gapMinor: 0,
+      moreMinor: 20_000,
+    });
+  });
+
+  it("an overspend the app knows of is short, not a gap", () => {
+    const over: CycleEntries = {
+      ...one,
+      spends: [...one.spends, { spentOn: "2026-11-27", currency: "LKR", amountMinor: 7_000_000 }],
+    };
+    const count = appCountsMinor({ entries: over, savings: saved, cards: [] }, "LKR");
+    expect(say([place("Bank", count)], over, saved)[0]).toMatchObject({
+      gapMinor: 0,
+      savingsMinor: 0,
+      shortMinor: -freeMoney(over),
+      dollarsMinor: null,
+    });
+  });
+
+  it("a place with no balance: no amount at all, of either currency", () => {
+    for (const t of say([place("Bank", 0), usd(null)], two, saved)) {
+      expect(t).toMatchObject({
+        unset: true,
+        gapMinor: 0,
+        moreMinor: 0,
+        savingsMinor: 0,
+        leftMinor: null,
+        shortMinor: 0,
+      });
+    }
+  });
+
+  it("two currencies: each its own gap", () => {
+    // Rs 10,000 and $1,000 counted.
+    expect(say([place("Bank", 900_000), usd(80_000)], two).map((t) => [t.currency, t.gapMinor])).toEqual([
+      ["LKR", 100_000],
+      ["USD", 20_000],
+    ]);
+  });
+
+  it("dollars missing with rupees over: likely changed and not entered", () => {
+    const [lkr, dollars] = say([place("Bank", 4_000_000), usd(90_000)], two);
+    expect(lkr).toMatchObject({ gapMinor: 0, moreMinor: 3_000_000, likelyChanged: false });
+    expect(dollars).toMatchObject({ gapMinor: 10_000, likelyChanged: true });
+  });
+
+  it("rupees short that the dollars held cover: how many dollars", () => {
+    // Rs 40,000 of rent on Rs 10,000: Rs 30,000 short, $100 at Rs 300.
+    const rent: CycleEntries = {
+      ...two,
+      commitments: [{ dueOn: "2026-12-20", currency: "LKR", plannedMinor: 4_000_000, state: "open" }],
+    };
+    const [lkr, dollars] = say([place("Bank", 1_000_000), usd(100_000)], rent);
+    expect(lkr).toMatchObject({ gapMinor: 0, shortMinor: 3_000_000, dollarsMinor: 10_000 });
+    // The dollars kept for the rupees are not left over.
+    expect(dollars).toMatchObject({ gapMinor: 0, shortMinor: 0 });
+    // Not dollars enough in the app: just short.
+    const more = { ...rent, commitments: [{ ...rent.commitments?.[0], plannedMinor: 90_000_000 }] };
+    expect(say([place("Bank", 1_000_000), usd(100_000)], more as CycleEntries)[0]?.dollarsMinor).toBeNull();
   });
 });

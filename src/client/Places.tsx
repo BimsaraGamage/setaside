@@ -4,17 +4,16 @@ import {
   checkPlaceMove,
   formatMoney,
   isAlertBelow,
-  notCountedMinor,
   PLACE_NAME_MAX,
   PLACES_MAX,
   type PlaceKind,
   type PlaceLine,
   type PlaceOut,
-  type PlaceTotal,
+  type PlacesSay,
   parseAmount,
   placeBalanceMinor,
+  placesSay,
   placesView,
-  sendableWithMinor,
   todayIn,
 } from "../money";
 import { api } from "./api";
@@ -22,10 +21,10 @@ import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice"
 import { dayLabel, entriesOf, type Place, type Ready } from "./data";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
-import { Money } from "./Paper";
+import { Envelope, Money, paperOf, Sum } from "./Paper";
 import type { SavingsActions } from "./Savings";
-import { SavingsMissing } from "./SavingsMissing";
 import { toText } from "./SpendSheet";
+import { ForWhat, Letters, MatchLine } from "./ToFind";
 import type { Toaster } from "./toast";
 
 const ok = async (res: Promise<Response | { ok: boolean }>) => (await res.catch(() => null))?.ok ?? false;
@@ -155,7 +154,10 @@ export function placesOf(data: Ready) {
     typedMinor: p.balanceMinor,
     balanceMinor: placeBalanceMinor(p, unsent),
   }));
-  return placesView(places, { entries: entriesOf(data), savings: data.savings, cards: data.cards });
+  const entries = entriesOf(data);
+  const view = placesView(places, { entries, savings: data.savings, cards: data.cards });
+  // What every screen says about them: the same amounts everywhere (SAB-151).
+  return { ...view, says: placesSay(view.totals, entries) };
 }
 
 const KIND_LABEL: Record<PlaceKind, string> = { spending: "For spending", kept: "Kept aside" };
@@ -206,75 +208,82 @@ export function TodayPlacesLine({ data }: { data: Ready }) {
 }
 
 /**
- * Do my places cover it (spec 10, SAB-114): Today's glance at the Set aside vs your places card. One line a
- * currency: covers it and what is left, or short by how much. Taps through to Where my money is. Hidden with no
- * place in use.
+ * Do my places cover it (spec 10, SAB-114, SAB-151): Today's glance at Where my money is, and the way to it. One
+ * line a currency, with the amounts that page says: what is left, or the money to find. Hidden with no place in use.
  */
 export function TodayCoverLine({ data }: { data: Ready }) {
-  const view = placesOf(data);
-  if (view.totals.length === 0) return null;
-  const two = view.totals.length > 1;
+  const { says, lines } = placesOf(data);
+  if (says.length === 0) return null;
+  const unset = lines.find((l) => l.balanceMinor === null)?.place;
   return (
     <a className="card link cover" href="#Places" data-testid="today-cover">
-      {view.totals.map((t) => {
-        if (t.afterMinor === null) {
-          return (
-            <span key={t.currency} className="block" data-testid={`today-cover-${t.currency}`}>
-              Set every {t.currency} place's balance to see if they cover what is set aside
-            </span>
-          );
-        }
-        const short = t.afterMinor < 0;
-        return (
-          <span key={t.currency} className="row" data-testid={`today-cover-${t.currency}`}>
-            <span className="grow">
-              {short ? "Your places fall short" : "Your places cover it"}
-              {two && <span className="tiny mute"> · {t.currency}</span>}
-            </span>{" "}
-            <b className={short ? "bad" : "good"} data-testid={`today-cover-after-${t.currency}`}>
-              <Money>{formatMoney(Math.abs(t.afterMinor), t.currency)}</Money> {short ? "short" : "left"}
-            </b>
-          </span>
-        );
-      })}{" "}
+      {unset ? (
+        <span className="block">
+          Set {unset.name}'s balance to see if your places cover what is set aside
+        </span>
+      ) : (
+        says.map((s) => (
+          <CoverRow key={s.currency} say={s} two={says.length > 1} dollars={data.settings.salaryCurrency} />
+        ))
+      )}{" "}
       <span className="tiny mute">Where my money is ›</span>
     </a>
   );
 }
 
-/** One currency's difference line (spec 6): the places against what the app counts. */
-function differenceLine(t: PlaceTotal): { text: string; bad: boolean } {
-  const money = (m: number) => formatMoney(m, t.currency);
-  if (t.differenceMinor === null) {
-    return { text: `Set every ${t.currency} place's balance to compare with the app.`, bad: false };
-  }
-  if (t.differenceMinor === 0)
-    return { text: `Matches what the app counts (${money(t.appMinor)}).`, bad: false };
-  return t.differenceMinor < 0
-    ? {
-        text: `${money(-t.differenceMinor)} less than the app counts: spends not entered?`,
-        bad: true,
-      }
-    : {
-        text: `${money(t.differenceMinor)} more than the app counts: income not entered?`,
-        bad: true,
-      };
+function CoverRow({ say, two, dollars }: { say: PlacesSay; two: boolean; dollars: string }) {
+  const money = (m: number) => formatMoney(m, say.currency);
+  const short = say.shortMinor > 0;
+  const gap = say.gapMinor > 0;
+  const [words, amount, after] = !short
+    ? ["Your places cover it", money(say.leftMinor ?? 0), "left"]
+    : gap
+      ? ["Your places hold too little", money(say.gapMinor), "to find"]
+      : say.dollarsMinor !== null
+        ? ["Covered once you change", formatMoney(say.dollarsMinor, dollars), ""]
+        : ["More is set aside than you have", money(say.shortMinor), "short"];
+  const bad = short && say.dollarsMinor === null;
+  const small = !gap
+    ? null
+    : !short
+      ? `${money(say.gapMinor)} to find`
+      : say.savingsMinor > 0
+        ? `${money(say.savingsMinor)} of it is savings`
+        : null;
+  return (
+    <span className="block" data-testid={`today-cover-${say.currency}`}>
+      <span className="row">
+        <span className="grow">
+          {words}
+          {two && <span className="tiny mute"> · {say.currency}</span>}
+        </span>{" "}
+        <b className={bad ? "bad" : "good"} data-testid={`today-cover-after-${say.currency}`}>
+          <Money>{amount}</Money>
+          {after && ` ${after}`}
+        </b>
+      </span>{" "}
+      {small && <span className="small bad block">{small}</span>}
+    </span>
+  );
 }
 
 /**
- * Where my money is (spec 6, 10; opened from Money): each place with its
- * balance and Can spend, the totals, the difference against what the app counts.
+ * Where my money is (spec 6, 10, SAB-151; opened from Money): first the money to find and the next step, then each
+ * place with its balance and Can spend, and what the money is for.
  */
 export function PlacesPage({
   data,
   actions,
   savings,
+  onAdd,
 }: {
   data: Ready;
   actions: PlaceActions;
   savings: SavingsActions;
+  /** Opens the spend sheet for a spend the balances already miss. */
+  onAdd: () => void;
 }) {
-  const view = placesOf(data);
+  const { lines, totals, says, totalCountedMinor, notInUse } = placesOf(data);
   const cur = data.settings.spendingCurrency;
   const tz = data.settings.homeTimeZone;
   const two = data.settings.salaryCurrency !== cur;
@@ -284,153 +293,72 @@ export function PlacesPage({
         <BackLink parent="Money" />
       </div>
       <h1>Where my money is</h1>
+      <Letters data={data} says={says} totals={totals} savings={savings} onAdd={onAdd} />
       {data.places.length === 0 && (
-        <p className="small mute">
+        <p className="env-none">
           Add each place your money sits in (a bank account, cash in hand) and type what it holds. You see how
           much of each is free money to spend.
         </p>
       )}
-      {view.lines.length > 0 && (
-        <section className="card" aria-labelledby="places-h">
-          <h3 id="places-h">Places</h3>
-          {view.lines.map((l) => (
-            <PlaceRow key={l.place.id} line={l} spendingCurrency={cur} timeZone={tz} />
-          ))}
-        </section>
-      )}
-      <SavingsMissing data={data} actions={savings} on="places" />
-      <MoveMoney places={view.lines.map((l) => l.place)} actions={actions} />
-      {view.totals.length > 0 && (
-        <section className="card" aria-labelledby="places-total-h">
-          <h3 id="places-total-h">Total</h3>
-          {view.totals.map((t) => (
-            <div key={t.currency} className="li">
-              <span className="grow mute">{two ? `In ${t.currency}` : "In all places"}</span>
-              <b data-testid={`places-total-${t.currency}`}>{formatMoney(t.totalMinor, t.currency)}</b>
-            </div>
-          ))}
+      {lines.length > 0 && (
+        <section className="places" aria-labelledby="places-h">
+          <div className="row head">
+            <h3 id="places-h" className="grow">
+              Places
+            </h3>
+            <b data-testid={two ? "places-total" : `places-total-${cur}`}>
+              <Money>{formatMoney(totalCountedMinor, cur)}</Money>
+            </b>
+          </div>
           {two && (
-            <div className="li">
-              <span className="grow mute">All of it in {cur}</span>
-              <b data-testid="places-total">{formatMoney(view.totalCountedMinor, cur)}</b>
-            </div>
+            <p className="small mute by-currency">
+              {totals.map((t, i) => (
+                <span key={t.currency}>
+                  {i > 0 && " · "}
+                  <span data-testid={`places-total-${t.currency}`}>
+                    {formatMoney(t.totalMinor, t.currency)}
+                  </span>
+                </span>
+              ))}
+            </p>
           )}
-          {view.totals.map((t) => {
-            const d = differenceLine(t);
-            const extra = sendableWithMinor(
-              entriesOf(data),
-              t.currency,
-              notCountedMinor(view.totals, t.currency),
-            );
-            return (
-              <p
-                key={t.currency}
-                className={`tiny${d.bad ? " bad" : " mute"}`}
-                data-testid={`places-difference-${t.currency}`}
-              >
-                {d.text}
-                {extra > 0 && (t.differenceMinor ?? 0) > 0 && (
-                  <a className="link block" href={`#UseFreeMoney/${t.currency}`}>
-                    Send it to a goal, bill, pot or savings ›
-                  </a>
-                )}
-              </p>
-            );
-          })}
-          <p className="tiny mute">
-            The app counts free money, money set aside, pots, savings and money held for cards.
-          </p>
+          <div className="pile">
+            {lines.map((l) => (
+              <PlaceRow key={l.place.id} line={l} spendingCurrency={cur} timeZone={tz} />
+            ))}
+          </div>
         </section>
       )}
-      {view.totals.length > 0 && <CoverCard totals={view.totals} two={two} />}
-      {view.notInUse.length > 0 && (
-        <section className="card" aria-labelledby="places-off-h">
+      {says.map((say) => {
+        const total = totals.find((t) => t.currency === say.currency);
+        return total && <MatchLine key={say.currency} {...{ data, say, says, total, totals }} />;
+      })}
+      <div className="two-up places-do">
+        <MoveMoney places={lines.map((l) => l.place)} actions={actions} />
+        {data.places.length < PLACES_MAX && (
+          <a className="btn link add" href="#Place">
+            {data.places.length ? "+ Add another place" : "+ Add a place"}
+          </a>
+        )}
+      </div>
+      {says.map((say) => {
+        const total = totals.find((t) => t.currency === say.currency);
+        return total && <ForWhat key={say.currency} say={say} total={total} two={two} />;
+      })}
+      {notInUse.length > 0 && (
+        <section aria-labelledby="places-off-h">
           <h3 id="places-off-h">Not in use</h3>
-          {view.notInUse.map((p) => (
-            <a key={p.id} className="li tap link" href={`#Place/${p.id}`}>
-              <span className="grow">{p.name}</span>
-              <span className="small mute">›</span>
-            </a>
-          ))}
+          <div className="pile">
+            {notInUse.map((p) => (
+              <a key={p.id} className="env-row off link" href={`#Place/${p.id}`}>
+                <span className="grow">{p.name}</span>
+                <span className="small">›</span>
+              </a>
+            ))}
+          </div>
         </section>
-      )}
-      {data.places.length < PLACES_MAX && (
-        <a className="btn link add" href="#Place">
-          {data.places.length ? "+ Add another place" : "+ Add a place"}
-        </a>
       )}
     </>
-  );
-}
-
-/**
- * Can the places cover it (spec 6, 10, SAB-113): per currency, what the places
- * hold next to everything set aside, and what would be left if it were all paid now.
- */
-function CoverCard({ totals, two }: { totals: PlaceTotal[]; two: boolean }) {
-  return (
-    <section className="card" aria-labelledby="places-cover-h">
-      <h3 id="places-cover-h">Set aside vs your places</h3>
-      <p className="tiny mute">Money left: what your places hold after everything set aside is paid.</p>
-      {totals.map((t) => {
-        const money = (m: number) => formatMoney(m, t.currency);
-        const s = t.setAside;
-        // Bills and pots always show; cards and savings once there is some (SAB-113).
-        const parts: [string, number][] = (
-          [
-            ["Bills set aside", s.billsMinor, true],
-            ["Pots left", s.potsMinor, true],
-            ["Held for cards", s.cardsMinor, false],
-            ["Savings", s.savingsMinor, false],
-          ] as [string, number, boolean][]
-        )
-          .filter(([, m, always]) => always || m !== 0)
-          .map(([label, m]) => [label, m]);
-        const setAside = s.billsMinor + s.potsMinor + s.cardsMinor + s.savingsMinor;
-        const before = t.afterMinor === null ? null : t.afterMinor + s.savingsMinor;
-        return (
-          <div key={t.currency} data-testid={`places-cover-${t.currency}`}>
-            {two && <p className="small mute">In {t.currency}</p>}
-            <div className="li">
-              <span className="grow mute">In your places</span>
-              <b>{money(t.totalMinor)}</b>
-            </div>
-            {parts.map(([label, m]) => (
-              <div key={label} className="li">
-                <span className="grow mute">{label}</span>
-                <span data-testid={`places-cover-${label}-${t.currency}`}>{money(m)}</span>
-              </div>
-            ))}
-            <div className="li">
-              <span className="grow mute">All set aside</span>
-              <b data-testid={`places-set-aside-${t.currency}`}>{money(setAside)}</b>
-            </div>
-            {t.afterMinor === null ? (
-              <p className="tiny mute">Set every {t.currency} place's balance to see if it covers it.</p>
-            ) : (
-              <>
-                <div className="li">
-                  <span className="grow">{t.afterMinor < 0 ? "Short" : "Money left"}</span>
-                  <b
-                    className={t.afterMinor < 0 ? "bad" : undefined}
-                    data-testid={`places-after-${t.currency}`}
-                  >
-                    {money(Math.abs(t.afterMinor))}
-                  </b>
-                </div>
-                <p className={`tiny${t.afterMinor < 0 ? " bad" : " mute"}`}>
-                  {t.afterMinor >= 0
-                    ? "Your places cover everything set aside and your savings."
-                    : before !== null && before >= 0 && s.savingsMinor > 0
-                      ? `Covers what is set aside, but is ${money(-t.afterMinor)} short once savings count.`
-                      : `${money(-(before ?? t.afterMinor))} short of what is set aside, before savings.`}
-                </p>
-              </>
-            )}
-          </div>
-        );
-      })}
-    </section>
   );
 }
 
@@ -529,23 +457,28 @@ function PlaceRow({
 }) {
   const p = line.place;
   return (
-    <a className="li tap link" href={`#Place/${p.id}`}>
+    <a className={`env-row paper ${paperOf(p.name)} link`} href={`#Place/${p.id}`}>
       <span className="grow">
-        {p.name}
+        <b>{p.name}</b>
         <span className="tiny mute block">
           {[KIND_LABEL[p.kind], setOn(p, timeZone)].filter(Boolean).join(" · ")}
         </span>
       </span>
-      <span className="small" style={{ textAlign: "right" }}>
-        <b data-testid={`place-balance-${p.name}`}>
-          {line.balanceMinor === null
-            ? "No balance yet"
-            : withCounted(line.balanceMinor, line.countedMinor, p, spendingCurrency)}
-        </b>
-        {line.balanceMinor !== null && (
-          <span className="tiny mute block" data-testid={`place-can-spend-${p.name}`}>
-            Can spend {withCounted(line.canSpendMinor, line.canSpendCountedMinor, p, spendingCurrency)}
-          </span>
+      <span className="holds">
+        {line.balanceMinor === null ? (
+          <b data-testid={`place-balance-${p.name}`}>No balance yet</b>
+        ) : (
+          <>
+            <b className="lg" data-testid={`place-balance-${p.name}`}>
+              <Money>{formatMoney(line.balanceMinor, p.currency)}</Money>
+            </b>
+            {line.countedMinor !== null && (
+              <span className="tiny mute block">{formatMoney(line.countedMinor, spendingCurrency)}</span>
+            )}
+            <span className="tiny mute block" data-testid={`place-can-spend-${p.name}`}>
+              Can spend {withCounted(line.canSpendMinor, line.canSpendCountedMinor, p, spendingCurrency)}
+            </span>
+          </>
         )}
       </span>
     </a>
@@ -722,38 +655,50 @@ export function PlacePage({
     <>
       {back}
       <h1>{p.name}</h1>
-      <section className="card stack">
-        <div>
-          <h3>Balance</h3>
-          <p className="big" data-testid="place-balance">
-            {p.balanceMinor === null
-              ? "No balance yet"
-              : withCounted(p.balanceMinor, line?.countedMinor ?? null, p, spending)}
-          </p>
-          <p className="tiny mute">
-            {[
-              KIND_LABEL[p.kind],
-              setOn(p, data.settings.homeTimeZone),
-              p.archived ? "Not in use: counted nowhere" : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-          {sinceMinor !== 0 && p.typedMinor !== null && (
-            <p className="tiny mute" data-testid="place-since">
-              {formatMoney(p.typedMinor, p.currency)} when set ·{" "}
-              {formatMoney(Math.abs(sinceMinor), p.currency)} {sinceMinor < 0 ? "out" : "in"} since
-            </p>
-          )}
-        </div>
+      <Envelope
+        paper={paperOf(p.name)}
+        size="hero"
+        note={
+          <>
+            <h3>Balance</h3>
+            {p.balanceMinor === null ? (
+              <p className="lg" data-testid="place-balance">
+                No balance yet
+              </p>
+            ) : (
+              <Sum data-testid="place-balance">{formatMoney(p.balanceMinor, p.currency)}</Sum>
+            )}
+            {line && line.countedMinor !== null && (
+              <p className="small mute">{formatMoney(line.countedMinor, spending)}</p>
+            )}
+          </>
+        }
+      >
         {line && p.balanceMinor !== null && (
-          <div className="li">
-            <span className="grow mute">Can spend</span>
+          <p>
+            Can spend{" "}
             <b data-testid="place-can-spend">
               {withCounted(line.canSpendMinor, line.canSpendCountedMinor, p, spending)}
             </b>
-          </div>
+          </p>
         )}
+        <p className="small">
+          {[
+            KIND_LABEL[p.kind],
+            setOn(p, data.settings.homeTimeZone),
+            p.archived ? "Not in use: counted nowhere" : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+        {sinceMinor !== 0 && p.typedMinor !== null && (
+          <p className="small" data-testid="place-since">
+            {formatMoney(p.typedMinor, p.currency)} when set · {formatMoney(Math.abs(sinceMinor), p.currency)}{" "}
+            {sinceMinor < 0 ? "out" : "in"} since
+          </p>
+        )}
+      </Envelope>
+      <section className="card stack">
         <BalanceField
           label="It holds now"
           currency={p.currency}
