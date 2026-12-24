@@ -439,3 +439,93 @@ test("an overspend starts from what the places hold, and is corrected, taken and
   await expect(page.getByRole("status")).toContainText("Salary day undone");
   await difference("Rs 2,000 less than the app counts");
 });
+
+test("a leftover the places show is an overspend is taken, ignored or kept, and undone (SAB-169)", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  // Rs 90,000 held, Rs 40,000 of it set aside for Rent, Rs 40,000 spent: Rs 10,000 left.
+  const dueOn = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
+  const rent = { id: crypto.randomUUID(), name: "Rent", plannedMinor: 4_000_000, dueOn };
+  expect((await page.request.post("/api/commitments", { data: rent })).ok()).toBe(true);
+  await page.reload();
+  await addSpend(page, "40000");
+  // The bank holds Rs 35,000, Rs 15,000 less than the app counts: really Rs 5,000 overspent.
+  const balance = { id: crypto.randomUUID(), amountMinor: 3_500_000 };
+  const bank = { id: crypto.randomUUID(), name: "Bank", balance };
+  expect((await page.request.post("/api/places", { data: bank })).ok()).toBe(true);
+  const difference = async (text: string) => {
+    await page.goto("/#Places");
+    await page.reload();
+    await expect(page.getByTestId("places-difference-LKR")).toContainText(text);
+  };
+  const over = page.getByLabel("Actually overspent by (LKR)");
+  const have = page.getByLabel("Actually have in hand (LKR)");
+  const take = page.getByRole("radio", { name: "Take it from the new cycle" });
+  const ignore = page.getByRole("radio", { name: "Ignore it" });
+  const next = page.getByRole("button", { name: "Next" });
+  const toNewCycle = page.getByTestId("leftover-to-cycle");
+  const toStep3 = async () => {
+    await page.goto("/#SalaryDay");
+    await page.reload();
+    await page.getByLabel("Salary (LKR)").fill("100000");
+    await next.click();
+    await page.getByRole("radio", { name: /^Carry/ }).click();
+    await next.click();
+    await expect(page.getByTestId("leftover")).toHaveText("Rs 10,000");
+  };
+  const toSummary = async () => {
+    for (const heading of ["This cycle's commitments", "Pots", "Next salary day", "Summary"]) {
+      await next.click();
+      await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    }
+  };
+
+  await toStep3();
+  await expect(over).toHaveValue("5000");
+  await expect(page.getByTestId("in-hand-from-places")).toHaveText(
+    "From your places: they hold Rs 15,000 less than the app counts. Clear it to keep the leftover.",
+  );
+  await expect(take).toHaveAttribute("aria-checked", "true");
+  await expect(toNewCycle).toHaveCount(0);
+  await expect(page.getByTestId("ignore-note")).toHaveText(
+    "Ignore it: the new cycle will count Rs 5,000 more than your places hold.",
+  );
+  // Cleared, the leftover stands, split like any other.
+  await over.fill("");
+  await expect(take).toHaveCount(0);
+  await expect(toNewCycle).toHaveText("Rs 10,000");
+  // Some money in hand after all: typed as that, never as an overspend.
+  await page.getByRole("button", { name: "I still have money in hand" }).click();
+  await expect(have).toHaveValue("");
+  await have.fill("4000");
+  await expect(toNewCycle).toHaveText("Rs 4,000");
+  await page.getByRole("button", { name: "I overspent" }).click();
+  await expect(over).toHaveValue("5000");
+  // Ignored: nothing comes off the new cycle.
+  await ignore.click();
+  await expect(ignore).toHaveAttribute("aria-checked", "true");
+  await toSummary();
+  await expect(page.getByTestId("salary-day-free")).toHaveText("Rs 100,000");
+
+  // Taken: the new cycle counts what the places hold.
+  await toStep3();
+  await toSummary();
+  await expect(page.getByTestId("salary-day-free")).toHaveText("Rs 95,000");
+  await page.getByRole("button", { name: "Start new cycle" }).click();
+  await expect(page.getByTestId("free-money")).toHaveText("Rs 95,000");
+  await difference("Matches what the app counts");
+  await page.goto("/#Past");
+  await page.getByText("Left over Rs 10,000").click();
+  await expect(page.getByTestId("past-ending")).toHaveText(
+    "Left over Rs 10,000Really overspent by Rs 5,000 · Taken from the next cycle",
+  );
+
+  // Undone, the old cycle and its gap are back.
+  await page.goto("/#Plan");
+  const thisCycle = page.getByRole("region", { name: "This cycle" });
+  await thisCycle.getByRole("button", { name: "Undo salary day" }).click();
+  await thisCycle.getByRole("button", { name: "Undo salary day" }).click();
+  await expect(page.getByRole("status")).toContainText("Salary day undone");
+  await difference("Rs 15,000 less than the app counts");
+});

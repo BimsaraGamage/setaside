@@ -20,8 +20,13 @@ describe("in hand from the places (spec 6)", () => {
     expect(inHandFromPlaces(1_000_000, total(50_000))).toBe(1_050_000);
   });
 
-  it("never goes below zero", () => {
-    expect(inHandFromPlaces(100_000, total(-250_000))).toBe(0);
+  it("goes below zero when the places miss more than the leftover: really an overspend (SAB-169)", () => {
+    expect(inHandFromPlaces(1_000_000, total(-1_500_000))).toBe(-500_000);
+    expect(inHandFromPlaces(0, total(-1))).toBe(-1);
+    // Exactly the leftover missing: nothing left, nothing overspent.
+    expect(inHandFromPlaces(1_000_000, total(-1_000_000))).toBe(0);
+    // Ignored, the new cycle counts that much more than the places hold.
+    expect(ignoredGapMinor(1_000_000, total(-1_500_000))).toBe(500_000);
   });
 
   it("is nothing when the places match the app: the leftover stands", () => {

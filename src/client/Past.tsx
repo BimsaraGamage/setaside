@@ -137,7 +137,10 @@ function datesLabel(startedOn: string, nextStartedOn: string): string {
 /** One currency's ending in a line: "Left over Rs 62,000" or "Overspent by Rs 10,000". */
 function endingShort(e: Ending): string {
   if (e.kind === "overspend") {
-    return e.overMinor === null ? "Overspent" : `Overspent by ${formatMoney(e.overMinor, e.currency)}`;
+    if (e.overMinor === null) return "Overspent";
+    // A leftover that was really an overspend (SAB-169).
+    if (e.overMinor <= 0) return `Left over ${formatMoney(0 - e.overMinor, e.currency)}`;
+    return `Overspent by ${formatMoney(e.overMinor, e.currency)}`;
   }
   if (e.leftoverMinor === null) return "Left over";
   // An overspend corrected to money in hand (SAB-167).
@@ -149,7 +152,10 @@ function endingShort(e: Ending): string {
 function endingMore(e: Ending): string {
   const parts: string[] = [];
   if (e.kind === "overspend") {
-    if (e.actualMinor !== undefined) parts.push(`Really ${formatMoney(e.actualMinor, e.currency)}`);
+    if (e.actualMinor !== undefined) {
+      const really = e.overMinor !== null && e.overMinor <= 0 ? "Really overspent by" : "Really";
+      parts.push(`${really} ${formatMoney(e.actualMinor, e.currency)}`);
+    }
     parts.push(e.choice === "take" ? "Taken from the next cycle" : "Ignored");
     return parts.join(" · ");
   }
