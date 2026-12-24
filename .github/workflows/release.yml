@@ -68,5 +68,7 @@ jobs:
         run: npx vite build
       - name: No demo sign-in in the live build
         run: node scripts/check-no-demo-sign-in.mjs
+      - name: Every icon has its own address
+        run: node scripts/check-icon-addresses.mjs
       - name: Deploy
         run: npx wrangler deploy
