@@ -250,6 +250,54 @@ describe("two currencies (item 15, spec 8)", () => {
     expect(row).toEqual({ reserve_rate: "300" });
   });
 
+  it("an overspend past the dollars too can be corrected in rupees; the dollars stand (SAB-167)", async () => {
+    const { cookie, cycleId } = await setUp({ commitments: [], pots: [] });
+    // Rs 10,000 and $500 (Rs 150,000 at 300) held; Rs 170,000 spent: Rs 10,000 past all of it.
+    await send("POST", "/api/spends", { id: id(), spentOn: today(), amountMinor: 17_000_000 }, cookie);
+    const newCycle = id();
+    const res = await send(
+      "POST",
+      "/api/salary-day",
+      {
+        cycleId: newCycle,
+        incomeId: id(),
+        salaryMinor: 200_000,
+        receivedOn: today(),
+        expectedSalaryOn: addDays(today(), 30),
+        commitments: [],
+        pots: [],
+        close: {
+          closeId: id(),
+          leftoverIncomeId: id(),
+          salaryLeftoverIncomeId: id(),
+          salaryCloseId: id(),
+          unpaid: [],
+          inHandMinor: -1_200_000,
+          toSavingsMinor: 0,
+          overspend: "take",
+        },
+      },
+      cookie,
+    );
+    expect(res.status).toBe(201);
+    expect((await currentOf(cookie)).incomes.map((i) => [i.kind, i.currency, i.amountMinor]).sort()).toEqual([
+      ["leftover", "LKR", -1_200_000],
+      ["salary", "USD", 200_000],
+    ]);
+    const closes = await env.DB.prepare(
+      "select currency, leftover_minor as l, leftover_correction_minor as c from cycle_close where next_cycle_id = ? order by currency",
+    )
+      .bind(newCycle)
+      .all();
+    expect(closes.results).toEqual([
+      { currency: "LKR", l: -1_000_000, c: -200_000 },
+      { currency: "USD", l: 0, c: 0 },
+    ]);
+    const undone = await send("POST", "/api/salary-day/undo", { cycleId: newCycle }, cookie);
+    expect(undone.status).toBe(200);
+    expect((await currentOf(cookie)).cycle.id).toBe(cycleId);
+  });
+
   it("salary day step 6: a new counting rate is kept, is the new cycle's reserve rate, and Undo removes it", async () => {
     const { cookie, cycleId } = await setUp({ commitments: [], pots: [] });
     await env.DB.prepare("update cycle set started_on = ? where id = ?")
