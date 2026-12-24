@@ -23,7 +23,7 @@ test("add a commitment on Plan, see it on Next up, change it, delete it", async 
   // Back on Plan with a toast; listed there and on Today's Next up with "today".
   await expect(page.getByRole("status")).toContainText("Commitment saved");
   await expect(page.getByRole("heading", { name: "Plan" })).toBeVisible();
-  const planRow = page.getByRole("link", { name: new RegExp(`${name} Rs 1$`) });
+  const planRow = page.getByRole("link", { name: new RegExp(`${name} [A-Z][a-z]{2} Rs 1$`) });
   await expect(planRow).toBeVisible();
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Today" }).click();
   await expect(nextUp.getByText(name)).toBeVisible();
@@ -36,7 +36,7 @@ test("add a commitment on Plan, see it on Next up, change it, delete it", async 
   await page.getByLabel("Amount (LKR)").fill("2");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("status")).toContainText("Commitment changed");
-  const changed = page.getByRole("link", { name: new RegExp(`${name} Rs 2$`) });
+  const changed = page.getByRole("link", { name: new RegExp(`${name} [A-Z][a-z]{2} Rs 2$`) });
   await expect(changed).toBeVisible();
 
   // Delete it; Undo brings it back; delete again.

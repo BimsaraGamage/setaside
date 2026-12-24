@@ -89,7 +89,7 @@ test("not enough to move a whole share: what can move now and what stays", async
   await page.getByRole("link", { name: "← Back" }).click();
   await addBill(page, "Rent", "50000");
   // Rs 90,000 held, Rs 110,000 set aside: Rs 20,000 short.
-  await page.getByRole("link", { name: /Laptop Rs 0 of Rs 300,000/ }).click();
+  await page.getByRole("link", { name: /Laptop [A-Z][a-z]{2} Rs 0 of Rs 300,000/ }).click();
   await page.getByRole("link", { name: "Move", exact: true }).click();
   await expect(page.getByTestId("move-now")).toHaveText("Rs 40,000");
   await expect(page.getByTestId("stays-to-move")).toHaveText("Rs 20,000");
@@ -185,7 +185,7 @@ test("two currencies: a dollar share leaves the dollars the rupee bills need", a
   await page.getByRole("link", { name: "← Back" }).click();
   await addBill(page, "Rent", "40000");
 
-  await page.getByRole("link", { name: /Trip \$0 of \$1,000/ }).click();
+  await page.getByRole("link", { name: /Trip [A-Z][a-z]{2} \$0 of \$1,000/ }).click();
   await page.getByRole("link", { name: "Move", exact: true }).click();
   await expect(page.getByTestId("move-now")).toHaveText("$200");
   await expect(page.getByTestId("stays-to-move")).toHaveText("$50");

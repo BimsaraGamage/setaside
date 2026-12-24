@@ -95,7 +95,7 @@ test("move a goal's share to savings: its progress grows and it can no longer be
   // Plan: the share says which goal it is for, has no Bill/Savings switch and no Every cycle; Move it.
   await page.getByRole("link", { name: "← Back" }).click();
   await tabs.getByRole("link", { name: "Plan" }).click();
-  await page.getByRole("link", { name: /Laptop Rs 0 of Rs 300,000/ }).click();
+  await page.getByRole("link", { name: /Laptop [A-Z][a-z]{2} Rs 0 of Rs 300,000/ }).click();
   await expect(page.getByTestId("goal-share-note")).toContainText("This cycle's share of Laptop");
   await expect(page.getByRole("group", { name: "Kind" })).toHaveCount(0);
   await expect(page.getByText("Every cycle")).toHaveCount(0);
