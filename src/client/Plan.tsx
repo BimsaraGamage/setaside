@@ -27,6 +27,7 @@ import { unlessKept } from "./GoalsKept";
 import { newId } from "./id";
 import { NextCycleCard } from "./NextCycle";
 import { BackLink, goBack } from "./nav";
+import { DayRow } from "./Paper";
 import { plannedGap } from "./Pay";
 import { paybackNote } from "./People";
 import { planPaymentNote } from "./Plans";
@@ -103,69 +104,69 @@ export function commitmentNote(
   return [balance, notInBillNote(data, c), paidNote(c)].filter(Boolean).join(" · ");
 }
 
+/** What a commitment's envelope says (spec 10): its day, name and note, and what is still to pay of it, or was paid. */
+function rowOf(data: Ready, c: Commitment) {
+  const done = c.state === "finished";
+  return {
+    day: c.dueOn,
+    name: c.name,
+    note: done ? (isSavings(c) ? "Moved to savings · finished" : "Paid · finished") : commitmentNote(data, c),
+    amount: formatMoney(
+      done ? coveredMinor(c) : c.payments.length ? stillToPayMinor(c) : c.plannedMinor,
+      c.currency,
+    ),
+  };
+}
+
 /**
  * Plan (spec 10): this cycle's commitments and + Add, pots and + New pot, the Every
  * cycle link, Salary arrived; the salary, expected day and Undo salary day (item 13).
  */
 export function Plan({ data, actions }: { data: Ready; actions: CycleActions }) {
   const today = useToday(data.settings.homeTimeZone);
-  const cur = data.settings.spendingCurrency;
   const open = data.commitments.filter((c) => c.state === "open");
   const now = open.filter((c) => inThisCycle(c.dueOn, data.cycle.expectedSalaryOn));
   const later = open.filter((c) => !inThisCycle(c.dueOn, data.cycle.expectedSalaryOn));
   const finished = data.commitments.filter((c) => c.state === "finished");
-  const row = (c: Commitment) => {
-    const done = c.state === "finished";
-    const note = done
-      ? isSavings(c)
-        ? "Moved to savings · finished"
-        : "Paid · finished"
-      : commitmentNote(data, c);
-    return (
-      <a key={c.id} className={`li tap link${done ? " done" : ""}`} href={`#Commitment/${c.id}`}>
-        <span className="date">
-          <b>{dayLabel(c.dueOn)}</b>
-        </span>
-        <span className="grow">
-          {c.name}
-          {note && <span className="tiny mute block">{note}</span>}
-        </span>
-        <b className="small">
-          {formatMoney(
-            done ? coveredMinor(c) : c.payments.length ? stillToPayMinor(c) : c.plannedMinor,
-            c.currency,
-          )}
-        </b>
-      </a>
-    );
-  };
+  const pile = (some: Commitment[], off = false) => (
+    <div className="pile by-day">
+      {some.map((c) => (
+        <DayRow key={c.id} {...rowOf(data, c)} off={off} href={`#Commitment/${c.id}`} />
+      ))}
+    </div>
+  );
   return (
     <>
       <h1>Plan</h1>
-      <section className="card" aria-labelledby="commitments-h">
-        <div className="row">
+      <section aria-labelledby="commitments-h">
+        <div className="row head">
           <h3 id="commitments-h" className="grow">
             This cycle's commitments
           </h3>
           <span className="tiny mute">to {dayLabel(data.cycle.expectedSalaryOn)}</span>
         </div>
-        {now.length === 0 && <p className="tiny mute">None yet. Bills you add are set aside at once.</p>}
-        {now.map(row)}
+        {now.length === 0 ? (
+          <p className="env-none small">None yet. Bills you add are set aside at once.</p>
+        ) : (
+          pile(now)
+        )}
         <a className="btn link add" href="#Commitment">
           + Add
         </a>
       </section>
       {later.length > 0 && (
-        <section className="card" aria-labelledby="later-h">
+        <section aria-labelledby="later-h">
           <h3 id="later-h">Due after salary · coming up only</h3>
           <p className="tiny mute">They belong to the next cycle and are not set aside now.</p>
-          {later.map(row)}
+          {pile(later, true)}
         </section>
       )}
       {finished.length > 0 && (
-        <section className="card" aria-labelledby="finished-h">
-          <h3 id="finished-h">Finished</h3>
-          {finished.map(row)}
+        <section aria-labelledby="finished-h">
+          <h3 id="finished-h" className="head">
+            Finished
+          </h3>
+          {pile(finished, true)}
         </section>
       )}
       <PlanPots data={data} />
@@ -324,6 +325,8 @@ export function CommitmentPage({
     today,
   );
   const comingUp = problems.length === 0 && !inThisCycle(dueOn, data.cycle.expectedSalaryOn);
+  // Its envelope is what is saved, not what is being typed.
+  const laterNow = editing !== undefined && !inThisCycle(editing.dueOn, data.cycle.expectedSalaryOn);
   const back = () => goBack("Plan");
 
   async function run(job: () => Promise<boolean>) {
@@ -342,140 +345,143 @@ export function CommitmentPage({
         <BackLink parent="Plan" />
       </div>
       <h1>{editing ? "Change commitment" : "New commitment"}</h1>
-      <section className="card stack">
-        {planPayment && (
-          <p className="tiny mute" data-testid="plan-payment-note">
-            {planPaymentNote(data, editing as Commitment) ?? "Payment"} on{" "}
-            {plan?.name ?? "an instalment plan"}. Salary day sets aside the next one.{" "}
-            {plan && <a href={`#Instalments/${plan.id}`}>Open the plan</a>}
-          </p>
-        )}
-        {editing?.kind === "person_payback" && (
-          <p className="tiny mute" data-testid="person-payback-note">
-            {paybackNote(data, editing) ?? "Pays back money borrowed"}.{" "}
-            {editing.personDebtId && <a href={`#Person/${editing.personDebtId}`}>Open the entry</a>}
-          </p>
-        )}
-        {payback && !planPayment && (
-          <p className="tiny mute">
-            Pays your savings back for a prepayment. Move it to savings when you put the money back. Salary
-            day sets aside the next one.
-          </p>
-        )}
-        {cardBill && (
-          <p className="tiny mute" data-testid="card-bill-note">
-            Card bill{card ? ` for ${card.name}` : ""}
-            {card ? ` · balance ${formatMoney(cardBalance(data, card), card.currency)}` : ""}. Its money is
-            already held from your card spends: paying it takes nothing more from free money.{" "}
-            {card && <a href={`#Card/${card.id}`}>Open the card</a>}
-          </p>
-        )}
-        {card && behindMinor > 0 && plannedMinor < caughtUpMinor && (
-          <div className="row" data-testid="card-bill-behind">
-            <p className="small grow">
-              {formatMoney(behindMinor, card.currency)} spent on the card is in no bill yet.
+      <div className={editing && "opened by-day"}>
+        {editing && <DayRow {...rowOf(data, editing)} off={editing.state === "finished" || laterNow} />}
+        <section className="card stack">
+          {planPayment && (
+            <p className="tiny mute" data-testid="plan-payment-note">
+              {planPaymentNote(data, editing as Commitment) ?? "Payment"} on{" "}
+              {plan?.name ?? "an instalment plan"}. Salary day sets aside the next one.{" "}
+              {plan && <a href={`#Instalments/${plan.id}`}>Open the plan</a>}
             </p>
-            <button type="button" className="btn" onClick={() => setText(toText(caughtUpMinor, cur))}>
-              Add it to this bill
-            </button>
-          </div>
-        )}
-        {goalShare && (
-          <p className="tiny mute" data-testid="goal-share-note">
-            This cycle's share of {goal?.name ?? "a savings goal"}. Move it to savings when you put the money
-            aside. Salary day sets aside the next one.{" "}
-            {goal && <a href={`#Goal/${goal.id}`}>Open the goal</a>}
-          </p>
-        )}
-        {!payback && !cardBill && !personPayback && !goalShare && (
-          <fieldset className="chips" aria-label="Kind">
-            <button
-              type="button"
-              className="btn"
-              aria-pressed={kind === "bill"}
-              onClick={() => setKind("bill")}
-            >
-              Bill
-            </button>
-            <button
-              type="button"
-              className="btn"
-              aria-pressed={kind === "savings"}
-              onClick={() => setKind("savings")}
-            >
-              Savings
-            </button>
-          </fieldset>
-        )}
-        {kind === "savings" && (
-          <p className="tiny mute">
-            Set aside like a bill. When you move it to savings, mark it moved: it joins your savings.
-          </p>
-        )}
-        <label className="field">
-          Name
-          <input
-            value={name}
-            maxLength={NAME_MAX}
-            placeholder={kind === "savings" ? "Savings" : "Rent, electricity…"}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        {!editing && (
-          <CurrencyChoice
-            currencies={currenciesOf(data.settings)}
-            value={cur}
-            onChange={(c) => {
-              setCur(c);
-              setText("");
-            }}
-          />
-        )}
-        <label className="field">
-          Amount ({cur})
-          <input
-            value={text}
-            inputMode="decimal"
-            placeholder="0"
-            onChange={(e) => {
-              const t = e.target.value;
-              if (t === "" || parseAmount(t.replace(/\.$/, ""), cur) !== null) setText(t);
-            }}
-          />
-        </label>
-        <label className="field">
-          Due date
-          <input
-            type="date"
-            value={dueOn}
-            min={data.cycle.startedOn}
-            required
-            onChange={(e) => setDueOn(e.target.value)}
-          />
-          <span className="tiny mute">
-            {comingUp
-              ? `After the expected salary day (${dayLabel(data.cycle.expectedSalaryOn)}): coming up only, not set aside now.`
-              : `From ${dayLabel(data.cycle.startedOn)}. Due after ${dayLabel(data.cycle.expectedSalaryOn)} means next cycle.`}
-          </span>
-        </label>
-        {!payback && !personPayback && !goalShare && (
-          <label className="row check">
-            <input type="checkbox" checked={everyCycle} onChange={(e) => setEveryCycle(e.target.checked)} />
-            <span className="grow">
-              Every cycle
-              <span className="tiny mute block" data-testid="every-cycle-hint">
-                {cardBill
-                  ? "Salary day adds the next bill, filled from the card balance less what its open bills still owe"
-                  : "Filled in again on salary day with this amount"}
-                {`, ${usualDayWords(Number(dueOn.slice(8, 10)))}`}
-              </span>
+          )}
+          {editing?.kind === "person_payback" && (
+            <p className="tiny mute" data-testid="person-payback-note">
+              {paybackNote(data, editing) ?? "Pays back money borrowed"}.{" "}
+              {editing.personDebtId && <a href={`#Person/${editing.personDebtId}`}>Open the entry</a>}
+            </p>
+          )}
+          {payback && !planPayment && (
+            <p className="tiny mute">
+              Pays your savings back for a prepayment. Move it to savings when you put the money back. Salary
+              day sets aside the next one.
+            </p>
+          )}
+          {cardBill && (
+            <p className="tiny mute" data-testid="card-bill-note">
+              Card bill{card ? ` for ${card.name}` : ""}
+              {card ? ` · balance ${formatMoney(cardBalance(data, card), card.currency)}` : ""}. Its money is
+              already held from your card spends: paying it takes nothing more from free money.{" "}
+              {card && <a href={`#Card/${card.id}`}>Open the card</a>}
+            </p>
+          )}
+          {card && behindMinor > 0 && plannedMinor < caughtUpMinor && (
+            <div className="row" data-testid="card-bill-behind">
+              <p className="small grow">
+                {formatMoney(behindMinor, card.currency)} spent on the card is in no bill yet.
+              </p>
+              <button type="button" className="btn" onClick={() => setText(toText(caughtUpMinor, cur))}>
+                Add it to this bill
+              </button>
+            </div>
+          )}
+          {goalShare && (
+            <p className="tiny mute" data-testid="goal-share-note">
+              This cycle's share of {goal?.name ?? "a savings goal"}. Move it to savings when you put the
+              money aside. Salary day sets aside the next one.{" "}
+              {goal && <a href={`#Goal/${goal.id}`}>Open the goal</a>}
+            </p>
+          )}
+          {!payback && !cardBill && !personPayback && !goalShare && (
+            <fieldset className="chips" aria-label="Kind">
+              <button
+                type="button"
+                className="btn"
+                aria-pressed={kind === "bill"}
+                onClick={() => setKind("bill")}
+              >
+                Bill
+              </button>
+              <button
+                type="button"
+                className="btn"
+                aria-pressed={kind === "savings"}
+                onClick={() => setKind("savings")}
+              >
+                Savings
+              </button>
+            </fieldset>
+          )}
+          {kind === "savings" && (
+            <p className="tiny mute">
+              Set aside like a bill. When you move it to savings, mark it moved: it joins your savings.
+            </p>
+          )}
+          <label className="field">
+            Name
+            <input
+              value={name}
+              maxLength={NAME_MAX}
+              placeholder={kind === "savings" ? "Savings" : "Rent, electricity…"}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+          {!editing && (
+            <CurrencyChoice
+              currencies={currenciesOf(data.settings)}
+              value={cur}
+              onChange={(c) => {
+                setCur(c);
+                setText("");
+              }}
+            />
+          )}
+          <label className="field">
+            Amount ({cur})
+            <input
+              value={text}
+              inputMode="decimal"
+              placeholder="0"
+              onChange={(e) => {
+                const t = e.target.value;
+                if (t === "" || parseAmount(t.replace(/\.$/, ""), cur) !== null) setText(t);
+              }}
+            />
+          </label>
+          <label className="field">
+            Due date
+            <input
+              type="date"
+              value={dueOn}
+              min={data.cycle.startedOn}
+              required
+              onChange={(e) => setDueOn(e.target.value)}
+            />
+            <span className="tiny mute">
+              {comingUp
+                ? `After the expected salary day (${dayLabel(data.cycle.expectedSalaryOn)}): coming up only, not set aside now.`
+                : `From ${dayLabel(data.cycle.startedOn)}. Due after ${dayLabel(data.cycle.expectedSalaryOn)} means next cycle.`}
             </span>
           </label>
-        )}
-        <p className="small" data-testid="commitment-after">
-          You can spend today after this: <b>{formatMoney(after.allowanceMinor, spendCur)}</b>
-        </p>
-      </section>
+          {!payback && !personPayback && !goalShare && (
+            <label className="row check">
+              <input type="checkbox" checked={everyCycle} onChange={(e) => setEveryCycle(e.target.checked)} />
+              <span className="grow">
+                Every cycle
+                <span className="tiny mute block" data-testid="every-cycle-hint">
+                  {cardBill
+                    ? "Salary day adds the next bill, filled from the card balance less what its open bills still owe"
+                    : "Filled in again on salary day with this amount"}
+                  {`, ${usualDayWords(Number(dueOn.slice(8, 10)))}`}
+                </span>
+              </span>
+            </label>
+          )}
+          <p className="small" data-testid="commitment-after">
+            You can spend today after this: <b>{formatMoney(after.allowanceMinor, spendCur)}</b>
+          </p>
+        </section>
+      </div>
 
       {editing && <Payments c={editing} actions={actions} />}
 
