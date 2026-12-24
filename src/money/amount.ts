@@ -68,7 +68,7 @@ export function parseAmount(text: string, currency: string): Minor | null {
 
 const formatters = new Map<string, { whole: Intl.NumberFormat; exact: Intl.NumberFormat }>();
 
-/** "Rs 1,850", "Rs 1,850.50", "$19.99": the symbol, and no ".00" on whole amounts. */
+/** "Rs 1,850", "Rs 1,850.50", "$19.99": the symbol, no ".00" on whole amounts, and never "-Rs 0". */
 export function formatMoney(minor: Minor, currency: string): string {
   let f = formatters.get(currency);
   if (!f) {
@@ -81,5 +81,6 @@ export function formatMoney(minor: Minor, currency: string): string {
   }
   const unit = unitMinor(currency);
   const fmt = minor % unit === 0 ? f.whole : f.exact;
-  return fmt.format(minor / unit).replace(/ /g, " ");
+  // `+ 0` turns a minus zero (a zero with its sign flipped) into zero.
+  return fmt.format(minor / unit + 0).replace(/ /g, " ");
 }

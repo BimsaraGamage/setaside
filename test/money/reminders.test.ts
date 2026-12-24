@@ -192,10 +192,64 @@ describe("running out (spec 12, reminder 3: Tight on the day it changes, Runs ou
     expect(again.find((x) => x.kind === "running_out")).toBeUndefined();
   });
 
-  it("says free money is over when it is at zero or below", () => {
+  it("says free money is over when it is below zero, every day it holds", () => {
     const i = input({ spends: [{ spentOn: "2026-11-05", currency: "LKR", amountMinor: 3_100_000 }] });
     expect(reminders(i).find((x) => x.kind === "running_out")).toMatchObject({
       verdict: { kind: "over", overMinor: 100_000 },
+    });
+  });
+
+  describe("free money at exactly zero (SAB-172)", () => {
+    /** What the running out line says on `today`, all but `leftMinor` of the Rs 30,000 spent on 5 Nov. */
+    const said = (today: string, leftMinor = 0, more: Partial<CycleEntries> = {}) =>
+      reminders(
+        input(
+          {
+            spends: [{ spentOn: "2026-11-05", currency: "LKR", amountMinor: 3_000_000 - leftMinor }],
+            ...more,
+          },
+          { today },
+        ),
+      )
+        .filter((x) => x.kind === "running_out")
+        .map(reminderText);
+
+    it("says used up the day it gets there and the morning after, then no more", () => {
+      expect(said("2026-11-05")).toEqual(["Free money: used up"]);
+      expect(said("2026-11-06")).toEqual(["Free money: used up"]);
+      expect(said("2026-11-07")).toEqual([]);
+      expect(said("2026-11-20")).toEqual([]);
+    });
+
+    it("one cent below is over by that cent, one cent above still runs out, every day", () => {
+      for (const today of ["2026-11-06", "2026-11-07"]) {
+        expect(said(today, -1)).toEqual(["Free money: over by Rs 0.01"]);
+        expect(said(today, 1)).toEqual([expect.stringMatching(/^Free money: runs out on /)]);
+      }
+    });
+
+    it("says it on the first day of a cycle that starts at zero, once", () => {
+      const nothing = { spends: [], incomes: [{ ...salary, amountMinor: 0, receivedOn: "2026-11-01" }] };
+      expect(said("2026-11-01", 0, nothing)).toEqual(["Free money: used up"]);
+      expect(said("2026-11-02", 0, nothing)).toEqual([]);
+    });
+
+    it("says it again when free money comes back up to zero from below", () => {
+      const back = {
+        incomes: [
+          { ...salary, amountMinor: 2_900_000, receivedOn: "2026-11-01" },
+          { ...salary, kind: "extra" as const, amountMinor: 100_000, receivedOn: "2026-11-09" },
+        ],
+      };
+      expect(said("2026-11-09", 0, back)).toEqual(["Free money: used up"]);
+      expect(said("2026-11-11", 0, back)).toEqual([]);
+    });
+
+    it("a pot at exactly its amount still gives no line", () => {
+      const pots = [{ id: "p1", name: "Groceries", currency: "LKR", amountMinor: 240_000, archived: false }];
+      const spends = [{ spentOn: "2026-11-05", currency: "LKR", amountMinor: 240_000, potId: "p1" }];
+      const list = reminders(input({ spends, pots }, { pots, today: "2026-11-06" }));
+      expect(list.filter((x) => x.kind === "running_out")).toEqual([]);
     });
   });
 

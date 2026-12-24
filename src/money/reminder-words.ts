@@ -70,6 +70,7 @@ export function reminderText(r: Reminder): string {
       const v = r.verdict;
       if (v.kind === "tight") return `${who}: tight`;
       if (v.kind === "runs_out") return `${who}: runs out on ${dayLabel(v.on)}`;
+      if (v.kind === "used_up") return `${who}: used up`;
       return `${who}: over by ${formatMoney(v.overMinor, r.currency)}`;
     }
     case "salary_late":

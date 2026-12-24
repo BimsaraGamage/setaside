@@ -1,6 +1,6 @@
 import type { Minor } from "./amount";
 import { type CommitmentEntry, inThisCycle, stillToPayMinor } from "./commitment";
-import { type CycleEntries, daysLeft, todayView } from "./cycle";
+import { type CycleEntries, daysLeft, freeMoney, todayView } from "./cycle";
 import { addDays, type Day, daysBetween } from "./days";
 import { debtProgress, type PersonDebtEntry } from "./people";
 import type { PotEntry } from "./pot";
@@ -111,14 +111,17 @@ export type Reminder =
       stillMinor: Minor;
       currency: string;
     }
-  /** 3 · Free money (`potId` null) or a pot is Tight (on the day it changed), runs out, or is over. */
+  /**
+   * 3 · Free money (`potId` null) or a pot is Tight (on the day it changed) or runs out;
+   * free money is used up (the day it got to zero and the morning after) or over.
+   */
   | {
       kind: "running_out";
       potId: string | null;
       name: string | null;
       /** The spending currency, or the pot's: an "over by" amount is in it. */
       currency: string;
-      verdict: Extract<Verdict, { kind: "tight" | "runs_out" | "over" }>;
+      verdict: Extract<Verdict, { kind: "tight" | "runs_out" | "over" | "used_up" }>;
     }
   /** 4 · Salary late, from the morning after the expected salary day. */
   | { kind: "salary_late"; expectedOn: Day; lateDays: number }
@@ -263,7 +266,15 @@ export function reminders(input: ReminderInput): Reminder[] {
   if (on.runningOut) {
     const v = view.verdict;
     const tightIsNew = () => firstDay || todayView(entries, yesterday).verdict.kind !== "tight";
-    if (v.kind === "runs_out" || v.kind === "over" || (v.kind === "tight" && tightIsNew())) {
+    // Used up is said once, not every morning: it was not at zero yet as yesterday began,
+    // so a day that ends at zero is in the next morning's summary and no later one.
+    const usedUpIsNew = () => firstDay || freeMoney(entries, yesterday) !== 0;
+    if (
+      v.kind === "runs_out" ||
+      v.kind === "over" ||
+      (v.kind === "tight" && tightIsNew()) ||
+      (v.kind === "used_up" && usedUpIsNew())
+    ) {
       out.push({ kind: "running_out", potId: null, name: null, currency: view.currency, verdict: v });
     }
     for (const p of input.pots) {
