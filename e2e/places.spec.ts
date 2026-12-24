@@ -413,7 +413,10 @@ test("an overspend starts from what the places hold, and is corrected, taken and
 
   // Past says both amounts.
   await page.goto("/#Past");
-  await expect(page.getByText("Overspent by Rs 10,000")).toBeVisible();
+  await page.getByText("Overspent by Rs 10,000").click();
+  await expect(page.getByTestId("past-ending")).toHaveText(
+    "Overspent by Rs 10,000Really Rs 12,000 · Taken from the next cycle",
+  );
 
   // Undone, the old cycle and its gap are back.
   await page.goto("/#Plan");
