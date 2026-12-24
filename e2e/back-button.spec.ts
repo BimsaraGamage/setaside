@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signInFreshToToday } from "./helpers";
+import { openPerson, signInFreshToToday } from "./helpers";
 
 // SAB-97: "← Back" goes to the screen the user came from inside the app, never to an old page in the browser's
 // history; with nothing walked yet (a link opened in a new tab), to the page's usual parent.
@@ -16,7 +16,7 @@ test("back from a person opened on a commitment goes to the commitment, then to 
   await page.getByLabel("Amount (LKR)").fill("20000");
   await page.getByRole("button", { name: "Add income" }).click();
   await expect(page.getByRole("status")).toContainText("Borrowed Rs 20,000 from Kamal");
-  await page.getByRole("link", { name: /Kamal/ }).click();
+  await openPerson(page, "Kamal");
   await page.getByRole("button", { name: "Add a payback" }).click();
   await expect(page.getByRole("status")).toContainText("Payback to Kamal set aside");
   const kamal = page.url();
