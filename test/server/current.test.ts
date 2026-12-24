@@ -167,7 +167,7 @@ async function seedFullMonth(userId: string, p: string) {
   add("person_debt", {
     id: id("debt-settled"),
     cycle_id: L,
-    person_name: "Sunil",
+    person_name: "Otto",
     direction: "lent",
     currency: "USD",
     amount_minor: 2_000,

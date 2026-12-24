@@ -55,7 +55,7 @@ describe("payments made (spec 10)", () => {
     const made = paymentsMade([
       one("Visa bill", [pay(1)], { kind: "card_bill" }),
       one("Phone", [pay(2)], { kind: "plan_payment" }),
-      one("Pay back Kasun", [pay(3)], { kind: "person_payback" }),
+      one("Pay back Felix", [pay(3)], { kind: "person_payback" }),
       one("Gym", []),
     ]);
     expect(made.map((x) => x.payment.amountMinor)).toEqual([1, 2, 3]);

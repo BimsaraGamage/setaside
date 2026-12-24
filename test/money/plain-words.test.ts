@@ -21,7 +21,7 @@ const names: TellNames = {
     { id: "card-visa", name: "Visa", currency: "LKR" },
     { id: "card-amex", name: "Amex", currency: "LKR" },
   ],
-  people: [{ id: "pd-kasun", name: "Kasun", currency: "LKR" }],
+  people: [{ id: "pd-felix", name: "Felix", currency: "LKR" }],
   bills: [
     { id: "c-rent", name: "Rent", currency: "LKR", cardId: null },
     { id: "c-net", name: "Internet", currency: "LKR", cardId: null },
@@ -174,9 +174,9 @@ describe("plain words → entries", () => {
       placeId: null,
       unsure: [],
     });
-    expect(one("gave kasun 1500 from wallet")).toMatchObject({
+    expect(one("gave felix 1500 from wallet")).toMatchObject({
       kind: "lent",
-      personName: "Kasun",
+      personName: "Felix",
       placeId: "pl-wallet",
     });
     expect(one("borrowed 10k from Saman Perera")).toMatchObject({
@@ -187,26 +187,26 @@ describe("plain words → entries", () => {
   });
 
   it("got back", () => {
-    expect(one("kasun paid me 1000")).toEqual({
+    expect(one("felix paid me 1000")).toEqual({
       kind: "gotBack",
-      personId: "pd-kasun",
+      personId: "pd-felix",
       amountMinor: 100_000,
       currency: "LKR",
       on: "2026-12-16",
       placeId: null,
       unsure: [],
     });
-    expect(one("got 500 back from Kasun")).toMatchObject({ kind: "gotBack", personId: "pd-kasun" });
+    expect(one("got 500 back from Felix")).toMatchObject({ kind: "gotBack", personId: "pd-felix" });
   });
 
   it("several lines, each read", () => {
-    const r = readTold("lunch 900\nkasun paid me 2000", names);
+    const r = readTold("lunch 900\nfelix paid me 2000", names);
     expect("entries" in r && r.entries.map((e) => e.kind)).toEqual(["spend", "gotBack"]);
   });
 
   it("leaves to the fallback what it can't read", () => {
     // Two amounts in one line.
-    expect(readTold("lunch 900 cash, Kasun paid me 2,000", names)).toEqual({ unread: true, amount: "900" });
+    expect(readTold("lunch 900 cash, Felix paid me 2,000", names)).toEqual({ unread: true, amount: "900" });
     // Got back from someone with nothing lent.
     expect(readTold("Saman paid me back 500", names)).toEqual({ unread: true, amount: "500" });
     // Lent with no one named.

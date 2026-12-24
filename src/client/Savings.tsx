@@ -1023,7 +1023,7 @@ export function AddIncomePage({
             <input
               value={note}
               maxLength={INCOME_NOTE_MAX}
-              placeholder="Harsha, drinks night"
+              placeholder="Greta, drinks night"
               onChange={(e) => setNote(e.target.value)}
             />
           </label>

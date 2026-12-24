@@ -41,7 +41,7 @@ export interface IncomeInput {
   currency: string;
   amountMinor: number;
   toSavingsMinor: number;
-  /** Who or what it came from (SAB-90), e.g. "Harsha, drinks night"; optional. */
+  /** Who or what it came from (SAB-90), e.g. "Greta, drinks night"; optional. */
   note?: string | null;
 }
 

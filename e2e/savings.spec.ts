@@ -5,7 +5,7 @@ import { signInToToday } from "./helpers";
 // between the two browsers, so totals are not checked exactly.
 
 test("income list (SAB-90): who it came from, where it landed, delete and Undo", async ({ page }) => {
-  const who = `Harsha ${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const who = `Greta ${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   await signInToToday(page);
   const tabs = page.getByRole("navigation", { name: "Main" });
 

@@ -101,7 +101,7 @@ describe("readToldBank: a bank message pasted into Tell it", () => {
 
   it("plain words are left to the plain-words reader", () => {
     expect(readToldBank("lunch 900 from purse", names)).toBeNull();
-    expect(readToldBank("kasun paid me 2,000", names)).toBeNull();
+    expect(readToldBank("felix paid me 2,000", names)).toBeNull();
   });
 
   it("a day outside this cycle falls back to today, marked unsure", () => {

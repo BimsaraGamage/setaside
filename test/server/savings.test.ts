@@ -197,14 +197,14 @@ describe("Income list (SAB-90)", () => {
     const id = crypto.randomUUID();
     const body = { kind: "extra", amountMinor: 269_753, toSavingsMinor: 0 };
     expect(
-      (await send("POST", "/api/incomes", { id, ...body, note: "  Harsha, drinks night " }, cookie)).status,
+      (await send("POST", "/api/incomes", { id, ...body, note: "  Greta, drinks night " }, cookie)).status,
     ).toBe(201);
     const blank = crypto.randomUUID();
     expect((await send("POST", "/api/incomes", { id: blank, ...body, note: "  " }, cookie)).status).toBe(201);
     const long = { id: crypto.randomUUID(), ...body, note: "x".repeat(81) };
     expect((await send("POST", "/api/incomes", long, cookie)).status).toBe(400);
     const { incomes } = await currentOf(cookie);
-    expect(incomes.find((i) => i.id === id)?.note).toBe("Harsha, drinks night");
+    expect(incomes.find((i) => i.id === id)?.note).toBe("Greta, drinks night");
     expect(incomes.find((i) => i.id === blank)?.note).toBeNull();
   });
 
