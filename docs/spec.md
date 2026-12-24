@@ -217,7 +217,7 @@ Free money says how much can be spent, not where it is. A **place** is somewhere
 - **Fixed for the day.** Spends during the day do not change it; they show against it ("Spent Rs 1,850 · Rs 3,500 left today", or "Over by Rs 1,000"). The following days are recalculated from what is left, so an overspend lowers them.
 - **Changes that are not spends** recalculate today's allowance at once: extra income, a commitment added, edited or paid more or less than planned, money taken out of savings, a new counting rate, a rate gain or loss.
 - **Income and money taken out of savings count from the day they came**: the days before it are not recalculated with it, so it is never "not spent" money of an earlier day (section 7, Underspend).
-- **Free money at zero or below:** today shows 0 and "Over by X" takes the place of the verdict.
+- **Free money at zero or below:** today shows 0. At exactly zero "Used up" takes the place of the verdict, in plain colours: nothing is over (SAB-172). Below zero "Over by X" does, in red.
 
 ### Underspend
 
@@ -438,7 +438,7 @@ Asked at first use, suggested from the phone. If the phone's time zone later dif
 - **Seven reminders**, each with its own switch in Settings, all on at first:
   1. **Bill due soon**: an open commitment (card bills and plan payments included) is due in N days; N = 3, changeable. Sent once.
   2. **Bill due today / overdue**: repeats every morning until paid, carried or dropped. The same switch covers **money lent not back by its date** (SAB-91): from the back-by day, "Janith owes Rs 2,697.52 · back by 10 Nov, 2 days late", every morning until it is all back or settled.
-  3. **Running out**: the free-money verdict or a pot's verdict is Tight or Runs out, or free money is at zero or below ("over by"). Tight is sent only on the day it changes to Tight (yesterday's verdict was not Tight, or yesterday was last cycle); Runs out and over by repeat every morning while they hold.
+  3. **Running out**: the free-money verdict or a pot's verdict is Tight or Runs out, free money is at exactly zero ("used up"), or below zero ("over by"). Tight is sent only on the day it changes to Tight (yesterday's verdict was not Tight, or yesterday was last cycle); Used up is said once: on the day free money gets to zero and in the summary of the morning after (or on the first day of a cycle that starts at zero), not every morning (SAB-172). Runs out and over by repeat every morning while they hold.
   4. **Salary late**: from the morning after the expected salary day with no salary entered; repeats every morning.
   5. **Questions waiting**: an unanswered underspend choice; and from the expected salary day, what salary day will ask: unpaid commitments of the cycle and an overspend (free money below zero).
   6. **Spend nudge**: an evening reminder to log spends and finish spends to finish; sent on a day with no spend ("Any spends today? Add them on Today", with " · 2 spends to finish" when there are some), or on a day with spends while the current cycle has spends to finish ("2 spends to finish"). Skipped on a day with a spend and none to finish. Only the current cycle's spends to finish count, those with no amount too (SAB-83); one left when the cycle ends is not asked about again.
