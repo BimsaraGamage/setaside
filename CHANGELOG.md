@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.1.74](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.73...setaside-v0.1.74) (2026-12-24)
+
+
+### Features
+
+* **app:** the Envelopes look, and clearer money steps (SAB-156) ([#281](https://github.com/BimsaraGamage/setaside/issues/281)) ([3cde044](https://github.com/BimsaraGamage/setaside/commit/3cde0445f46b8c739a0c18de1dec89f025c3a592))
+* **people:** one row per person with a total ([3cde044](https://github.com/BimsaraGamage/setaside/commit/3cde0445f46b8c739a0c18de1dec89f025c3a592))
+* **places:** one clear gap on Where my money is, and what to do ([3cde044](https://github.com/BimsaraGamage/setaside/commit/3cde0445f46b8c739a0c18de1dec89f025c3a592))
+* **plan:** a later date that fits when a goal's share is too big ([3cde044](https://github.com/BimsaraGamage/setaside/commit/3cde0445f46b8c739a0c18de1dec89f025c3a592))
+* **salary-day:** an overspent cycle can be corrected to the real places ([3cde044](https://github.com/BimsaraGamage/setaside/commit/3cde0445f46b8c739a0c18de1dec89f025c3a592))
+* **salary-day:** overspent dollars ask Take or Ignore ([3cde044](https://github.com/BimsaraGamage/setaside/commit/3cde0445f46b8c739a0c18de1dec89f025c3a592))
+* **today:** bills paid today in a card of their own ([3cde044](https://github.com/BimsaraGamage/setaside/commit/3cde0445f46b8c739a0c18de1dec89f025c3a592))
+
+
+### Bug Fixes
+
+* **salary-day:** step 2 shows each bill in its own currency ([3cde044](https://github.com/BimsaraGamage/setaside/commit/3cde0445f46b8c739a0c18de1dec89f025c3a592))
+* **today:** free money at exactly zero says "Used up" ([3cde044](https://github.com/BimsaraGamage/setaside/commit/3cde0445f46b8c739a0c18de1dec89f025c3a592))
+
 ## [0.1.73](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.72...setaside-v0.1.73) (2026-12-23)
 
 
