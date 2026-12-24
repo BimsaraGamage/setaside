@@ -404,7 +404,7 @@ export function cardBalance(data: Pick<Ready, "spends" | "commitments">, card: C
   return cardBalanceMinor(card, data.spends, data.commitments);
 }
 
-/** The verdict chip's words (spec 7): "On track", "Runs out on Tue 24 Nov", "Over by Rs 1,000". */
+/** The verdict chip's words (spec 7): "On track", "Runs out on Tue 24 Nov", "Used up", "Over by Rs 1,000". */
 export function verdictLabel(v: Verdict, currency: string): string {
   switch (v.kind) {
     case "early":

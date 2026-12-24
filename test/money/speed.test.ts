@@ -185,9 +185,37 @@ describe("run-out verdict (spec 7)", () => {
     expect(runOutVerdict({ ...base, speed: null })).toEqual({ kind: "early" });
   });
 
-  it("free money at zero or below: Over by X takes the place of the verdict", () => {
+  it("free money below zero: Over by X takes the place of the verdict", () => {
     const e = cycle([spend(10_500_000)]);
     expect(todayView(e, TODAY).verdict).toEqual({ kind: "over", overMinor: 500_000 });
+  });
+
+  it("free money at exactly zero is used up, not over; a cent either side is not (SAB-172)", () => {
+    const at = (spent: number) => todayView(cycle([spend(spent)]), TODAY);
+    expect(at(10_000_000)).toMatchObject({ freeMinor: 0, allowanceMinor: 0, verdict: { kind: "used_up" } });
+    expect(at(10_000_001).verdict).toEqual({ kind: "over", overMinor: 1 });
+    expect(at(9_999_999).verdict).toEqual({ kind: "runs_out", on: TODAY });
+  });
+
+  it("the same with two currencies, the dollars held just covering the rupee bills (SAB-172)", () => {
+    // $100 at the reserve rate of 300 covers Rs 30,000 of bills.
+    const at = (dollarsMinor: number, billMinor: number) =>
+      todayView(
+        cycle([], {
+          salaryCurrency: "USD",
+          countingRate: "310",
+          reserveRate: "300",
+          incomes: [{ kind: "opening", currency: "USD", amountMinor: dollarsMinor, toSavingsMinor: 0 }],
+          commitments: [
+            { currency: "LKR", plannedMinor: billMinor, dueOn: "2026-11-15", state: "open", payments: [] },
+          ],
+        }),
+        TODAY,
+      );
+    expect(at(10_000, 3_000_000)).toMatchObject({ freeMinor: 0, verdict: { kind: "used_up" } });
+    expect(at(10_000, 3_000_001).verdict).toEqual({ kind: "over", overMinor: 1 });
+    // One US cent more, at the counting rate.
+    expect(at(10_001, 3_000_000)).toMatchObject({ freeMinor: 310, verdict: { kind: "on_track" } });
   });
 });
 

@@ -308,7 +308,7 @@ export interface TodayView {
   speedPerDayMinor: Minor | null;
   /** The speed is last cycle's (first 3 days of a cycle). */
   speedFromLastCycle: boolean;
-  /** The run-out verdict, or "Over by" when free money is at zero or below (spec 7). */
+  /** The run-out verdict, "Used up" when free money is exactly zero, or "Over by" below zero (spec 7). */
   verdict: Verdict;
   /** The underspend question, while it waits for an answer (spec 7). */
   underspend: UnderspendQuestion | null;
@@ -325,10 +325,12 @@ export function todayView(entries: CycleEntries, today: Day): TodayView {
   const spentTodayMinor = startMinor - freeMinor;
   const speed = speedNow(entries, today);
   const verdict: Verdict =
-    freeMinor <= 0
+    freeMinor < 0
       ? { kind: "over", overMinor: -freeMinor }
-      : // The spread allowance: money added to today does not make the money last longer.
-        runOutVerdict({ speed, startMinor, allowanceMinor: spreadMinor, daysLeft: days, today });
+      : freeMinor === 0
+        ? { kind: "used_up" }
+        : // The spread allowance: money added to today does not make the money last longer.
+          runOutVerdict({ speed, startMinor, allowanceMinor: spreadMinor, daysLeft: days, today });
   return {
     freeMinor,
     daysLeft: days,

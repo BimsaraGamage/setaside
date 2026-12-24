@@ -9,7 +9,7 @@ test("Today shows a verdict; a spend can be marked one-off and unmarked", async 
   await signInToToday(page);
   const card = page.getByRole("region", { name: "Today's spends" });
   await expect(page.getByRole("region", { name: "You can spend today" }).getByTestId("verdict")).toHaveText(
-    /^(Too early to tell|On track|Tight|Runs out on \w{3} \d{1,2} \w{3}|Over by Rs [\d,]+)$/,
+    /^(Too early to tell|On track|Tight|Runs out on \w{3} \d{1,2} \w{3}|Used up|Over by Rs [\d,]+)$/,
   );
 
   await page.getByRole("button", { name: "Add a spend" }).click();

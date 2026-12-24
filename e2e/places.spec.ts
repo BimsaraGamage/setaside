@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { signInFreshToToday } from "./helpers";
+import { signInFresh, signInFreshToToday } from "./helpers";
 
 // Journeys: where my money is (tickets SAB-50, SAB-51 and SAB-52, spec 6 and 16). A demo user of its
 // own, so free money starts at Rs 90,000 and there are no places yet.
@@ -575,4 +575,173 @@ test("a leftover the places show is an overspend is taken, ignored or kept, and 
   await thisCycle.getByRole("button", { name: "Undo salary day" }).click();
   await expect(page.getByRole("status")).toContainText("Salary day undone");
   await difference("Rs 15,000 to find");
+});
+
+test("dollars left that the places show are an overspend ask Take or Ignore, apart from rupees (SAB-170)", async ({
+  page,
+}) => {
+  test.slow();
+  const id = () => crypto.randomUUID();
+  /** Rs 10,000 and $100 held; Rs 4,000 set aside for Water and some dollars for Netflix, both carried. */
+  const start = async (netflixMinor: number, bankMinor: number, dollarsMinor: number) => {
+    await page.context().clearCookies();
+    await signInFresh(page);
+    const { zone, today, expected } = await page.evaluate(() => ({
+      zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      today: new Date().toLocaleDateString("en-CA"),
+      expected: new Date(Date.now() + 9 * 864e5).toLocaleDateString("en-CA"),
+    }));
+    const bill = (name: string, currency: string, plannedMinor: number) => ({
+      id: id(),
+      recurringId: id(),
+      name,
+      currency,
+      plannedMinor,
+      dueOn: today,
+    });
+    const firstUse = {
+      settingsId: id(),
+      cycleId: id(),
+      incomeId: id(),
+      salaryIncomeId: id(),
+      countingRateId: id(),
+      salaryCurrency: "USD",
+      spendingCurrency: "LKR",
+      homeTimeZone: zone,
+      askedTimeZone: zone,
+      usualPayDay: 25,
+      heldMinor: 1_000_000,
+      heldSalaryMinor: 100_00,
+      countingRate: "300",
+      expectedSalaryOn: expected,
+      commitments: [bill("Netflix", "USD", netflixMinor), bill("Water", "LKR", 400_000)],
+      pots: [],
+    };
+    const res = await page.request.post("/api/first-use", { data: firstUse });
+    expect(res.ok(), await res.text()).toBe(true);
+    for (const [name, currency, amountMinor] of [
+      ["Bank", "LKR", bankMinor],
+      ["Dollar account", "USD", dollarsMinor],
+    ]) {
+      const place = { id: id(), name, currency, balance: { id: id(), amountMinor } };
+      expect((await page.request.post("/api/places", { data: place })).ok()).toBe(true);
+    }
+  };
+  const difference = async (currency: "LKR" | "USD", text: string) => {
+    await page.goto("/#Places");
+    await page.reload();
+    await expect(page.getByTestId(`places-difference-${currency}`)).toContainText(text);
+  };
+  const rupees = page.getByRole("radiogroup", { name: "Overspend", exact: true });
+  const dollars = page.getByRole("radiogroup", { name: "USD overspend" });
+  const take = { name: "Take it from the new cycle" };
+  const ignore = { name: "Ignore it" };
+  const over = page.getByLabel("Actually overspent by (USD)");
+  const have = page.getByLabel("Actually have in hand (USD)");
+  const next = page.getByRole("button", { name: "Next" });
+  const toCycle = page.getByTestId("salary-leftover-to-cycle");
+  const toStep3 = async (left: string) => {
+    await page.goto("/#SalaryDay");
+    await page.reload();
+    await page.getByLabel("Salary (USD)").fill("1000");
+    await next.click();
+    for (const name of ["Netflix", "Water"]) {
+      await page
+        .getByRole("region", { name })
+        .getByRole("radio", { name: /^Carry/ })
+        .click();
+    }
+    await next.click();
+    await expect(page.getByTestId("salary-leftover")).toHaveText(left);
+  };
+  const toSummary = async () => {
+    for (const heading of ["This cycle's commitments", "Pots", "Next salary day", "Summary"]) {
+      await next.click();
+      await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    }
+  };
+
+  // $80 and Rs 6,000 left; the places hold $95 and Rs 8,000 less: really $15 and Rs 2,000 overspent.
+  await start(20_00, 200_000, 5_00);
+  await toStep3("$80");
+  await expect(over).toHaveValue("15");
+  await expect(page.getByTestId("salary-in-hand-from-places")).toHaveText(
+    "From your places: they hold $95 less than the app counts. Clear it to keep the leftover.",
+  );
+  await expect(dollars.getByRole("radio", take)).toHaveAttribute("aria-checked", "true");
+  await expect(rupees.getByRole("radio", take)).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("ignore-note").last()).toHaveText(
+    "Ignore it: the new cycle will count $15 more than your places hold.",
+  );
+  await expect(toCycle).toHaveCount(0);
+  // Cleared, the dollars left stand, split like any other.
+  await over.fill("");
+  await expect(dollars).toHaveCount(0);
+  await expect(toCycle).toHaveText("$80");
+  await page.getByRole("button", { name: "I still have money in hand" }).last().click();
+  await expect(have).toHaveValue("");
+  await have.fill("4");
+  await expect(toCycle).toHaveText("$4");
+  await page.getByRole("button", { name: "I overspent" }).click();
+  await expect(over).toHaveValue("15");
+
+  // Dollars ignored, rupees taken: $1,000 less $20 for the next Netflix, × 300, less Rs 2,000 and Rs 4,000
+  // for the next Water.
+  await dollars.getByRole("radio", ignore).click();
+  await expect(rupees.getByRole("radio", take)).toHaveAttribute("aria-checked", "true");
+  await toSummary();
+  await expect(page.getByTestId("salary-day-free")).toHaveText("Rs 288,000");
+  await page.getByRole("button", { name: "Start new cycle" }).click();
+  await expect(page.getByTestId("free-money")).toHaveText("Rs 288,000");
+  // The $15 stays as a gap. Rupees are short here, so missing dollars count as changed into rupees
+  // (spec 8): the same gap is said in rupees, $15 × 300.
+  await difference("USD", "Matches what the app counts");
+  await difference("LKR", "Rs 4,500 to find");
+  const undo = async () => {
+    await page.goto("/#Plan");
+    const thisCycle = page.getByRole("region", { name: "This cycle" });
+    await thisCycle.getByRole("button", { name: "Undo salary day" }).click();
+    await thisCycle.getByRole("button", { name: "Undo salary day" }).click();
+    await expect(page.getByRole("status")).toContainText("Salary day undone");
+  };
+  await undo();
+  await difference("USD", "$95 to find");
+
+  // The other way round: $965 less $13.34 kept for Rs 4,000 (up to the cent), × 300.
+  await toStep3("$80");
+  await rupees.getByRole("radio", ignore).click();
+  await expect(dollars.getByRole("radio", take)).toHaveAttribute("aria-checked", "true");
+  await toSummary();
+  await expect(page.getByTestId("salary-day-free")).toHaveText("Rs 285,498");
+  await page.getByRole("button", { name: "Start new cycle" }).click();
+  await expect(page.getByTestId("free-money")).toHaveText("Rs 285,498");
+  await difference("USD", "Matches what the app counts");
+  await difference("LKR", "Rs 2,000 to find");
+  await page.goto("/#Past");
+  await page.getByText("Left over Rs 6,000").click();
+  await expect(page.getByTestId("past-ending").last()).toContainText(
+    "Really overspent by $15 · Taken from the next cycle",
+  );
+
+  // Exactly $0 left as counted: asked too. No rupees short: ignored, the gap is the $15 step 3 said.
+  await start(100_00, 1_000_000, 85_00);
+  await toStep3("$0");
+  await expect(over).toHaveValue("15");
+  await expect(dollars.getByRole("radio", take)).toHaveAttribute("aria-checked", "true");
+  await expect(rupees).toHaveCount(0);
+  await dollars.getByRole("radio", ignore).click();
+  await toSummary();
+  await page.getByRole("button", { name: "Start new cycle" }).click();
+  // $900 × 300 and the Rs 6,000 left, less Rs 4,000.
+  await expect(page.getByTestId("free-money")).toHaveText("Rs 272,000");
+  await difference("USD", "$15 to find");
+  await difference("LKR", "Matches what the app counts");
+  await undo();
+  await difference("USD", "$15 to find");
+  await toStep3("$0");
+  await toSummary();
+  await page.getByRole("button", { name: "Start new cycle" }).click();
+  // $885 × 300 and the Rs 6,000 left, less Rs 4,000.
+  await expect(page.getByTestId("free-money")).toHaveText("Rs 267,500");
+  await difference("USD", "Matches what the app counts");
 });

@@ -205,6 +205,26 @@ describe("the reminder cron (item 26, spec 12)", () => {
     expect(push?.message.body).not.toContain("Phone");
   });
 
+  it("says free money is used up at exactly zero, once, and never over by (SAB-172)", async () => {
+    const u = await cycleWithBills();
+    // Rs 300,000 less Rs 53,000 of bills: a Rs 247,000 spend the day before leaves exactly zero.
+    await env.DB.prepare(
+      "insert into spend (id, user_id, cycle_id, spent_on, amount_minor, currency, to_finish, created_at, updated_at) select ?, user_id, id, '2026-11-19', 24700000, 'LKR', 0, 0, 0 from cycle where user_id = ?",
+    )
+      .bind(crypto.randomUUID(), u.id)
+      .run();
+    const svc = pushService();
+    await sendReminders(env, MORNING, svc.fetcher);
+    await sendReminders(env, EVENING, svc.fetcher);
+    await sendReminders(env, MORNING + DAY, svc.fetcher);
+    const [morning, evening, next] = to(svc.sent, u.device).map((s) => s.message.body);
+    expect(morning).toContain("Free money: used up");
+    expect(evening).toBe("Any spends today? Add them on Today");
+    expect(next).toContain("Rent 1 day late");
+    expect(next).not.toContain("Free money");
+    expect(`${morning}${next}`).not.toMatch(/over by|-Rs/);
+  });
+
   it("sends the morning summary once a day and a bill's due soon once", async () => {
     const u = await cycleWithBills();
     const svc = pushService();

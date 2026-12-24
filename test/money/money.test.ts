@@ -53,6 +53,18 @@ describe("amounts are whole minor units (ADR 0002)", () => {
     expect(formatMoney(-100_000, "LKR")).toBe("-Rs 1,000");
   });
 
+  it("never shows a minus zero (SAB-172)", () => {
+    for (const [currency, zero] of [
+      ["LKR", "Rs 0"],
+      ["USD", "$0"],
+      ["JPY", "¥0"],
+    ] as const) {
+      expect(formatMoney(-0, currency)).toBe(zero);
+      expect(formatMoney(0, currency)).toBe(zero);
+    }
+    expect(formatMoney(-1, "LKR")).toBe("-Rs 0.01");
+  });
+
   it("knows real currency codes and time zones", () => {
     expect(isCurrency("LKR")).toBe(true);
     expect(isCurrency("lkr")).toBe(false);
