@@ -5,7 +5,7 @@ import type { ComponentProps, CSSProperties, ReactNode } from "react";
  * slip is `.card`, a dashed row is `.li`, a pile of overlapping envelopes is `.pile` with an `.env-row` each.
  */
 
-const PAPERS = ["rose", "sky", "leaf", "sun", "clay"] as const;
+export const PAPERS = ["rose", "sky", "leaf", "sun", "clay"] as const;
 /** A colour of paper. Plum is only for the one main envelope of a screen. */
 export type Paper = (typeof PAPERS)[number] | "plum";
 
