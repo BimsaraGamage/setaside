@@ -13,6 +13,7 @@ import {
   goalStatus,
   goalsOverMinor,
   goalUnspentMinor,
+  isDay,
   NAME_MAX,
   nextGoalShareMinor,
   parseAmount,
@@ -651,12 +652,24 @@ function GoalOut({
  * allowance. Open: progress, status, its shares by cycle, change, Stop this goal
  * (or Start again), Delete while nothing was moved toward it.
  */
-export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Goal; actions: GoalActions }) {
+export function GoalPage({
+  data,
+  editing,
+  fitByOn,
+  actions,
+}: {
+  data: Ready;
+  editing?: Goal;
+  /** A by date Next cycle suggested (SAB-153): filled in, saved only by him. */
+  fitByOn?: string;
+  actions: GoalActions;
+}) {
   const today = useToday(data.settings.homeTimeZone);
+  const fit = editing && fitByOn && isDay(fitByOn) && fitByOn > today ? fitByOn : undefined;
   const [name, setName] = useState(editing?.name ?? "");
   const [cur, setCur] = useState(editing?.currency ?? data.settings.spendingCurrency);
   const [targetText, setTargetText] = useState(editing ? toText(editing.targetMinor, editing.currency) : "");
-  const [byOn, setByOn] = useState(editing?.byOn ?? addDays(today, 180));
+  const [byOn, setByOn] = useState(fit ?? editing?.byOn ?? addDays(today, 180));
   const [startText, setStartText] = useState(
     editing && editing.startMinor > 0 ? toText(editing.startMinor, editing.currency) : "",
   );
@@ -860,6 +873,30 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
     })),
     ...g.shares.filter((s) => s.cycleId !== data.cycle.id),
   ];
+  const change = (
+    <>
+      <section className="card stack">
+        {fit && byOn === fit && byOn !== g.byOn && (
+          <p className="small" data-testid="goal-fit-note">
+            The date that fits is filled in. It was {dayLabel(g.byOn, false)} {g.byOn.slice(0, 4)}. Nothing
+            changes until you save.
+          </p>
+        )}
+        {form}
+      </section>
+      {failed && <p className="error">Not saved. Check the connection and try again.</p>}
+      <div className="row">
+        <button
+          type="button"
+          className="btn pri grow"
+          disabled={busy || !changed || problems.length > 0}
+          onClick={() => run(() => actions.change(g, fields))}
+        >
+          Save changes
+        </button>
+      </div>
+    </>
+  );
   return (
     <>
       {back}
@@ -880,6 +917,7 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
           </>
         }
       />
+      {fit && change}
       <GoalsOverFix data={data} actions={actions} goalId={g.id} />
       <div className="card if-any">
         <GoalPutToward data={data} goalId={g.id} />
@@ -965,18 +1003,7 @@ export function GoalPage({ data, editing, actions }: { data: Ready; editing?: Go
           </div>
         ))}
       </section>
-      <section className="card stack">{form}</section>
-      {failed && <p className="error">Not saved. Check the connection and try again.</p>}
-      <div className="row">
-        <button
-          type="button"
-          className="btn pri grow"
-          disabled={busy || !changed || problems.length > 0}
-          onClick={() => run(() => actions.change(g, fields))}
-        >
-          Save changes
-        </button>
-      </div>
+      {!fit && change}
       <div className="row">
         {g.stopped ? (
           <button

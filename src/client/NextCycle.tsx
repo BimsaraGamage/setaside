@@ -1,4 +1,4 @@
-import { formatMoney, type NextCycleGroup, nextCyclePreview } from "../money";
+import { formatMoney, goalFits, type NextCycleGroup, type NextCycleInput, nextCyclePreview } from "../money";
 import { dayLabel, type Ready } from "./data";
 import { goalEntry } from "./Goals";
 import { Envelope, Money } from "./Paper";
@@ -14,12 +14,13 @@ const LABELS: [NextCycleGroup, string][] = [
 /**
  * Plan's Next cycle (spec 6, Next cycle preview), Plan's one plum envelope: on its note what the next cycle will
  * set aside, by group with its items; on the envelope the free money left from this cycle's salary, and Within
- * budget or Over by.
+ * budget or Over by. When goals' shares are what makes it over (SAB-153), a slip under it says the date that fits:
+ * it opens the goal with that date filled in, and only he saves it.
  */
 export function NextCycleCard({ data }: { data: Ready }) {
   const cur = data.settings.spendingCurrency;
   const salary = data.incomes.find((i) => i.kind === "salary");
-  const p = nextCyclePreview({
+  const input: NextCycleInput = {
     spendingCurrency: cur,
     salaryCurrency: data.settings.salaryCurrency,
     countingRate: data.settings.countingRate,
@@ -32,6 +33,11 @@ export function NextCycleCard({ data }: { data: Ready }) {
     prepayments: data.prepayments,
     plans: data.plans,
     goals: data.goals.map((g) => goalEntry(data, g)),
+  };
+  const p = nextCyclePreview(input);
+  const fits = goalFits(input).flatMap((f) => {
+    const goal = data.goals.find((g) => g.id === f.goalId);
+    return goal ? [{ ...f, goal, nowMinor: p.goalShares[f.goalId] ?? 0 }] : [];
   });
   const money = (m: number) => formatMoney(m, cur);
   return (
@@ -98,6 +104,24 @@ export function NextCycleCard({ data }: { data: Ready }) {
           Leaves out what is left of this cycle and card bills. Salary day sets the real amounts.
         </p>
       </Envelope>
+      {fits.length > 0 && (
+        <div className="tuck slip small" data-testid="goal-fits">
+          <p>{fits.length === 1 ? "A later date would fit:" : "Later dates for all of these would fit:"}</p>
+          {fits.map(({ goal, byOn, shareMinor, nowMinor }) => (
+            <a key={goal.id} className="li tap link" href={`#Goal/${goal.id}/${byOn}`}>
+              <span className="grow">
+                <b>
+                  {goal.name} by {dayLabel(byOn, false)} {byOn.slice(0, 4)}
+                </b>
+                <span className="tiny mute block">
+                  {formatMoney(shareMinor, goal.currency)} a cycle, not {formatMoney(nowMinor, goal.currency)}
+                </span>
+              </span>
+              <span className="mute">›</span>
+            </a>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
