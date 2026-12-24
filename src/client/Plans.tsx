@@ -23,7 +23,7 @@ import { type Commitment, dayLabel, entriesOf, type Plan, type Ready, useToday }
 import { useGoalPick, WhichGoal } from "./FromGoal";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
-import { Money, paperOf } from "./Paper";
+import { DayRow, Envelope, Money, paperOf } from "./Paper";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
 import { toText } from "./SpendSheet";
 import type { Toaster } from "./toast";
@@ -415,30 +415,27 @@ function PlanProgressPage({ data, plan: p, actions }: { data: Ready; plan: Plan;
     <>
       {back}
       <h1>{p.name}</h1>
-      <section className="card stack">
-        <div className="row">
-          <b className="grow" data-testid="plan-of">
-            {g.done ? "Paid off" : `${ofLabel(g)} payments`}
-          </b>
-          <span className="small mute" data-testid="plan-last">
-            {p.paidOffOn ? `Paid off ${longDate(p.paidOffOn)}` : last ? `Last payment ${longDate(last)}` : ""}
-          </span>
-        </div>
-        <span
-          className="bar"
-          role="meter"
-          aria-label={`${p.name} paid`}
-          aria-valuemin={0}
-          aria-valuemax={g.paidMinor + g.stillToPayMinor}
-          aria-valuenow={g.paidMinor}
-        >
-          <span
-            style={{
-              width: `${(g.done ? 1 : g.paidMinor / Math.max(1, g.paidMinor + g.stillToPayMinor)) * 100}%`,
-            }}
-          />
-        </span>
-        <p className="small" data-testid="plan-paid">
+      {/* The higher the note, the more of it is paid. */}
+      <Envelope
+        paper={paperOf(p.name)}
+        up={g.done ? 1 : g.paidMinor / Math.max(1, g.paidMinor + g.stillToPayMinor)}
+        size="tall"
+        note={
+          <>
+            <b className="lg block" data-testid="plan-of">
+              {g.done ? "Paid off" : `${ofLabel(g)} payments`}
+            </b>
+            <span className="small mute" data-testid="plan-last">
+              {p.paidOffOn
+                ? `Paid off ${longDate(p.paidOffOn)}`
+                : last
+                  ? `Last payment ${longDate(last)}`
+                  : ""}
+            </span>
+          </>
+        }
+      >
+        <p data-testid="plan-paid">
           Paid {money(g.paidMinor)} · still to pay <b>{money(g.stillToPayMinor)}</b>
         </p>
         <p className="small" data-testid="plan-interest">
@@ -453,20 +450,23 @@ function PlanProgressPage({ data, plan: p, actions }: { data: Ready; plan: Plan;
             {savingLabel(saving, g.interestTotalMinor, p.currency)}
           </p>
         )}
-      </section>
+      </Envelope>
 
       {open.length > 0 && (
-        <section className="card" aria-labelledby="plan-now-h">
-          <h3 id="plan-now-h">This cycle's payment</h3>
+        <section aria-labelledby="plan-now-h">
+          <h3 id="plan-now-h" className="head">
+            This cycle's payment
+          </h3>
           {open.map((c) => (
             <div key={c.id} className="stack">
-              <a className="li tap link" href={`#Commitment/${c.id}`}>
-                <span className="date">
-                  <b>{dayLabel(c.dueOn)}</b>
-                </span>
-                <span className="grow">{c.name}</span>
-                <b className="small">{money(stillToPayMinor(c))}</b>
-              </a>
+              <div className="pile by-day">
+                <DayRow
+                  day={c.dueOn}
+                  name={c.name}
+                  amount={money(stillToPayMinor(c))}
+                  href={`#Commitment/${c.id}`}
+                />
+              </div>
               <a className="btn pri link" href={`#Pay/${c.id}`}>
                 Pay
               </a>

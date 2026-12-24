@@ -130,5 +130,7 @@ test("tell it a pot: a new one, then add to it this cycle", async ({ page }) => 
   await expect(page.getByRole("status")).toContainText("Pot changed");
 
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Plan" }).click();
-  await expect(page.getByText("Rs 5,000 left of Rs 5,000")).toBeVisible();
+  await expect(page.getByTestId("pot").filter({ hasText: "Fuel" })).toContainText(
+    "Rs 5,000 left of Rs 5,000",
+  );
 });
