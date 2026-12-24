@@ -16,6 +16,7 @@ import { unlessKept } from "./GoalsKept";
 import { newId } from "./id";
 import { lastPlace, placesFor, rememberPlace } from "./last-place";
 import { BackLink, moveOn } from "./nav";
+import { Envelope, Money, paperOf } from "./Paper";
 import { PutTowardWorking, putTowardNow } from "./PutToward";
 import type { SavingsActions } from "./Savings";
 import { toText } from "./SpendSheet";
@@ -136,15 +137,31 @@ export function PayPage({
         {editing ? (saving ? "Change move" : "Change payment") : saving ? "Move to savings" : "Pay"} ·{" "}
         {c.name}
       </h1>
-      <p className="small mute">
-        Planned {formatMoney(c.plannedMinor, cur)} · due {dayLabel(c.dueOn)}
-        {c.payments.length > 0 && (
-          <>
-            {" "}
-            · {paidWord} so far {formatMoney(coveredMinor(c), cur)}
-          </>
-        )}
-      </p>
+      {/* Paying, the note sinks by what is typed; a payment made is on the note itself. */}
+      <Envelope
+        paper={paperOf(c.name)}
+        up={editing ? 1 : (still - covers) / Math.max(1, c.plannedMinor)}
+        note={
+          <p>
+            <b className="lg">
+              <Money>
+                {editing ? formatMoney(editing.amountMinor, editing.currency) : formatMoney(still, cur)}
+              </Money>
+            </b>{" "}
+            {editing ? `${paidWord} ${dayLabel(editing.paidOn)}` : `still to ${saving ? "move" : "pay"}`}
+          </p>
+        }
+      >
+        <p className="small">
+          Planned {formatMoney(c.plannedMinor, cur)} · due {dayLabel(c.dueOn)}
+          {c.payments.length > 0 && (
+            <>
+              {" "}
+              · {paidWord} so far {formatMoney(coveredMinor(c), cur)}
+            </>
+          )}
+        </p>
+      </Envelope>
       {put && short && (
         <section className="card stack" data-testid="not-enough">
           <b>Not enough to move all of it yet</b>
