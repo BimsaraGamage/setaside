@@ -232,7 +232,9 @@ async function addPlace(page: Page, name: string, balance: string) {
   await expect(page.getByRole("status")).toContainText(`${name} added`);
 }
 
-test("a few cents spare are not offered to a goal while the places fall short", async ({ page }, info) => {
+test("a few cents spare are not offered to a goal while more is set aside than there is", async ({
+  page,
+}, info) => {
   // Many steps: three times the usual 30 s.
   test.slow();
   await signInFresh(page);
@@ -259,7 +261,7 @@ test("a few cents spare are not offered to a goal while the places fall short", 
   await addPlace(page, "Wallet", "10000");
 
   await page.goto("/#Today");
-  await expect(page.getByTestId("today-cover-LKR")).toContainText("Your places fall short");
+  await expect(page.getByTestId("today-cover-LKR")).toContainText("More is set aside than you have");
   await expect(page.getByTestId("today-put-toward")).toHaveCount(0);
   await expect(page.getByText(/stays covered/)).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("few-cents-today.png"), fullPage: true, style: NO_BARS });
@@ -277,14 +279,14 @@ test("a few cents spare are not offered to a goal while the places fall short", 
   await expect(page.getByText("Too little to be worth a move.")).toBeVisible();
   await page.screenshot({ path: info.outputPath("few-cents-move.png"), fullPage: true, style: NO_BARS });
 
-  // One dollar and more is a real offer, beside the same short line.
+  // One dollar and more is a real offer, beside the same line.
   await page.goto("/#Plan");
   await page.getByRole("link", { name: /Rent/ }).first().click();
   await page.getByLabel("Amount (LKR)").fill("70000");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Rs 70,000").first()).toBeVisible();
   await page.goto("/#Today");
-  await expect(page.getByTestId("today-cover-LKR")).toContainText("Your places fall short");
+  await expect(page.getByTestId("today-cover-LKR")).toContainText("More is set aside than you have");
   await expect(page.getByTestId("today-put-toward")).toContainText("You can put $100 toward Trip now");
   await expect(page.getByTestId("today-put-toward")).toContainText("Not enough yet for the other $150");
   await expect(page.getByText(/stays covered/)).toHaveCount(0);

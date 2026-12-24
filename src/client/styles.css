@@ -2045,7 +2045,8 @@ div.feedback-shot.screen {
 .places-do {
   margin-top: 1rem;
 }
-.places-do > .btn {
+.places-do > .btn,
+.places-do > a.btn.add {
   height: auto;
   margin: 0;
   padding-inline: 0.5rem;
