@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signInFreshToToday } from "./helpers";
+import { openPerson, signInFreshToToday } from "./helpers";
 
 // Journey: people (backlog item 20, spec 9 and 16). A demo user of its own, so
 // free money starts at Rs 90,000.
@@ -20,7 +20,7 @@ test("lend, get some back, borrow with a payback, then settle", async ({ page })
   await expect(page.getByTestId("person-owed-Nimal")).toContainText("Owes you Rs 10,000");
 
   // Got it back: Rs 4,000, Rs 1,000 of it to savings.
-  await page.getByRole("link", { name: /Nimal/ }).click();
+  await openPerson(page, "Nimal");
   await page.getByRole("link", { name: "Got it back" }).click();
   await expect(page.getByLabel("Amount (LKR)")).toHaveValue("10000");
   await page.getByLabel("Amount (LKR)").fill("4000");
@@ -46,7 +46,7 @@ test("lend, get some back, borrow with a payback, then settle", async ({ page })
   // A payback from Kamal's page, due today: set aside, shown on Next up.
   await main.getByRole("link", { name: "Money" }).click();
   await page.getByRole("link", { name: /People/ }).click();
-  await page.getByRole("link", { name: /Kamal/ }).click();
+  await openPerson(page, "Kamal");
   await expect(page.getByLabel("Pay back (LKR)")).toHaveValue("20000");
   await page.getByRole("button", { name: "Add a payback" }).click();
   await expect(page.getByRole("status")).toContainText("Payback to Kamal set aside");
@@ -60,12 +60,14 @@ test("lend, get some back, borrow with a payback, then settle", async ({ page })
   // Settled: the payback is finished, its money free again; Kamal moves to Settled.
   await main.getByRole("link", { name: "Money" }).click();
   await page.getByRole("link", { name: /People/ }).click();
-  await page.getByRole("link", { name: /Kamal/ }).click();
+  await openPerson(page, "Kamal");
   await page.getByRole("button", { name: "Settled" }).click();
   await expect(page.getByRole("status")).toContainText("Kamal settled");
   await expect(page.getByTestId("person-owed")).toContainText("Settled");
   await page.getByRole("link", { name: "← Back" }).click();
+  // Folded away, but open here: Back returns to the person he came from.
   await expect(page.getByRole("region", { name: "Settled" })).toContainText("Kamal");
+  await expect(page.getByRole("button", { name: /Kamal/ })).toBeVisible();
   await page.getByRole("link", { name: "← Back" }).click();
   await main.getByRole("link", { name: "Today" }).click();
   await expect(page.getByTestId("free-money")).toHaveText("Rs 103,000");
@@ -81,13 +83,13 @@ test("fix a lent amount after it was paid back in full", async ({ page }) => {
   await page.getByLabel("To whom").fill("Nimal");
   await page.getByLabel("Amount (LKR)").fill("300");
   await page.getByRole("button", { name: "Lend" }).click();
-  await page.getByRole("link", { name: /Nimal/ }).click();
+  await openPerson(page, "Nimal");
   await page.getByRole("link", { name: "Got it back" }).click();
   await page.getByRole("button", { name: "Add income" }).click();
-  await expect(page.getByTestId("person-owed-Nimal")).toContainText("Paid back");
+  await expect(page.getByTestId("person-owed-Nimal")).toHaveText("Settled");
 
   // Edit: Rs 300 → Rs 3,000; the rest is owed again, free money falls by the difference.
-  await page.getByRole("link", { name: /Nimal/ }).click();
+  await openPerson(page, "Nimal");
   await expect(page.getByTestId("person-owed")).toHaveText("Paid back in full");
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(page.getByLabel("Amount (LKR)")).toHaveValue("300");
@@ -105,7 +107,7 @@ test("fix a lent amount after it was paid back in full", async ({ page }) => {
   // A Got it back row is deleted from the entry's page; its Undo puts it back.
   await main.getByRole("link", { name: "Money" }).click();
   await page.getByRole("link", { name: /People/ }).click();
-  await page.getByRole("link", { name: /Nimal/ }).click();
+  await openPerson(page, "Nimal");
   await page.getByTestId("got-back").click();
   await page.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByTestId("person-owed")).toHaveText("Owes you Rs 3,000");
@@ -146,4 +148,52 @@ test("add income kinds wrap inside the card on a narrow phone", async ({ page })
   const pageWidth = await page.locator("html").evaluate((el) => el.scrollWidth);
   expect(pageWidth).toBeLessThanOrEqual(473);
   await page.screenshot({ path: "test-results/add-income-phone.png", fullPage: true });
+});
+
+// SAB-149: one row per person with the total, and two spellings joined only with his tap.
+test("one row per person; a second spelling joins on Yes, comes apart on Undo, stays apart on No", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  const lend = async (who: string, amount: string, total: string) => {
+    await page.goto("/#Lend");
+    await page.getByLabel("To whom").fill(who);
+    await page.getByLabel("Amount (LKR)").fill(amount);
+    await page.getByRole("button", { name: "Lend" }).click();
+    await expect(page.getByTestId(`person-owed-${who}`)).toHaveText(`Owes you ${total}`);
+  };
+  await lend("Dilini Perera", "4800", "Rs 4,800");
+  await lend("Dilini Perera", "1200", "Rs 6,000");
+  await lend("dilini p", "1500", "Rs 1,500");
+
+  // Two entries, one row with their total; a tap opens them, and Back comes back to them.
+  const open = page.getByRole("region", { name: "Open" });
+  const people = open.getByTestId(/^person-owed-/);
+  await expect(people).toHaveCount(2);
+  await expect(page.getByTestId("person-owed-Dilini Perera")).toHaveText("Owes you Rs 6,000");
+  await expect(page.getByTestId("person-entry")).toHaveCount(0);
+  await open.getByRole("button", { name: /Dilini Perera/ }).click();
+  await expect(page.getByTestId("person-entry")).toHaveCount(2);
+  await page.getByTestId("person-entry").nth(1).click();
+  await expect(page.getByTestId("person-owed")).toHaveText("Owes you Rs 1,200");
+  await page.getByRole("link", { name: "← Back" }).click();
+  await expect(page.getByTestId("person-entry")).toHaveCount(2);
+
+  // Nothing is joined until Yes; Undo takes them apart again.
+  const ask = page.getByTestId("same-person");
+  await expect(ask).toContainText("Is “dilini p” the same person?");
+  await ask.getByRole("button", { name: "Yes" }).click();
+  await expect(people).toHaveCount(1);
+  await expect(page.getByTestId("person-owed-Dilini Perera")).toHaveText("Owes you Rs 7,500");
+  await expect(ask).toHaveCount(0);
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+  await expect(people).toHaveCount(2);
+  await expect(page.getByTestId("person-owed-dilini p")).toHaveText("Owes you Rs 1,500");
+
+  // No is remembered on this phone.
+  await ask.getByRole("button", { name: "No" }).click();
+  await expect(ask).toHaveCount(0);
+  await page.reload();
+  await expect(people).toHaveCount(2);
+  await expect(ask).toHaveCount(0);
 });

@@ -281,7 +281,8 @@ Bank loans and card instalment plans are one kind.
 
 ### People (lent and borrowed)
 
-- A list of who owes what, each in its own currency (either of the user's): open entries first, then Settled ones.
+- **One row per person** (SAB-149): entries with exactly the same name are one person. The row shows what is owed over their open entries, each way (owes you, you owe) and each currency (either of the user's) on its own; nothing is taken off against the other way or added across currencies. A tap opens the entries, open ones first, finished ones folded. People with something open come first, oldest open entry first; the others are folded under All settled. With both ways open in one currency, a line says what they come to together; it is words only and changes nothing.
+- **The same person?** (SAB-149): two names that look alike (the same but for capitals, spaces and marks, or one is a shorter form of the other: "dilini p", "Dilini Perera") are asked about on People while one of them has something open. **Yes** gives the entries of one the other's name, finished ones and ended cycles' too, and this cycle's paybacks named after the old name take the new one; the name with more entries stays. Only names change, no amount. Its toast has **Undo**. **No** is remembered on this phone. Nothing is ever joined without that tap.
 - **Lend**: lowers free money now (not a spend: it counts at once), in the cycle it is made. **Got it back**: at most what is still owed, dated today; the money is split between savings and free money, like extra income. It can come back in parts, in any later cycle.
 - **Borrow**: added like extra income (on Add income, kind Borrowed, or People › I borrowed). Paying back is a commitment with a date the user sets: given when borrowing (the whole amount) or added later on the entry's page (filled with what is owed past the open paybacks, never more). A payback is never Every cycle; it can be changed or deleted like a bill; one due after the expected salary day moves on with salary day like any coming-up one. Paid back = what payments on its paybacks cover.
 - An entry with nothing owed closes by itself. **Settled** closes an entry at any time, whatever is still owed (forgiven, or paid outside the app), and finishes this cycle's open paybacks; its toast has **Undo**.
@@ -367,20 +368,23 @@ A pile of coloured envelopes, each opening its page: Spends ("18 this cycle"), S
 - **Add income**: kind (extra income, loan money, borrowed, paid back to me), "From whom or what (optional)" for extra income and loan money, currency and amount, split to savings and free money, Keep for <payback> on paid back to me (SAB-100, with how much stays set aside), **Received in** (the place it landed in), "Is this the Rs X counted already?" while there is money counted as not entered (SAB-129, section 5), new allowance shown.
 - **Card**: an envelope in the card's own colour with the balance on its note (and in it what is held, and what came from earlier cycles), the open bill with Pay the bill (opens the bill commitment), or a due date, amount filled from the balance and Every cycle with Add the bill; this cycle's card spends (each with its day and time small under the amount, SAB-109) and payments; name, Stop using this card (or Use this card again), Delete while nothing uses it. Money lists each card with its balance and + Add a card.
 - **Instalment plan**: N of M and last payment date on the note of an envelope, higher the more is paid (SAB-161), paid and still to pay, interest so far and total, Pay extra, Pay it all off (from free money or savings); + New loan or instalments.
-- **People**: list with lent or borrowed, date, payback date or back-by date; Got it back / Settled; I lent money (with an optional Back by), I borrowed, Split a bill.
+- **People**: Owed to you and You owe (each currency, by or to how many people); I lent money (with an optional Back by), I borrowed, Split a bill; one envelope per person with their total, opening to the entries (lent or borrowed, date, payback date or back-by date, finished ones folded; each opens its page) and, with exactly one open entry that way, Got it back / Pay back; "Is … the same person?" with Yes and No under a name that looks like another; Split bills; All settled, folded. Back from an entry returns to that person, open.
+- **A person's entry**: the name and what is owed on its envelope; Got it back or the paybacks, Edit, Settled, Delete.
 - **Split a bill**: what, total, day, My share is one-off, Paid by me (Paid from), Someone else paid (Who paid) or Several paid (each payer's name and amount, the left-to-pay line, + add payer, I pay them back by), Back by; Shares with Equal (Shared by, you included, when someone else paid), each person's name, share and back-by date, + add person, the left-to-place line; Split.
 - **Split bill** (SAB-100): the bill's name, total, day and my share; Who paid; Who owes me; What I owe; each row opens the person.
 
 ### Past
 
 - **Day check** (SAB-115, [ADR 0006](adr/0006-day-check-events-from-agents.md)), a row at the top of Past: pick a day (‹ ›, a date field; today at most) and see every money event of it by time, each ✓ recorded or ✗ not recorded with where it got recorded; the summary ("2 not recorded", "All recorded", "Nothing on this day") with the count of events; under it, on the same envelope, the last 7 days with their not-recorded counts, each opening its day; **All · Not recorded (N)**. Events are this day's spends and money lent, and the payments an agent saw and sent with its key (a bank message, a purse spend), each with its amount. A payment is recorded once a spend or money lent of that amount and currency is in Setaside that day (each entry answers one payment, the closest in time). A row not recorded has **Recorded** and **Not needed** (left out of both counts); a marked row has **Undo**.
-- **Past cycles**: list, newest first, each with dates, salary, spent, how it ended. Dates run from its first day to the day before the next cycle started. The very first cycle has no salary: it shows what it started with.
-- **One ended cycle**: locked badge, salary, spent, how it ended, average a day, commitments (planned vs paid, carried), pots, spends list. Read only.
+- **Past cycles**: a pile of envelopes, newest first, each with dates, salary, spent, how it ended. Dates run from its first day to the day before the next cycle started. The very first cycle has no salary: it shows what it started with.
+- **One ended cycle**: locked badge; a plum envelope with spent on its note, salary and average a day in it, and how it ended on a slip under it; commitments (planned vs paid, carried), pots (an envelope each: what was left on the note, spent of its amount under it), spends list. Read only.
   - **Spent**: its spends (cash, card, pots), per currency. **Average a day**: its spending speed over its whole length (section 7: one-offs left out, pots only past their amount).
   - **How it ended**, per currency (section 6): the leftover worked out, what was actually in hand when corrected, and how much went to savings and to the next cycle; or the overspend, taken from the next cycle or ignored (dollars below zero carry over: taken).
   - **Commitments**: paid, finished with less paid, carried (what went to the next cycle), dropped; each with paid of planned.
 
 ### Settings
+
+A slip each, with a tab of coloured paper (SAB-165).
 
 Salary and spending currency, counting rate, usual pay day, home time zone; **Reminders** (section 12: seven switches, Low balance the seventh); passkeys + Add, Google backup, Sign out, Sign out everywhere; **Agent keys** (section 13); **Send feedback** (section 14); **Download my data**; **Delete account**.
 
@@ -388,9 +392,16 @@ Salary and spending currency, counting rate, usual pay day, home time zone; **Re
 
 Section 6 and section 2.
 
+Look (Envelopes): only the look; steps, words, numbers and order are those of sections 6 and 2. A row of small slips shows which step this is. The step's main sum (salary, leftover, overspend, days to salary) is the slip in a plum envelope; each commitment is a slip under its coloured flap with its day stamped on it; each pot is its own envelope, two to a row, with the amount typed on the slip.
+
 ### Home time zone
 
 Asked at first use, suggested from the phone. If the phone's time zone later differs, Today asks once whether to switch (Keep <home> / Switch to <phone zone>, with what today would become there); the answer becomes the new home time zone. "Once" means once per phone zone: the zone asked about is saved whatever the answer, and so is the phone's zone when a home is picked by hand at first use or in Settings. A new zone, or coming back home after a switch, is asked about again. After a switch "today" follows the new zone at once; dates already saved stay as they are, so after switching west a spend dated the next day counts in today's spent and can be changed once the new zone reaches that day. Due dates are plain calendar days with no time.
+
+### The app's own messages
+
+- **After a change** a message says what happened, for six seconds, mostly with **Undo**. It floats at the bottom, over the tabs, and takes the lowest place where it lies on nothing to tap; it moves out of the way when the page scrolls or changes (SAB-165). While a spend is being added it stays behind the sheet, so the number pad is free.
+- **From the app itself** (reminders, needs a look, a new time zone, offline, no new numbers, a new version, a screen that didn't open): a slip with the striped edge of air mail (SAB-165).
 
 ### A screen that doesn't open
 
@@ -469,7 +480,7 @@ See [ADR 0004](adr/0004-passkey-and-google-login-no-email.md).
 **Feedback** is how the user tells whoever keeps the app running (a person or an AI agent) that something is wrong, or asks for something, with enough of what happened for it to be fixed without asking back.
 
 - **Send feedback** opens a sheet from Settings → **Feedback**, from **Report this** on a toast saying something failed, from **Report this** on Needs a look (section 11), and from the message in place of a screen that didn't open (section 10). The sheet: Something's wrong / Idea, a text box ("What went wrong or what you want", needed), **Include screenshot** (on) with a preview of the screen behind the sheet, **Pick another screen**, **Add a picture** from the gallery (for something outside the app), and "Also sends: last steps in the app, app version, this device." Send → "Thanks, saved".
-- **Screenshot**: taken as the sheet opens, of the visible screen without the sheet (SnapDOM, loaded only then), as WebP (JPEG where the browser makes none), made smaller until it is at most 300 KB.
+- **Screenshot**: taken as the sheet opens, of the visible screen without the sheet (SnapDOM, loaded only then), as WebP (JPEG where the browser makes none), made smaller until it is at most 300 KB. Its place in the sheet is kept while it is taken, so the buttons don't move under a tap.
 - **Pick another screen** (the sheet opens over Settings, which is rarely the screen with the problem): the sheet closes and a small bar stays at the top, "Go to the screen with the problem" with **Cancel** and **Capture this screen**. The user moves around the app as usual; **Capture this screen** takes the screenshot there (without the bar) and opens the sheet again with what was already chosen and typed. Cancel drops it all. An added picture is made small the same way. Each is kept in the feedback row; nothing goes to another service.
 - **Also sent**: the **trail**, app version and build, browser and screen size, the phone's time zone, online, unsent count, the current screen, where the sheet was opened from, and Today's data as the phone showed it.
 - **Trail**: the last 100 steps of this visit, in memory only: screens opened, buttons and links pressed (by their label), API calls (method, path, answer, time taken), app errors (the message with every digit sent as 9, so no amount goes with it, and where in the code it happened), the connection going and coming back. Nothing typed into a field.

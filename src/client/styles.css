@@ -400,13 +400,12 @@ main.with-tabs > * {
   white-space: nowrap;
 }
 
-/* Toast with Undo, above the tab bar. */
+/* Toast with Undo: `ToastView` finds its place. */
 .toast {
   position: fixed;
   z-index: 20;
   left: 50%;
   transform: translateX(-50%);
-  bottom: calc(5.5rem + env(safe-area-inset-bottom));
   width: min(30rem, calc(100vw - 2rem));
   display: flex;
   align-items: center;
@@ -711,12 +710,6 @@ textarea {
   min-height: 2.75rem;
   padding: 0.2rem 0.75rem;
   white-space: nowrap;
-}
-.day-check-row {
-  margin-bottom: 0.75rem;
-}
-.day-check-row .li {
-  border-top: 0;
 }
 .day-summary h2 {
   margin: 0 0 0.25rem;
@@ -1246,6 +1239,246 @@ p.li {
   align-items: baseline;
 }
 
+/* People (SAB-149): an envelope a person, its slip of entries under it. */
+.people {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+}
+.owed .sum > b {
+  font-size: clamp(0.8rem, calc(165cqi / var(--chars)), 1.3rem);
+}
+.person > .env-row {
+  position: relative;
+  margin: 0;
+  padding-bottom: 0.7rem;
+  border-radius: 0.75rem;
+  cursor: pointer;
+}
+.stamp {
+  display: grid;
+  place-content: center;
+  flex: none;
+  width: 2.6rem;
+  height: 3rem;
+  outline: 3px dotted var(--c);
+  outline-offset: -2px;
+  background: #fffdf6;
+  color: var(--paper-ink);
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+.off > .stamp {
+  outline-color: var(--bg);
+}
+.person-owed {
+  margin-left: auto;
+  text-align: right;
+}
+.card.in {
+  margin: 0 0.75rem;
+  border-radius: 0 0 0.375rem 0.375rem;
+}
+.card.in > .li:first-child {
+  border-top: 0;
+}
+.card.in > .row {
+  padding: 0.5rem 0;
+}
+/* Is this the same person? Yes and No go under the words when there is no room. */
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+.ask > .grow {
+  flex-basis: 9rem;
+  overflow-wrap: anywhere;
+}
+.card.ask > .row {
+  gap: 0.5rem;
+  margin-left: auto;
+}
+.people-do {
+  gap: 0.5rem;
+}
+.people-do .btn {
+  padding-inline: 0.4rem;
+  text-align: center;
+}
+.settled {
+  border-bottom: 1px dashed var(--line);
+}
+.settled > .people {
+  padding-block: 0.5rem;
+}
+
+/* Salary day and first use (SAB-164). */
+/* How far along: a small envelope each, its flap drawn on it. */
+.steps-done {
+  display: flex;
+  gap: 0.375rem;
+  margin: 0 0 0.75rem;
+}
+.steps-done > span {
+  flex: 1;
+  max-width: 2.25rem;
+  height: 0.5rem;
+  border: 1.5px solid var(--off);
+  border-radius: 0.125rem;
+}
+.steps-done > .on {
+  border-color: var(--acc);
+  background: var(--acc);
+}
+/* The amount typed on a note: its line is the paper's, and it gets smaller the longer it is. */
+.sum-in {
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0;
+  border-width: 0 0 2px;
+  border-radius: 0;
+  background: none;
+  font-size: clamp(1rem, calc(165cqi / var(--chars)), 2.5rem);
+  letter-spacing: -0.03em;
+}
+.field .sum-in,
+.step-pots .sum-in {
+  font-weight: 750;
+}
+/* A date or a list that the browser draws itself must match the paper it is on, not the phone's theme. */
+.env-note,
+.paper {
+  color-scheme: light;
+}
+.plum {
+  color-scheme: dark;
+}
+.first-use > .steps-done {
+  margin-bottom: 1.25rem;
+}
+/* The browser's own grey does not read on coloured paper. */
+.step-hero input::placeholder,
+.step-slip .env-row input::placeholder {
+  color: var(--mute);
+  opacity: 0.85;
+}
+.step-hero .env-pocket {
+  display: grid;
+  gap: 0.75rem;
+}
+.step-hero .env-pocket > p {
+  margin: 0;
+}
+.step-hero .env-pocket > .li + .li {
+  margin-top: -0.75rem;
+}
+.step-hero .env-pocket > .li:first-child,
+.step-hero .env-note > .li:first-child {
+  border-top: 0;
+}
+.step-hero .li {
+  min-height: 2.5rem;
+}
+.step-hero .li.total {
+  display: block;
+  padding-top: 0.6rem;
+}
+.step-hero .over {
+  margin: 0;
+}
+/* A long amount goes under its words. */
+.step-hero .li,
+.li.wrap,
+.cycle-line {
+  flex-wrap: wrap;
+  row-gap: 0.1rem;
+}
+.step-hero .li > b,
+.li.wrap > b {
+  margin-left: auto;
+  overflow-wrap: anywhere;
+}
+.step-hero .li > .grow,
+.li.wrap > .grow,
+.cycle-line > .grow {
+  flex-basis: 7rem;
+}
+.welcome h1 {
+  margin: 0;
+}
+.welcome p {
+  margin: 0;
+}
+.welcome + .tuck > .btn {
+  margin-bottom: 0.5rem;
+}
+/* A coloured flap with its day stamped on, and the slip under it. */
+/* Three short choices on one line when they fit. */
+.step-slip .row.wrap {
+  gap: 0.5rem;
+}
+.step-slip .row.wrap > .btn {
+  padding-inline: 0.55rem;
+}
+.step-slip > .env-row {
+  align-items: flex-start;
+  transition: background-color 0.25s;
+}
+.step-slip > .card {
+  position: relative;
+  margin: 0 0.75rem;
+  border-radius: 0 0 0.375rem 0.375rem;
+}
+.step-slip h3,
+.step-slip .env-row p:last-child {
+  margin-bottom: 0;
+}
+.flap-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.75rem;
+}
+.flap-line > .grow {
+  flex-basis: 6.5rem;
+  min-width: 0;
+}
+.flap-line > b {
+  margin-left: auto;
+  overflow-wrap: anywhere;
+}
+/* Side by side when there is room. */
+.two-up {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
+  gap: 0.75rem;
+}
+.two-up > .field {
+  align-content: start;
+}
+.step-pots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.step-pots > .stack {
+  display: flex;
+  flex-direction: column;
+}
+.step-pots .env {
+  flex: 1;
+}
+.step-pots .btn {
+  padding-block: 0.4rem;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  .step-slip > .env-row {
+    transition: none;
+  }
+}
+
 /* Adding a spend, Tell it, bank messages and Split (SAB-162). */
 /* The spend sheet: the number pad and Save are fixed at its foot and only the part above them scrolls, so
    nothing up there (many pots, a second card) moves the pad or pushes it off a small phone. */
@@ -1603,6 +1836,148 @@ body:has(.spend-sheet) .toast {
 .split-pile .paper input::placeholder {
   color: var(--paper-ink);
   opacity: 0.75;
+}
+
+/* Past, Settings, sign-in and the app's own messages (SAB-165). */
+/* A message from the app itself comes by air mail: its slip has the striped edge. */
+.airmail {
+  --stripe: #c4443c;
+  --stripe-2: #3f6fb5;
+  padding-top: calc(0.75rem + 0.35rem);
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      var(--stripe) 0 0.5rem,
+      #fffdf6 0.5rem 1rem,
+      var(--stripe-2) 1rem 1.5rem,
+      #fffdf6 1.5rem 2rem
+    )
+    top / 100% 0.35rem no-repeat,
+    var(--card);
+}
+.card.stack.airmail {
+  padding-top: calc(1rem + 0.35rem);
+}
+.offline-bar.airmail {
+  padding-top: calc(0.5rem + 0.35rem);
+}
+.feedback-pick.airmail {
+  overflow: hidden;
+}
+/* Short, so what he can spend today stays near the top. */
+.reminders .li {
+  min-height: 2.75rem;
+}
+.reminders .stack {
+  margin-top: 0.35rem;
+}
+.look {
+  padding-top: 0.75rem;
+}
+.look + .look {
+  margin-top: 0.75rem;
+  border-top: 1px dashed var(--line);
+}
+/* The message about the last change. Where it is comes from `ToastView`; the margins tell it the phone's own edges. */
+.toast {
+  scroll-margin-top: calc(0.5rem + env(safe-area-inset-top));
+  scroll-margin-bottom: env(safe-area-inset-bottom);
+  box-shadow: 0 0.2rem 0.75rem rgb(42 23 48 / 0.35);
+}
+
+/* Settings: a slip each, with a tab of coloured paper. */
+.topped > h3 {
+  margin: -0.75rem -1rem 0.5rem;
+  padding: 0.55rem 1rem;
+  border-radius: 0.625rem 0.625rem 0 0;
+  background: var(--c);
+  color: var(--paper-ink);
+}
+.card.topped {
+  border-radius: 0.625rem 0.625rem 0.25rem 0.25rem;
+}
+.topped.rose {
+  --c: var(--rose);
+}
+.topped.sky {
+  --c: var(--sky);
+}
+.topped.leaf {
+  --c: var(--leaf);
+}
+.topped.sun {
+  --c: var(--sun);
+}
+.topped.clay {
+  --c: var(--clay);
+}
+.li > .switch {
+  margin: -0.5rem -1rem -0.5rem -0.75rem;
+  padding-right: 1rem;
+}
+.topped > .btn {
+  margin-top: 0.75rem;
+}
+.topped > p + .li {
+  margin-top: 0.6rem;
+}
+.topped h4 {
+  margin: 0.75rem 0 0.25rem;
+}
+
+/* Past: the ended cycles as a pile; one opened has its totals on the plum envelope. */
+.past-pile .ending {
+  font-weight: 650;
+}
+.tuck .tiny {
+  font-weight: 450;
+}
+.verdict.locked {
+  border: 1.5px solid var(--mute);
+  background: none;
+}
+.env.hero .li {
+  border-color: var(--line);
+}
+.env-pocket > .li:first-child {
+  border-top: 0;
+}
+
+.sign-in {
+  padding-top: 14vh;
+}
+.sign-in .env-note p {
+  margin: 0;
+}
+.sign-in .btn {
+  min-height: 3.25rem;
+}
+.sign-in > p {
+  margin: 1rem 0 0;
+}
+
+/* The screenshot's place is as tall before it is there as after. */
+.feedback-shot.screen {
+  height: 12rem;
+}
+div.feedback-shot.screen {
+  width: 6rem;
+  background: var(--card);
+}
+/* Send feedback: on the page's own lilac, what he writes on a slip. */
+.sheet.feedback {
+  background: var(--bg);
+}
+.feedback textarea {
+  border-color: transparent;
+  border-radius: 0.25rem;
+  box-shadow: 0 1px 2px rgb(42 23 48 / 0.12);
+}
+.feedback .chips .btn {
+  min-height: 2.75rem;
+}
+.feedback .check {
+  gap: 0.75rem;
 }
 
 /* The smallest phones: the day gives way, so the name beside it keeps whole words. */

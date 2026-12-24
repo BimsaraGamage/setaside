@@ -24,6 +24,8 @@ async function addPlace(page: Page, name: string, holds: string, kept = false) {
 }
 
 test("add places, type their balances, see them follow spends, payments and moves", async ({ page }) => {
+  // A long journey: 23 to 30 s on GitHub's slow days, with nothing stuck.
+  test.slow();
   const main = page.getByRole("navigation", { name: "Main" });
   await signInFreshToToday(page);
   await expect(page.getByTestId("free-money")).toHaveText("Rs 90,000");

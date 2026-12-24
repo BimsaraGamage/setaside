@@ -122,7 +122,7 @@ export function UnsentCards({
   return (
     <>
       {state.look.length > 0 && (
-        <section className="card" aria-labelledby="look-h" data-testid="needs-a-look">
+        <section className="card airmail" aria-labelledby="look-h" data-testid="needs-a-look">
           <div className="row">
             <h3 id="look-h" className="grow">
               Needs a look
@@ -156,7 +156,7 @@ export function UnsentCards({
         </section>
       )}
       {state.notes.map((n) => (
-        <section key={n.id} className="card row" data-testid="moved-note">
+        <section key={n.id} className="card airmail row" data-testid="moved-note">
           <p className="small grow">
             A spend of {formatMoney(n.amountMinor, n.currency)} from {dayLabel(n.movedFrom)} was sent after
             its cycle ended: it is in this cycle now.

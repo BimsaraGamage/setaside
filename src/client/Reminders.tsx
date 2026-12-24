@@ -49,7 +49,7 @@ export function RemindersCard({
   }
 
   return (
-    <section className="card stack" aria-labelledby="reminders-h" data-testid="reminders">
+    <section className="card airmail reminders" aria-labelledby="reminders-h" data-testid="reminders">
       <h3 id="reminders-h">Reminders</h3>
       {list.map((r) => {
         const href = reminderHref(r);

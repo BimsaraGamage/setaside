@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  byPerson,
   checkGotBack,
   checkGotBackChange,
   checkPayback,
@@ -7,9 +8,12 @@ import {
   checkPersonDebt,
   debtProgress,
   freeMoney,
+  namesLookAlike,
+  owedTotals,
   PERSON_NAME_MAX,
   paybackFillMinor,
   paybackName,
+  samePersonAsks,
   todayView,
 } from "../../src/money";
 
@@ -275,5 +279,121 @@ describe("checkGotBackChange: fix a Got it back in place (SAB-122)", () => {
         old,
       ),
     ).toEqual(["entry"]);
+  });
+});
+
+describe("one row per person (SAB-149)", () => {
+  const entry = (
+    personName: string,
+    over: Partial<typeof lent | typeof borrowed> & { currency?: string } = {},
+  ) => ({
+    ...lent,
+    currency: "LKR",
+    ...over,
+    personName,
+  });
+
+  it("the same name is one person; the total adds what is still owed", () => {
+    const a = entry("Nimal");
+    const b = entry("Kamal", { amountMinor: 300_000 });
+    const c = entry("Nimal", { amountMinor: 500_000, backMinor: 100_000 });
+    expect(byPerson([a, b, c])).toEqual([
+      {
+        name: "Nimal",
+        open: [a, c],
+        finished: [],
+        totals: [{ direction: "lent", currency: "LKR", owedMinor: 1_400_000 }],
+      },
+      {
+        name: "Kamal",
+        open: [b],
+        finished: [],
+        totals: [{ direction: "lent", currency: "LKR", owedMinor: 300_000 }],
+      },
+    ]);
+  });
+
+  it("paid back or settled ones are finished and add nothing", () => {
+    const paid = entry("Nimal", { backMinor: 1_000_000 });
+    const settled = { ...entry("Nimal"), settledOn: "2026-11-26" };
+    const open = entry("Nimal", { amountMinor: 200_000 });
+    expect(byPerson([paid, settled, open])).toEqual([
+      {
+        name: "Nimal",
+        open: [open],
+        finished: [paid, settled],
+        totals: [{ direction: "lent", currency: "LKR", owedMinor: 200_000 }],
+      },
+    ]);
+  });
+
+  it("people with everything finished come last, whatever is older", () => {
+    const done = entry("Kamal", { backMinor: 1_000_000 });
+    expect(byPerson([done, entry("Nimal")]).map((g) => g.name)).toEqual(["Nimal", "Kamal"]);
+  });
+
+  it("both ways are never taken off each other, and two currencies never added", () => {
+    expect(
+      owedTotals([
+        entry("Nimal", borrowed),
+        entry("Nimal", { amountMinor: 300_000 }),
+        entry("Nimal", { amountMinor: 5_000, currency: "USD" }),
+        entry("Nimal", { amountMinor: 200_000 }),
+      ]),
+    ).toEqual([
+      { direction: "lent", currency: "LKR", owedMinor: 500_000 },
+      { direction: "lent", currency: "USD", owedMinor: 5_000 },
+      { direction: "borrowed", currency: "LKR", owedMinor: 1_000_000 },
+    ]);
+  });
+
+  it("the people's totals add up to the whole list's", () => {
+    const all = [
+      entry("A"),
+      entry("B", borrowed),
+      entry("A", { backMinor: 1 }),
+      entry("C", { currency: "USD" }),
+    ];
+    const sum = (ts: { owedMinor: number }[]) => ts.reduce((t, x) => t + x.owedMinor, 0);
+    expect(byPerson(all).reduce((t, g) => t + sum(g.totals), 0)).toBe(sum(owedTotals(all)));
+  });
+
+  it.each([
+    ["Dilini Perera", "dilini p", true],
+    ["Dilan", "dilan k", true],
+    ["Nimal", "nimal ", true],
+    ["Nimal  Perera", "nimal perera", true],
+    ["Nimal Perera", "Nimal Silva", false],
+    ["Nimal", "Nima", false],
+    ["Nimal", "Kamal", false],
+    ["", "Nimal", false],
+  ])("%s and %s look alike: %s", (a, b, alike) => {
+    expect(namesLookAlike(a, b)).toBe(alike);
+    expect(namesLookAlike(b, a)).toBe(alike);
+  });
+
+  // Each entry's id is its place in the list: "0", "1", …
+  const asks = (entries: ReturnType<typeof entry>[], no?: [string, string][]) =>
+    samePersonAsks(byPerson(entries.map((d, i) => ({ ...d, id: `${i}` }))), no).map((x) => [
+      x.other.name,
+      x.keep.name,
+    ]);
+
+  it("asks about names that look alike; the name used more stays, then the one with capitals", () => {
+    expect(asks([entry("dilini p"), entry("Dilini Perera"), entry("Kamal")])).toEqual([
+      ["dilini p", "Dilini Perera"],
+    ]);
+    expect(asks([entry("Dilan"), entry("dilan k"), entry("dilan k")])).toEqual([["Dilan", "dilan k"]]);
+  });
+
+  it("asks nothing after a No, whichever way round, or when both have nothing open", () => {
+    const two = [entry("dilini p"), entry("Dilini Perera")];
+    expect(asks(two, [["0", "1"]])).toEqual([]);
+    expect(asks(two, [["1", "0"]])).toEqual([]);
+    expect(asks(two.map((d) => ({ ...d, backMinor: 1_000_000 })))).toEqual([]);
+  });
+
+  it("each person is in one question at a time", () => {
+    expect(asks([entry("Dilan"), entry("dilan"), entry("dilan k")])).toHaveLength(1);
   });
 });
