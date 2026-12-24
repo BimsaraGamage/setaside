@@ -967,7 +967,7 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
                       <span className="tiny mute block">Due {dayLabel(k.dueOn)}</span>
                     </span>
                     <b>
-                      <Money>{money(rest)}</Money>
+                      <Money>{formatMoney(rest, k.currency)}</Money>
                     </b>
                   </div>
                 </DayFlap>
@@ -1008,7 +1008,9 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
                     </label>
                   )}
                   {pick === "drop" && rest > 0 && (
-                    <p className="tiny mute">{money(rest)} joins the leftover (next step).</p>
+                    <p className="tiny mute">
+                      {formatMoney(rest, k.currency)} joins the leftover (next step).
+                    </p>
                   )}
                 </div>
               </section>
