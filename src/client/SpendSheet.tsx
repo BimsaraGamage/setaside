@@ -125,7 +125,7 @@ export function SpendSheet({
   // The place it is paid from (spec 6): the one used last, no extra tap. A card spend moves no place.
   const placeChoices = placesFor(data.places, cur, editing?.placeId);
   const [placeChoice, setPlaceChoice] = useState<string | null | undefined>(
-    editing ? (editing.placeId ?? null) : (prefill?.placeId ?? undefined),
+    editing ? (editing.placeId ?? null) : prefill?.placeId,
   );
   const placePicked =
     placeChoice === null || placeChoices.some((p) => p.id === placeChoice)
@@ -135,6 +135,8 @@ export function SpendSheet({
         : undefined;
   const placeId =
     cardId !== null ? null : placePicked === undefined ? lastPlace(data.places, cur) : placePicked;
+  // A spend the balances already miss (Where my money is, SAB-151): kept on No place, and not the next one's start.
+  const missed = !editing && prefill?.placeId === null && placeId === null && cardId === null;
   const draft = {
     spentOn,
     spentAt: timePick === undefined ? clock : timePick,
@@ -208,7 +210,7 @@ export function SpendSheet({
     const spentAt = timePick === undefined ? timeIn(zone, Date.now()) : timePick;
     const d = { spentOn, spentAt, amountMinor, note: draft.note, potId, cardId, placeId, oneOff, toFinish };
     // The next spend starts on this place (a card spend leaves the choice as it was).
-    if (cardId === null && placeChoices.length > 0) rememberPlace(data.places, cur, placeId);
+    if (cardId === null && placeChoices.length > 0 && !missed) rememberPlace(data.places, cur, placeId);
     return run(() =>
       editing ? actions.change(editing, cur, d) : actions.add(prefill?.id ?? newId(), cur, d),
     );
@@ -285,6 +287,11 @@ export function SpendSheet({
               </label>
             )}
           </div>
+          {missed && placeChoices.length > 0 && (
+            <p className="tiny mute" data-testid="sheet-missed">
+              No place: your balances already show this money gone.
+            </p>
+          )}
 
           {/* The amount is a note in the envelope it comes out of: plum for free money, else the pot's own paper. */}
           <Envelope

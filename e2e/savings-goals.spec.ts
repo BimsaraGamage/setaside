@@ -686,21 +686,22 @@ test("savings the places do not hold: said on both screens, lowered from a goal,
 
   // Free money Rs 90,000 and savings Rs 120,000. Rs 90,000 missing could all be spends not entered.
   await setPlace(page, "Bank", "120,000");
-  await expect(page.getByTestId("places-difference-LKR")).toContainText("Rs 90,000 less than the app counts");
+  await expect(page.getByTestId("places-difference-LKR")).toHaveText("Rs 90,000 to find");
   await expect(missing).toHaveCount(0);
 
   // Rs 50,000 less: that much is savings. Where my money is leads to the place to check.
-  await page.getByRole("link", { name: /Bank/ }).click();
+  await page.getByRole("link", { name: "Check Bank" }).click();
   await page.getByLabel("It holds now (LKR)").fill("70000");
   await page.getByRole("button", { name: "Set balance" }).click();
   await expect(page.getByTestId("place-balance")).toHaveText("Rs 70,000");
   await page.goto("/#Places");
   await expect(missing).toContainText("Rs 50,000 of your Rs 120,000 savings is not in your places.");
-  await expect(missing).toContainText("Your place's balance was set");
-  // Only the card says what is missing from savings: the count below can also hold an overspend.
-  await expect(page.getByTestId("places-cover-LKR")).toContainText("is Rs 50,000 short once savings count");
-  await expect(page.getByText(/of savings is not in your places/)).toHaveCount(0);
-  await missing.getByRole("link", { name: "Check Bank" }).click();
+  // It is a part of the one gap, said once (SAB-151).
+  await expect(page.getByTestId("places-difference-LKR")).toHaveText("Rs 140,000 to find");
+  const gap = page.getByTestId("places-gap-LKR");
+  await expect(gap).toContainText("Bank's balance was set");
+  await expect(page.getByText(/savings is not in your places/)).toHaveCount(1);
+  await gap.getByRole("link", { name: "Check Bank" }).click();
   await expect(page.getByTestId("place-balance")).toHaveText("Rs 70,000");
 
   // Savings says it too; Rs 20,000 of it is a goal's, so it waits for a pick.

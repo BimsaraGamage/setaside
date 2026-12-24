@@ -527,7 +527,20 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
               <p className="mute">This card is no longer here.</p>
             </>
           ))}
-        {tab === "Places" && <PlacesPage data={ready} actions={places} savings={savings} />}
+        {tab === "Places" && (
+          <PlacesPage
+            data={ready}
+            actions={places}
+            savings={savings}
+            // No place: the balances typed already miss this spend, so it must not come out of one again.
+            onAdd={() =>
+              setSheet({
+                today: todayIn(ready.settings.homeTimeZone, Date.now()),
+                prefill: { placeId: null },
+              })
+            }
+          />
+        )}
         {tab === "Place" &&
           (!id || place ? (
             <PlacePage key={id ?? "new"} data={ready} editing={place} actions={places} />
@@ -546,7 +559,15 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
               <p className="mute">This plan is no longer here.</p>
             </>
           ))}
-        {tab === "ChangeDollars" && <ChangeDollarsPage data={ready} actions={conversions} onRate={reload} />}
+        {tab === "ChangeDollars" && (
+          <ChangeDollarsPage
+            key={id ?? "new"}
+            data={ready}
+            actions={conversions}
+            onRate={reload}
+            missed={id === "gap"}
+          />
+        )}
         {tab === "Settings" && (
           <Settings userId={userId} settings={ready.settings} onChanged={reload} onSignedOut={onSignedOut} />
         )}

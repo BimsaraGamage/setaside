@@ -284,6 +284,72 @@ export function savingsNotInPlacesMinor(
   return Math.max(0, Math.min(mine.setAside.savingsMinor, missing));
 }
 
+/** What every screen says about one currency's places (spec 6, SAB-151). */
+export interface PlacesSay {
+  currency: string;
+  /** A place in use, of either currency, has no balance yet: every amount is zero and `leftMinor` null. */
+  unset: boolean;
+  /** To find: what the app counts past what the places hold. The one amount that leads. */
+  gapMinor: Minor;
+  /** What the places hold past what the app counts: income not entered. */
+  moreMinor: Minor;
+  /** The part of the gap that is savings (`savingsNotInPlacesMinor`): never more than the gap. */
+  savingsMinor: Minor;
+  /** What the places hold past everything set aside and `keptMinor`, zero when short. */
+  leftMinor: Minor | null;
+  /** Dollars the places hold that are kept for rupees short (spec 8): not left over. Zero for the spending currency. */
+  keptMinor: Minor;
+  /** How much of what is set aside the places do not hold. */
+  shortMinor: Minor;
+  /** Short with no gap, and dollars kept for it cover it all (spec 8): how many. Null otherwise. */
+  dollarsMinor: Minor | null;
+  /** Dollars missing while the rupee places hold more: likely changed and not entered. */
+  likelyChanged: boolean;
+}
+
+/**
+ * The one gap (spec 6, SAB-151): Today, Savings and Where my money is all say this, so their amounts agree.
+ * It adds no rule: the difference leads, the savings missing are a part of it, and money short without a gap
+ * is an overspend the app knows of (or rupees still to come from the dollars). `totals` from `placesView`.
+ */
+export function placesSay(totals: PlaceTotal[], entries: CycleEntries): PlacesSay[] {
+  const unset = totals.some((t) => t.differenceMinor === null);
+  const reserved = reservedForRupees(entries);
+  return totals.map((t) => {
+    const difference = unset ? 0 : (t.differenceMinor ?? 0);
+    const after = unset ? null : t.afterMinor;
+    const gapMinor = Math.max(0, -difference);
+    const shortMinor = Math.max(0, -(after ?? 0));
+    const others = totals.filter((o) => o !== t);
+    const keptMinor =
+      t.currency !== entries.spendingCurrency && others.some((o) => (o.afterMinor ?? 0) < 0)
+        ? Math.min(Math.max(0, after ?? 0), reserved?.dollarsMinor ?? 0)
+        : 0;
+    const covered =
+      t.currency === entries.spendingCurrency &&
+      gapMinor === 0 &&
+      shortMinor > 0 &&
+      reserved !== null &&
+      reserved.rupeesMinor >= shortMinor &&
+      others.every((o) => (o.afterMinor ?? 0) >= reserved.dollarsMinor);
+    return {
+      currency: t.currency,
+      unset,
+      gapMinor,
+      moreMinor: Math.max(0, difference),
+      savingsMinor: savingsNotInPlacesMinor(totals, t.currency, entries),
+      leftMinor: after === null ? null : Math.max(0, after - keptMinor),
+      keptMinor,
+      shortMinor,
+      dollarsMinor: covered ? reserved.dollarsMinor : null,
+      likelyChanged:
+        t.currency !== entries.spendingCurrency &&
+        gapMinor > 0 &&
+        others.some((o) => (o.differenceMinor ?? 0) > 0),
+    };
+  });
+}
+
 /** One place in use, as Where my money is shows it (spec 6). */
 export interface PlaceLine<P> {
   place: P;
