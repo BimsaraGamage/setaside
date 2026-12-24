@@ -493,6 +493,7 @@ describe("one gap, said the same on every screen (spec 6, SAB-151)", () => {
         moreMinor: 0,
         savingsMinor: 0,
         leftMinor: freeMoney(one),
+        keptMinor: 0,
         shortMinor: 0,
         dollarsMinor: null,
         likelyChanged: false,
@@ -572,8 +573,9 @@ describe("one gap, said the same on every screen (spec 6, SAB-151)", () => {
     };
     const [lkr, dollars] = say([place("Bank", 1_000_000), usd(100_000)], rent);
     expect(lkr).toMatchObject({ gapMinor: 0, shortMinor: 3_000_000, dollarsMinor: 10_000 });
-    // The dollars kept for the rupees are not left over.
-    expect(dollars).toMatchObject({ gapMinor: 0, shortMinor: 0 });
+    // The dollars kept for the rupees are not left over: $900 of the $1,000, as free money says.
+    expect(dollars).toMatchObject({ gapMinor: 0, shortMinor: 0, keptMinor: 10_000, leftMinor: 90_000 });
+    expect(lkr?.keptMinor).toBe(0);
     // Not dollars enough in the app: just short.
     const more = { ...rent, commitments: [{ ...rent.commitments?.[0], plannedMinor: 90_000_000 }] };
     expect(say([place("Bank", 1_000_000), usd(100_000)], more as CycleEntries)[0]?.dollarsMinor).toBeNull();

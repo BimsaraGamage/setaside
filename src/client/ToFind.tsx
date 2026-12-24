@@ -201,10 +201,22 @@ interface MatchProps {
  * What the money is for (spec 6, 10, SAB-113, SAB-151): everything the app counts, part by part, so the parts
  * add up to the amount the places are held against. A gap comes off free money.
  */
-export function ForWhat({ say, total, two }: { say: PlacesSay; total: PlaceTotal; two: boolean }) {
+export function ForWhat({
+  say,
+  total,
+  two,
+  spending,
+}: {
+  say: PlacesSay;
+  total: PlaceTotal;
+  two: boolean;
+  /** The spending currency: what kept dollars are for. */
+  spending: string;
+}) {
   const money = (m: number) => formatMoney(m, say.currency);
   const s = total.setAside;
   const freeMinor = total.appMinor - s.billsMinor - s.potsMinor - s.cardsMinor - s.savingsMinor;
+  const afterGap = (say.leftMinor ?? 0) + say.keptMinor;
   // Bills and pots always show; cards and savings once there is some (SAB-113).
   const parts: [string, number][] = [
     ["Bills set aside", s.billsMinor],
@@ -220,9 +232,12 @@ export function ForWhat({ say, total, two }: { say: PlacesSay; total: PlaceTotal
           Free money
           {say.gapMinor > 0 && (
             <span className="tiny mute block" data-testid={`places-after-${say.currency}`}>
-              {say.leftMinor
-                ? `${money(say.leftMinor)} once the gap is taken off`
-                : "All of it is in the gap"}
+              {afterGap > 0 ? `${money(afterGap)} once the gap is taken off` : "All of it is in the gap"}
+            </span>
+          )}
+          {say.keptMinor > 0 && (
+            <span className="tiny mute block" data-testid={`places-kept-${say.currency}`}>
+              {money(say.keptMinor)} of it is kept for {spending}
             </span>
           )}
         </span>

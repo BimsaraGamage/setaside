@@ -295,8 +295,10 @@ export interface PlacesSay {
   moreMinor: Minor;
   /** The part of the gap that is savings (`savingsNotInPlacesMinor`): never more than the gap. */
   savingsMinor: Minor;
-  /** What the places hold past everything set aside, zero when short. */
+  /** What the places hold past everything set aside and `keptMinor`, zero when short. */
   leftMinor: Minor | null;
+  /** Dollars the places hold that are kept for rupees short (spec 8): not left over. Zero for the spending currency. */
+  keptMinor: Minor;
   /** How much of what is set aside the places do not hold. */
   shortMinor: Minor;
   /** Short with no gap, and dollars kept for it cover it all (spec 8): how many. Null otherwise. */
@@ -319,6 +321,10 @@ export function placesSay(totals: PlaceTotal[], entries: CycleEntries): PlacesSa
     const gapMinor = Math.max(0, -difference);
     const shortMinor = Math.max(0, -(after ?? 0));
     const others = totals.filter((o) => o !== t);
+    const keptMinor =
+      t.currency !== entries.spendingCurrency && others.some((o) => (o.afterMinor ?? 0) < 0)
+        ? Math.min(Math.max(0, after ?? 0), reserved?.dollarsMinor ?? 0)
+        : 0;
     const covered =
       t.currency === entries.spendingCurrency &&
       gapMinor === 0 &&
@@ -332,7 +338,8 @@ export function placesSay(totals: PlaceTotal[], entries: CycleEntries): PlacesSa
       gapMinor,
       moreMinor: Math.max(0, difference),
       savingsMinor: savingsNotInPlacesMinor(totals, t.currency, entries),
-      leftMinor: after === null ? null : Math.max(0, after),
+      leftMinor: after === null ? null : Math.max(0, after - keptMinor),
+      keptMinor,
       shortMinor,
       dollarsMinor: covered ? reserved.dollarsMinor : null,
       likelyChanged:

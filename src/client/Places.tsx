@@ -343,7 +343,7 @@ export function PlacesPage({
       </div>
       {says.map((say) => {
         const total = totals.find((t) => t.currency === say.currency);
-        return total && <ForWhat key={say.currency} say={say} total={total} two={two} />;
+        return total && <ForWhat key={say.currency} say={say} total={total} two={two} spending={cur} />;
       })}
       {notInUse.length > 0 && (
         <section aria-labelledby="places-off-h">
