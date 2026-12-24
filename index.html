@@ -11,6 +11,77 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" href="/src/client/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin />
     <title>Setaside</title>
+    <style>
+      /* The opening screen (SAB-175), drawn before any file or number has arrived, so its colours are written
+         here: the same as in styles.css, the manifest and icon.svg (test/scripts/opening.test.ts). In px, not
+         rem: the round picture is as big as the one on Android's own opening screen, which comes just before. */
+      :root {
+        color-scheme: light dark;
+        background: #ece7ee;
+      }
+      #opening {
+        position: fixed;
+        inset: 0;
+        /* "Try again" is drawn by the app, under it. */
+        pointer-events: none;
+        color: #6b5870;
+        font-family: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        text-align: center;
+      }
+      /* Shown until the app draws something else; src/client/Opening.tsx asks for it with "on". */
+      #root:not(:empty) + #opening:not(.on) {
+        display: none;
+      }
+      #opening svg {
+        position: absolute;
+        top: calc(50% - 96px);
+        left: calc(50% - 96px);
+        width: 192px;
+        height: 192px;
+      }
+      #opening p {
+        position: absolute;
+        top: calc(50% + 116px);
+        left: 0;
+        right: 0;
+        margin: 0;
+        /* A quick start shows no words. */
+        animation: opening-words 0.4s 0.8s both;
+      }
+      #opening .note {
+        animation: opening-note 1.6s 0.6s ease-in-out infinite alternate;
+      }
+      #opening.failed p {
+        display: none;
+      }
+      #opening.failed .note {
+        animation: none;
+      }
+      @keyframes opening-words {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes opening-note {
+        to {
+          transform: translateY(-20px);
+        }
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          background: #1b1020;
+        }
+        #opening {
+          color: #b5a2ba;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #opening p,
+        #opening .note {
+          animation: none;
+        }
+      }
+    </style>
     <script>
       // Opened in the middle of a release (SAB-139): when the app's styling or code did not come, load the page
       // again, a few times at most. With the service worker running this is not needed; it is for a first visit.
@@ -46,6 +117,19 @@
   </head>
   <body>
     <div id="root"></div>
+    <div id="opening">
+      <!-- public/icon.svg in a circle, its note on its own so it can move. -->
+      <svg viewBox="28 28 456 456" aria-hidden="true">
+        <circle cx="256" cy="256" r="228" fill="#5b2a6b" />
+        <rect x="112" y="196" width="288" height="204" rx="26" fill="#b98a26" />
+        <g class="note">
+          <rect x="142" y="118" width="228" height="230" rx="12" fill="#fffdf6" />
+          <rect x="174" y="158" width="112" height="20" rx="10" fill="#5b2a6b" />
+        </g>
+        <path d="M112 226 256 300 400 226V374a26 26 0 0 1-26 26H138a26 26 0 0 1-26-26Z" fill="#f3c562" />
+      </svg>
+      <p role="status">Loading…</p>
+    </div>
     <script type="module" src="/src/client/main.tsx"></script>
   </body>
 </html>

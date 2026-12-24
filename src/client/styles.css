@@ -153,8 +153,13 @@ p {
 .sign-in h1 {
   font-size: 2rem;
 }
-.loading {
-  padding-top: 40vh;
+/* "Couldn't load" under the picture of the opening screen (SAB-175); the picture itself is in index.html. */
+.opening-failed {
+  position: absolute;
+  top: calc(50% + 116px);
+  left: 0;
+  right: 0;
+  padding-block: 0 2rem;
   text-align: center;
 }
 /* The app or a screen didn't open (SAB-143). */

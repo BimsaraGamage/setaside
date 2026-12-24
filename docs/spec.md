@@ -412,6 +412,12 @@ Asked at first use, suggested from the phone. If the phone's time zone later dif
 - **After a change** a message says what happened, for six seconds, mostly with **Undo**. It floats at the bottom, over the tabs, and takes the lowest place where it lies on nothing to tap; it moves out of the way when the page scrolls or changes (SAB-165). While a spend is being added it stays behind the sheet, so the number pad is free.
 - **From the app itself** (reminders, needs a look, a new time zone, offline, no new numbers, a new version, a screen that didn't open): a slip with the striped edge of air mail (SAB-165).
 
+### Opening the app
+
+- While the app's files, the sign-in and the numbers load, the app icon's envelope stands in the middle on lilac paper (dark follows the phone), its note moving gently; "Loading…" comes under it only when it takes about a second. With reduced motion nothing moves (SAB-175).
+- It is written in the page itself, so it is there before the app's styles and code. Its colour and place follow Android's own opening screen, which Android draws from the installed app's icon and `background_color` (one colour: no dark one).
+- When the numbers can't load and the phone has no copy: "Couldn't load." with **Try again** under the same picture.
+
 ### A screen that doesn't open
 
 - When a screen fails while drawing (SAB-143), a message takes its place: "This screen didn't open", with **Reload**, **Go to Today** (not on Today itself) and **Send feedback**. The tabs and every other screen still work. Opening another screen, or new numbers from the server, tries again.
