@@ -39,12 +39,22 @@ import {
 } from "../money";
 import { api } from "./api";
 import { currenciesOf, currencyContext } from "./CurrencyChoice";
-import { CommitmentsStep, type PotRow, PotsStep, type Row, typedOk } from "./CycleSteps";
+import {
+  CommitmentsStep,
+  DayFlap,
+  type PotRow,
+  PotsStep,
+  type Row,
+  StepsDone,
+  SumInput,
+  typedOk,
+} from "./CycleSteps";
 import { dayLabel, entriesOf, potEntry, type Ready, useToday } from "./data";
 import { goalEntry } from "./Goals";
 import { newId } from "./id";
 import { lastPlace, placesFor, rememberPlace } from "./last-place";
 import { BackLink, moveOn } from "./nav";
+import { Envelope, Money, paperOf, Sum } from "./Paper";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
 import { placesOf } from "./Places";
 import { toText } from "./SpendSheet";
@@ -637,20 +647,24 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
       <p className="tiny mute">
         Salary day · step {at + 1} of {STEPS.length}
       </p>
+      <StepsDone at={at + 1} of={STEPS.length} />
       <h1>{step === 6 && two ? "Next salary day and rate" : TITLES[step]}</h1>
 
       {step === 1 && (
-        <section className="card stack">
-          <label className="field">
-            Salary ({data.settings.salaryCurrency})
-            <input
-              value={salaryText}
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="0"
-              onChange={(e) => typedSalary(e.target.value) && setSalaryText(e.target.value)}
-            />
-          </label>
+        <Envelope
+          paper="plum"
+          size="hero"
+          className="step-hero"
+          note={
+            <label className="field">
+              Salary ({data.settings.salaryCurrency})
+              <SumInput
+                value={salaryText}
+                onChange={(e) => typedSalary(e.target.value) && setSalaryText(e.target.value)}
+              />
+            </label>
+          }
+        >
           <label className="field">
             Date received
             <input
@@ -669,94 +683,110 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
             <p className="tiny bad">Pick a day from {dayLabel(data.cycle.startedOn)} up to today.</p>
           )}
           <PlaceChoice label="Received in" choice={salaryPlace} />
-        </section>
+        </Envelope>
       )}
 
       {step === 3 && !overspent && (
-        <section className="card stack" aria-label="Leftover">
-          <div className="li">
-            <span className="grow">Free money left</span>
-            <b>{money(leftover.freeMinor)}</b>
-          </div>
-          <div className="li">
-            <span className="grow">Left in pots</span>
-            <b>{money(leftover.potsMinor)}</b>
-          </div>
-          {leftover.droppedMinor > 0 && (
-            <div className="li">
-              <span className="grow">Bills dropped</span>
-              <b>{money(leftover.droppedMinor)}</b>
+        <section aria-label="Leftover">
+          <Envelope
+            paper="plum"
+            size="hero"
+            className="step-hero"
+            note={
+              <>
+                <div className="li">
+                  <span className="grow">Free money left</span>
+                  <b>{money(leftover.freeMinor)}</b>
+                </div>
+                <div className="li">
+                  <span className="grow">Left in pots</span>
+                  <b>{money(leftover.potsMinor)}</b>
+                </div>
+                {leftover.droppedMinor > 0 && (
+                  <div className="li">
+                    <span className="grow">Bills dropped</span>
+                    <b>{money(leftover.droppedMinor)}</b>
+                  </div>
+                )}
+                <div className="li total">
+                  <span>Leftover</span>
+                  <Sum data-testid="leftover">{money(leftover.leftoverMinor)}</Sum>
+                </div>
+                {leftover.fromSalaryMinor > 0 && (
+                  <p className="tiny mute" data-testid="covered-from-salary">
+                    Includes {money(leftover.fromSalaryMinor)} from your {salaryCur} at the reserve rate, for{" "}
+                    {cur} bills paid before changing dollars.
+                  </p>
+                )}
+              </>
+            }
+          >
+            <label className="field">
+              Actually have in hand ({cur})
+              <input
+                value={inHandText}
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder={toText(leftover.leftoverMinor, cur)}
+                onChange={(e) => typed(e.target.value) && setInHandText(e.target.value)}
+              />
+              <span className="tiny mute">Change it if some spends were never entered.</span>
+              {inHandTyped === null && inHandStart !== null && placesOwn?.differenceMinor && (
+                <span className="tiny mute block" data-testid="in-hand-from-places">
+                  {placesStartNote(placesOwn.differenceMinor, cur)}
+                </span>
+              )}
+              {heldMinor > 0 && (
+                <span className="tiny mute block" data-testid="held-for-cards">
+                  Leave out {money(heldMinor)} held for card bills: it is not leftover.
+                </span>
+              )}
+              {noAmount > 0 && (
+                <span className="tiny bad block" data-testid="no-amount-in-hand">
+                  {noAmountInHandNote(noAmount)}
+                </span>
+              )}
+            </label>
+            {has("close.in_hand") && <p className="tiny bad">Type a plain amount.</p>}
+          </Envelope>
+          <div className="tuck slip stack">
+            <label className="field">
+              To savings ({cur})
+              <input
+                value={toSavingsText}
+                inputMode="decimal"
+                autoComplete="off"
+                placeholder="0"
+                onChange={(e) => typed(e.target.value) && setToSavingsText(e.target.value)}
+              />
+            </label>
+            {has("close.to_savings") && <p className="tiny bad">At most {money(Math.max(0, kept))}.</p>}
+            <LeftoverParts {...partProps(cur, kept - Math.max(0, closeInput.toSavingsMinor))} />
+            {has("close.sent") && (
+              <p className="tiny bad">
+                More than the leftover: at most{" "}
+                {money(Math.max(0, kept - Math.max(0, closeInput.toSavingsMinor)))} in all.
+              </p>
+            )}
+            <div className="li wrap">
+              <span className="grow">To the new cycle</span>
+              <b className="lg" data-testid="leftover-to-cycle">
+                <Money>
+                  {money(Math.max(0, kept - Math.max(0, closeInput.toSavingsMinor) - sentIn(cur)))}
+                </Money>
+              </b>
             </div>
-          )}
-          <div className="li">
-            <span className="grow">Leftover</span>
-            <b data-testid="leftover">{money(leftover.leftoverMinor)}</b>
-          </div>
-          {leftover.fromSalaryMinor > 0 && (
-            <p className="tiny mute" data-testid="covered-from-salary">
-              Includes {money(leftover.fromSalaryMinor)} from your {salaryCur} at the reserve rate, for {cur}{" "}
-              bills paid before changing dollars.
-            </p>
-          )}
-          <label className="field">
-            Actually have in hand ({cur})
-            <input
-              value={inHandText}
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder={toText(leftover.leftoverMinor, cur)}
-              onChange={(e) => typed(e.target.value) && setInHandText(e.target.value)}
-            />
-            <span className="tiny mute">Change it if some spends were never entered.</span>
-            {inHandTyped === null && inHandStart !== null && placesOwn?.differenceMinor && (
-              <span className="tiny mute block" data-testid="in-hand-from-places">
-                {placesStartNote(placesOwn.differenceMinor, cur)}
-              </span>
-            )}
-            {heldMinor > 0 && (
-              <span className="tiny mute block" data-testid="held-for-cards">
-                Leave out {money(heldMinor)} held for card bills: it is not leftover.
-              </span>
-            )}
-            {noAmount > 0 && (
-              <span className="tiny bad block" data-testid="no-amount-in-hand">
-                {noAmountInHandNote(noAmount)}
-              </span>
-            )}
-          </label>
-          {has("close.in_hand") && <p className="tiny bad">Type a plain amount.</p>}
-          <label className="field">
-            To savings ({cur})
-            <input
-              value={toSavingsText}
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="0"
-              onChange={(e) => typed(e.target.value) && setToSavingsText(e.target.value)}
-            />
-          </label>
-          {has("close.to_savings") && <p className="tiny bad">At most {money(Math.max(0, kept))}.</p>}
-          <LeftoverParts {...partProps(cur, kept - Math.max(0, closeInput.toSavingsMinor))} />
-          {has("close.sent") && (
-            <p className="tiny bad">
-              More than the leftover: at most{" "}
-              {money(Math.max(0, kept - Math.max(0, closeInput.toSavingsMinor)))} in all.
-            </p>
-          )}
-          <div className="li">
-            <span className="grow">To the new cycle</span>
-            <b data-testid="leftover-to-cycle">
-              {money(Math.max(0, kept - Math.max(0, closeInput.toSavingsMinor) - sentIn(cur)))}
-            </b>
           </div>
         </section>
       )}
 
       {step === 3 && salaryLeftover !== null && (
         <section className="card stack" aria-label={`${salaryCur} leftover`}>
-          <div className="li">
+          <div className="li wrap">
             <span className="grow">{salaryCur} not changed yet</span>
-            <b data-testid="salary-leftover">{formatMoney(salaryLeftover, salaryCur)}</b>
+            <b className="lg" data-testid="salary-leftover">
+              <Money>{formatMoney(salaryLeftover, salaryCur)}</Money>
+            </b>
           </div>
           {dollarsToSplit ? (
             <>
@@ -804,16 +834,18 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
                   in all.
                 </p>
               )}
-              <div className="li">
+              <div className="li wrap">
                 <span className="grow">Carried over, not changed</span>
-                <b data-testid="salary-leftover-to-cycle">
-                  {formatMoney(
-                    Math.max(
-                      0,
-                      salaryKept - Math.max(0, closeInput.salaryToSavingsMinor ?? 0) - sentIn(salaryCur),
-                    ),
-                    salaryCur,
-                  )}
+                <b className="lg" data-testid="salary-leftover-to-cycle">
+                  <Money>
+                    {formatMoney(
+                      Math.max(
+                        0,
+                        salaryKept - Math.max(0, closeInput.salaryToSavingsMinor ?? 0) - sentIn(salaryCur),
+                      ),
+                      salaryCur,
+                    )}
+                  </Money>
                 </b>
               </div>
             </>
@@ -828,25 +860,33 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
       )}
 
       {step === 3 && overspent && (
-        <section className="card stack" aria-label="Overspend">
-          <p>
-            You spent <b data-testid="overspend">{money(-leftover.leftoverMinor)}</b> more than your free
-            money last cycle.
-          </p>
-          <div className="row" role="radiogroup" aria-label="Overspend">
-            {OVERSPEND.map((o) => (
-              <button
-                key={o.choice}
-                type="button"
-                role="radio"
-                aria-checked={overspend === o.choice}
-                className={overspend === o.choice ? "btn pri grow" : "btn grow"}
-                onClick={() => setOverspend(o.choice)}
-              >
-                {o.label}
-              </button>
-            ))}
-          </div>
+        <section aria-label="Overspend">
+          <Envelope
+            paper="plum"
+            size="hero"
+            className="step-hero"
+            note={
+              <p className="over">
+                You spent <b data-testid="overspend">{money(-leftover.leftoverMinor)}</b> more than your free
+                money last cycle.
+              </p>
+            }
+          >
+            <div className="row wrap" role="radiogroup" aria-label="Overspend">
+              {OVERSPEND.map((o) => (
+                <button
+                  key={o.choice}
+                  type="button"
+                  role="radio"
+                  aria-checked={overspend === o.choice}
+                  className={overspend === o.choice ? "btn pri grow" : "btn grow"}
+                  onClick={() => setOverspend(o.choice)}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </Envelope>
         </section>
       )}
 
@@ -861,52 +901,58 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
             const rest = stillToPayMinor(k);
             const pick = choices[k.id]?.choice;
             return (
-              <section key={k.id} className="card stack" aria-label={k.name}>
-                <div className="li">
-                  <span className="grow">
-                    {k.name}
-                    <span className="tiny mute block">Due {dayLabel(k.dueOn)}</span>
-                  </span>
-                  <b>{money(rest)}</b>
+              <section key={k.id} className="step-slip" aria-label={k.name}>
+                <DayFlap day={k.dueOn} paper={paperOf(k.name)}>
+                  <div className="flap-line">
+                    <span className="grow">
+                      <b>{k.name}</b>
+                      <span className="tiny mute block">Due {dayLabel(k.dueOn)}</span>
+                    </span>
+                    <b>
+                      <Money>{money(rest)}</Money>
+                    </b>
+                  </div>
+                </DayFlap>
+                <div className="card stack">
+                  <div className="row wrap" role="radiogroup" aria-label={`What happened to ${k.name}`}>
+                    {CHOICES.map((c) => (
+                      <button
+                        key={c.choice}
+                        type="button"
+                        role="radio"
+                        aria-checked={pick === c.choice}
+                        className={pick === c.choice ? "btn pri grow" : "btn grow"}
+                        onClick={() =>
+                          setChoices((cs) => ({
+                            ...cs,
+                            [k.id]: { choice: c.choice, newId: cs[k.id]?.newId ?? newId() },
+                          }))
+                        }
+                      >
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                  {pick === "paid" && rest > 0 && paidChoices(k).length > 0 && (
+                    <label className="field">
+                      Paid from
+                      <select
+                        value={paidPlace(k) ?? ""}
+                        onChange={(e) => setPaidPlaces((ps) => ({ ...ps, [k.id]: e.target.value || null }))}
+                      >
+                        {paidChoices(k).map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                        <option value="">No place</option>
+                      </select>
+                    </label>
+                  )}
+                  {pick === "drop" && rest > 0 && (
+                    <p className="tiny mute">{money(rest)} joins the leftover (next step).</p>
+                  )}
                 </div>
-                <div className="row" role="radiogroup" aria-label={`What happened to ${k.name}`}>
-                  {CHOICES.map((c) => (
-                    <button
-                      key={c.choice}
-                      type="button"
-                      role="radio"
-                      aria-checked={pick === c.choice}
-                      className={pick === c.choice ? "btn pri grow" : "btn grow"}
-                      onClick={() =>
-                        setChoices((cs) => ({
-                          ...cs,
-                          [k.id]: { choice: c.choice, newId: cs[k.id]?.newId ?? newId() },
-                        }))
-                      }
-                    >
-                      {c.label}
-                    </button>
-                  ))}
-                </div>
-                {pick === "paid" && rest > 0 && paidChoices(k).length > 0 && (
-                  <label className="field">
-                    Paid from
-                    <select
-                      value={paidPlace(k) ?? ""}
-                      onChange={(e) => setPaidPlaces((ps) => ({ ...ps, [k.id]: e.target.value || null }))}
-                    >
-                      {paidChoices(k).map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                      <option value="">No place</option>
-                    </select>
-                  </label>
-                )}
-                {pick === "drop" && rest > 0 && (
-                  <p className="tiny mute">{money(rest)} joins the leftover (next step).</p>
-                )}
               </section>
             );
           })}
@@ -916,7 +962,7 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
       {step === 4 && rows && (
         <>
           <p className="mute">Filled from your Every cycle list. Change any, remove any, or add more.</p>
-          {rows.length === 0 && <p className="tiny mute">Nothing to fill in yet.</p>}
+          {rows.length === 0 && <p className="env-none">Nothing to fill in yet.</p>}
           <CommitmentsStep
             rows={rows}
             setRows={(f) => setRows((rs) => f(rs ?? []))}
@@ -944,80 +990,94 @@ export function SalaryDayPage({ data, actions }: { data: Ready; actions: SalaryD
       )}
 
       {step === 6 && (
-        <section className="card stack">
-          <label className="field">
-            Expected next salary day
-            <input
-              type="date"
-              value={expected}
-              min={addDays(today, 1)}
-              onChange={(e) => setExpected(e.target.value)}
-            />
-            <span className="tiny mute">{dayLabel(expected)} · suggested from your usual pay day.</span>
-          </label>
-          {has("expected_salary_on") && <p className="tiny bad">Pick a day after today.</p>}
-          {two && (
+        <section className="step-slip">
+          <DayFlap day={expected} paper="plum">
             <label className="field">
-              Counting rate ({cur} for 1 {salaryCur})
+              Expected next salary day
               <input
-                inputMode="decimal"
-                autoComplete="off"
-                value={rateText}
-                onChange={(e) => setRateText(e.target.value)}
+                type="date"
+                value={expected}
+                min={addDays(today, 1)}
+                onChange={(e) => setExpected(e.target.value)}
               />
-              <span className="tiny mute">
-                {salaryCur} not changed yet count toward free money at this rate, and {cur} bills are reserved
-                from them at it this cycle. Your last one by default.
-              </span>
-              {rateBad && <span className="tiny bad">Type a plain rate above zero, like 302.50.</span>}
+              <span className="tiny mute">{dayLabel(expected)} · suggested from your usual pay day.</span>
             </label>
+            {has("expected_salary_on") && <p className="tiny bad">Pick a day after today.</p>}
+          </DayFlap>
+          {two && (
+            <div className="card">
+              <label className="field">
+                Counting rate ({cur} for 1 {salaryCur})
+                <input
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={rateText}
+                  onChange={(e) => setRateText(e.target.value)}
+                />
+                <span className="tiny mute">
+                  {salaryCur} not changed yet count toward free money at this rate, and {cur} bills are
+                  reserved from them at it this cycle. Your last one by default.
+                </span>
+                {rateBad && <span className="tiny bad">Type a plain rate above zero, like 302.50.</span>}
+              </label>
+            </div>
           )}
         </section>
       )}
 
       {step === 7 && (
         <>
-          <section className="card" aria-label="Summary">
-            <div className="li">
-              <span className="grow">Salary</span>
-              <b>{formatMoney(input.salaryMinor, salaryCur)}</b>
-            </div>
-            {fromLast !== 0 && (
+          <section aria-label="Summary">
+            <Envelope
+              paper="plum"
+              size="hero"
+              className="step-hero"
+              note={
+                <>
+                  <div className="li">
+                    <span className="grow">Salary</span>
+                    <b>{formatMoney(input.salaryMinor, salaryCur)}</b>
+                  </div>
+                  {fromLast !== 0 && (
+                    <div className="li">
+                      <span className="grow">From last cycle</span>
+                      <b data-testid="salary-day-from-last">{money(fromLast)}</b>
+                    </div>
+                  )}
+                  {goalSends.map((s) => (
+                    <div key={s.key} className="li" data-testid="salary-day-goal-send">
+                      <span className="grow">Sent to {s.name}</span>
+                      <b>−{formatMoney(s.amountMinor, s.currency)}</b>
+                    </div>
+                  ))}
+                  <div className="li">
+                    <span className="grow">Commitments set aside</span>
+                    <b>{money(setAside)}</b>
+                  </div>
+                  <div className="li">
+                    <span className="grow">Pots</span>
+                    <b>{money(potsTotal)}</b>
+                  </div>
+                  <div className="li total">
+                    <span>Free money</span>
+                    <Sum data-testid="salary-day-free">{money(view.today.freeMinor)}</Sum>
+                  </div>
+                </>
+              }
+            >
               <div className="li">
-                <span className="grow">From last cycle</span>
-                <b data-testid="salary-day-from-last">{money(fromLast)}</b>
+                <span className="grow">Days to salary</span>
+                <b>{view.today.daysLeft}</b>
               </div>
-            )}
-            {goalSends.map((s) => (
-              <div key={s.key} className="li" data-testid="salary-day-goal-send">
-                <span className="grow">Sent to {s.name}</span>
-                <b>−{formatMoney(s.amountMinor, s.currency)}</b>
+              <div className="li">
+                <span className="grow">Daily allowance</span>
+                <b data-testid="salary-day-allowance">{money(view.today.allowanceMinor)}</b>
               </div>
-            ))}
-            <div className="li">
-              <span className="grow">Commitments set aside</span>
-              <b>{money(setAside)}</b>
-            </div>
-            <div className="li">
-              <span className="grow">Pots</span>
-              <b>{money(potsTotal)}</b>
-            </div>
-            <div className="li">
-              <span className="grow">Free money</span>
-              <b data-testid="salary-day-free">{money(view.today.freeMinor)}</b>
-            </div>
-            <div className="li">
-              <span className="grow">Days to salary</span>
-              <b>{view.today.daysLeft}</b>
-            </div>
-            <div className="li">
-              <span className="grow">Daily allowance</span>
-              <b data-testid="salary-day-allowance">{money(view.today.allowanceMinor)}</b>
-            </div>
-            <div className="li">
-              <span className="grow">Verdict</span>
-              <VerdictChip verdict={view.today.verdict} currency={cur} />
-            </div>
+              <div className="li">
+                <span className="grow">Verdict</span>
+                <VerdictChip verdict={view.today.verdict} currency={cur} />
+              </div>
+            </Envelope>
           </section>
           {view.gapMinor > 0 && (
             <p className="error" role="alert" data-testid="salary-day-gap">

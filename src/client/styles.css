@@ -1203,6 +1203,171 @@ p.li {
   margin: 0;
 }
 
+/* Salary day and first use (SAB-164). */
+/* How far along: a small envelope each, its flap drawn on it. */
+.steps-done {
+  display: flex;
+  gap: 0.375rem;
+  margin: 0 0 0.75rem;
+}
+.steps-done > span {
+  flex: 1;
+  max-width: 2.25rem;
+  height: 0.5rem;
+  border: 1.5px solid var(--off);
+  border-radius: 0.125rem;
+}
+.steps-done > .on {
+  border-color: var(--acc);
+  background: var(--acc);
+}
+/* The amount typed on a note: its line is the paper's, and it gets smaller the longer it is. */
+.sum-in {
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0;
+  border-width: 0 0 2px;
+  border-radius: 0;
+  background: none;
+  font-size: clamp(1rem, calc(165cqi / var(--chars)), 2.5rem);
+  letter-spacing: -0.03em;
+}
+.field .sum-in,
+.step-pots .sum-in {
+  font-weight: 750;
+}
+/* A date or a list that the browser draws itself must match the paper it is on, not the phone's theme. */
+.env-note,
+.paper {
+  color-scheme: light;
+}
+.plum {
+  color-scheme: dark;
+}
+.first-use > .steps-done {
+  margin-bottom: 1.25rem;
+}
+/* The browser's own grey does not read on coloured paper. */
+.step-hero input::placeholder,
+.step-slip .env-row input::placeholder {
+  color: var(--mute);
+  opacity: 0.85;
+}
+.step-hero .env-pocket {
+  display: grid;
+  gap: 0.75rem;
+}
+.step-hero .env-pocket > p {
+  margin: 0;
+}
+.step-hero .env-pocket > .li + .li {
+  margin-top: -0.75rem;
+}
+.step-hero .env-pocket > .li:first-child,
+.step-hero .env-note > .li:first-child {
+  border-top: 0;
+}
+.step-hero .li {
+  min-height: 2.5rem;
+}
+.step-hero .li.total {
+  display: block;
+  padding-top: 0.6rem;
+}
+.step-hero .over {
+  margin: 0;
+}
+/* A long amount goes under its words. */
+.step-hero .li,
+.li.wrap,
+.cycle-line {
+  flex-wrap: wrap;
+  row-gap: 0.1rem;
+}
+.step-hero .li > b,
+.li.wrap > b {
+  margin-left: auto;
+  overflow-wrap: anywhere;
+}
+.step-hero .li > .grow,
+.li.wrap > .grow,
+.cycle-line > .grow {
+  flex-basis: 7rem;
+}
+.welcome h1 {
+  margin: 0;
+}
+.welcome p {
+  margin: 0;
+}
+.welcome + .tuck > .btn {
+  margin-bottom: 0.5rem;
+}
+/* A coloured flap with its day stamped on, and the slip under it. */
+/* Three short choices on one line when they fit. */
+.step-slip .row.wrap {
+  gap: 0.5rem;
+}
+.step-slip .row.wrap > .btn {
+  padding-inline: 0.55rem;
+}
+.step-slip > .env-row {
+  align-items: flex-start;
+  transition: background-color 0.25s;
+}
+.step-slip > .card {
+  position: relative;
+  margin: 0 0.75rem;
+  border-radius: 0 0 0.375rem 0.375rem;
+}
+.step-slip h3,
+.step-slip .env-row p:last-child {
+  margin-bottom: 0;
+}
+.flap-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.75rem;
+}
+.flap-line > .grow {
+  flex-basis: 6.5rem;
+  min-width: 0;
+}
+.flap-line > b {
+  margin-left: auto;
+  overflow-wrap: anywhere;
+}
+/* Side by side when there is room. */
+.two-up {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
+  gap: 0.75rem;
+}
+.two-up > .field {
+  align-content: start;
+}
+.step-pots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+.step-pots > .stack {
+  display: flex;
+  flex-direction: column;
+}
+.step-pots .env {
+  flex: 1;
+}
+.step-pots .btn {
+  padding-block: 0.4rem;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  .step-slip > .env-row {
+    transition: none;
+  }
+}
+
 /* Adding a spend, Tell it, bank messages and Split (SAB-162). */
 /* The spend sheet: the number pad and Save are fixed at its foot and only the part above them scrolls, so
    nothing up there (many pots, a second card) moves the pad or pushes it off a small phone. */

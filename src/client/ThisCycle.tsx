@@ -8,8 +8,10 @@ import {
   parseAmount,
 } from "../money";
 import { api } from "./api";
+import { DayFlap } from "./CycleSteps";
 import { dayLabel, type Ready } from "./data";
 import { keepGoals, unlessKept } from "./GoalsKept";
+import { Money, paperOf } from "./Paper";
 import { toText } from "./SpendSheet";
 import type { Toaster } from "./toast";
 
@@ -122,22 +124,26 @@ export function LateSalaryCard({
   const expected = data.cycle.expectedSalaryOn;
   const late = lateSalaryDays(today, expected);
   return (
-    <section className="card stack" aria-labelledby="late-h" data-testid="salary-late">
-      <h3 id="late-h">Salary is late</h3>
-      <p className="small">
-        It was expected{" "}
-        {late === 0 ? "today" : `${dayLabel(expected)}, ${late} ${late === 1 ? "day" : "days"} ago`}. When do
-        you expect it now? What is left is spread up to that day.
-      </p>
-      <ExpectedDayForm
-        today={today}
-        current={expected}
-        label="New expected salary day"
-        onSet={(day) => actions.expected(expected, day, today)}
-      />
-      <a className="btn link" href="#SalaryDay">
-        It arrived
-      </a>
+    <section className="step-slip" aria-labelledby="late-h" data-testid="salary-late">
+      <DayFlap day={expected} paper={paperOf("salary")}>
+        <h3 id="late-h">Salary is late</h3>
+        <p className="small">
+          It was expected{" "}
+          {late === 0 ? "today" : `${dayLabel(expected)}, ${late} ${late === 1 ? "day" : "days"} ago`}. When
+          do you expect it now? What is left is spread up to that day.
+        </p>
+      </DayFlap>
+      <div className="card stack">
+        <ExpectedDayForm
+          today={today}
+          current={expected}
+          label="New expected salary day"
+          onSet={(day) => actions.expected(expected, day, today)}
+        />
+        <a className="btn link" href="#SalaryDay">
+          It arrived
+        </a>
+      </div>
     </section>
   );
 }
@@ -170,13 +176,13 @@ export function ThisCycleCard({
             onCancel={() => setEditing(null)}
           />
         ) : (
-          <div className="li">
+          <div className="li cycle-line">
             <span className="grow">
               Salary
               <span className="tiny mute block">Received {dayLabel(salary.receivedOn)}</span>
             </span>
-            <b className="small" data-testid="salary-amount">
-              {formatMoney(salary.amountMinor, salary.currency)}
+            <b data-testid="salary-amount">
+              <Money>{formatMoney(salary.amountMinor, salary.currency)}</Money>
             </b>
             <button type="button" className="btn ghost" onClick={() => setEditing("salary")}>
               Change
@@ -196,11 +202,9 @@ export function ThisCycleCard({
           onCancel={() => setEditing(null)}
         />
       ) : (
-        <div className="li">
+        <div className="li cycle-line">
           <span className="grow">Salary expected</span>
-          <b className="small" data-testid="expected-salary-day">
-            {dayLabel(data.cycle.expectedSalaryOn)}
-          </b>
+          <b data-testid="expected-salary-day">{dayLabel(data.cycle.expectedSalaryOn)}</b>
           <button type="button" className="btn ghost" onClick={() => setEditing("day")}>
             Change
           </button>
