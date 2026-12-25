@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.77](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.76...setaside-v0.1.77) (2026-12-25)
+
+
+### Bug Fixes
+
+* **app:** say what the dollars are for on "Covered once you change" (SAB-176) ([#287](https://github.com/BimsaraGamage/setaside/issues/287)) ([5a611b3](https://github.com/BimsaraGamage/setaside/commit/5a611b3ffaf1082042bfb0a83fb9c66270619d7c))
+
 ## [0.1.76](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.75...setaside-v0.1.76) (2026-12-24)
 
 
