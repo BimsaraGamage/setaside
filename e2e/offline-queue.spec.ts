@@ -224,19 +224,25 @@ test.describe("an answer lost on the way back", () => {
     context,
   }) => {
     await signInFreshToToday(page);
-    // Each new spend reaches the server, but its answer never comes back.
-    const lose = async (route: import("@playwright/test").Route) => {
+    // Each new spend reaches the server, but no answer comes back, nor a fresh copy of the day: with one,
+    // Tea counts as saved, and a saved spend can't be changed offline (a race before, SAB-177).
+    let losing = true;
+    await page.route("**/api/spends", async (route) => {
+      if (!losing) return route.continue();
       await route.fetch();
       await route.abort();
-    };
-    await page.route("**/api/spends", lose);
+    });
+    await page.route("**/api/current", (route) => (losing ? route.abort() : route.continue()));
+    const card = page.getByRole("region", { name: "Today's spends" });
+    const offline = page.getByTestId("offline");
     await addSpend(page, "500", "Tea");
     await expect(page.getByRole("status")).toContainText("Spend saved on this phone");
+    // The fresh copy is asked for once the send has ended.
+    await expect(offline).toContainText("1 not sent");
     await addSpend(page, "700", "Cake");
-    const card = page.getByRole("region", { name: "Today's spends" });
-    // Not the message: Tea's may still show while Cake is on its way.
+    await expect(offline).toContainText("2 not sent");
+    await expect(card.getByRole("button", { name: /Tea/ })).toContainText("Not sent");
     await expect(card.getByRole("button", { name: /Cake/ })).toContainText("Not sent");
-    await page.unrouteAll({ behavior: "wait" });
 
     // Change Tea to Rs 600 and remove Cake on the phone, before they are sent again.
     await context.setOffline(true);
@@ -252,8 +258,9 @@ test.describe("an answer lost on the way back", () => {
     await expect(card.getByRole("button", { name: /Cake/ })).toHaveCount(0);
 
     // Back online: the server ends up as the phone shows it.
+    losing = false;
     await context.setOffline(false);
-    await expect(page.getByTestId("offline")).toHaveCount(0);
+    await expect(offline).toHaveCount(0);
     await expect
       .poll(async () => {
         const cur = (await (await page.request.get("/api/current")).json()) as {

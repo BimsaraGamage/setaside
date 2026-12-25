@@ -12,6 +12,12 @@ const mark = (page: Page) =>
     return [el.seen, ...el.getAnimations({ subtree: true }).map((a) => a.startTime)];
   })()`);
 
+/** An animation has no start time until its first frame is drawn, which a busy computer does late (SAB-177). */
+const started = (page: Page) =>
+  page.evaluate(`Promise.all(
+    document.getElementById("opening").getAnimations({ subtree: true }).map((a) => a.ready),
+  ).then((all) => all.length)`);
+
 /** Holds every answer to `url` until the returned function is called. */
 async function hold(page: Page, url: string) {
   let go = () => {};
@@ -37,6 +43,8 @@ test("the same picture stays, unmoved, until Today is there", async ({ page }) =
   await expect(picture(page)).toBeVisible();
   await expect(page.getByRole("status")).toHaveText("Loading…");
   const box = await picture(page).boundingBox();
+  // The words and the note.
+  expect(await started(page)).toBe(2);
   const first = await mark(page);
   const { width, height } = page.viewportSize() as { width: number; height: number };
   expect(box).toEqual({ x: width / 2 - 96, y: height / 2 - 96, width: 192, height: 192 });
