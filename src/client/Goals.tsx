@@ -366,11 +366,22 @@ interface GoalsOver {
   goals: { g: Goal; byMinor: number; toMinor: number; shareMinor: number; shareAfterMinor: number }[];
 }
 
-/** The goals' shares as sent: a move not sent yet raises a goal on this phone, but not its savings. */
+/**
+ * The goals' shares as sent: a move not sent yet raises a goal on this phone, but not its savings. One the
+ * server has in an older form counts as the server has it (SAB-178).
+ */
 export const withoutUnsentShares = (data: Ready): Ready => ({
   ...data,
   commitments: data.commitments.map((c) =>
-    c.goalId ? { ...c, payments: c.payments.filter((p) => !p.unsent) } : c,
+    c.goalId
+      ? {
+          ...c,
+          payments: [
+            ...c.payments.filter((p) => !p.unsent),
+            ...(data.replaced?.payments.filter((p) => p.commitmentId === c.id) ?? []),
+          ],
+        }
+      : c,
   ),
 });
 
