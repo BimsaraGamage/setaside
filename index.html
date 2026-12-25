@@ -96,6 +96,7 @@
             const tries = Number(sessionStorage.getItem(KEY));
             if (tries >= WAITS_MS.length) return;
             sessionStorage.setItem(KEY, String(tries + 1));
+            window.setasideLoadsAgain = true; // Read by src/client/keep-files.ts.
             setTimeout(() => location.reload(), WAITS_MS[tries]);
           } catch {
             // No session storage: tries can't be counted, so no reload (it could go on for ever).

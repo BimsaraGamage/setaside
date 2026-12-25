@@ -49,11 +49,17 @@ let url: string;
 let live: Release;
 /** How many more times a path is answered by a server still (or already) on the other release. */
 let wrong: Record<string, number>;
+/** How long the service worker's file takes to come (a slow connection). */
+let workerWait: number;
+/** The page and the service worker's file, in the order they were asked for. */
+let asked: string[];
 
 test.beforeEach(async () => {
   expect(guard).toContain("setaside-load-tries");
   live = "old";
   wrong = {};
+  workerWait = 0;
+  asked = [];
   server = createServer((req, res) => {
     const path = new URL(req.url ?? "/", "http://x").pathname;
     let from = live;
@@ -63,8 +69,13 @@ test.beforeEach(async () => {
     }
     const files = site(from);
     const [type, body] = files[path] ?? (files["/"] as [string, string]);
-    res.writeHead(200, { "content-type": type, "cache-control": "public, max-age=0, must-revalidate" });
-    res.end(body);
+    if (path === "/" || path === "/sw.js") asked.push(path);
+    const answer = () => {
+      res.writeHead(200, { "content-type": type, "cache-control": "public, max-age=0, must-revalidate" });
+      res.end(body);
+    };
+    if (path === "/sw.js" && workerWait) setTimeout(answer, workerWait);
+    else answer();
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
@@ -202,6 +213,17 @@ for (const [what, path] of [
     await expect.poll(() => look(page).catch(() => "loading"), { timeout: 10_000 }).toBe("new styled");
   });
 }
+
+test("first visit, a page about to load itself again does not start the service worker", async ({ page }) => {
+  live = "new";
+  wrong[css("new")] = 1;
+  // The worker's file would come just as the page is left: Safari then never installs it (SAB-179).
+  workerWait = 280;
+  await page.goto(url);
+  await expect.poll(() => look(page).catch(() => "loading"), { timeout: 10_000 }).toBe("new styled");
+  await page.evaluate(() => (globalThis as unknown as Dom).navigator.serviceWorker.ready);
+  expect(asked.slice(0, 3)).toEqual(["/", "/", "/sw.js"]);
+});
 
 test("first visit, the styling never comes: it stops trying after five times", async ({ page }) => {
   test.setTimeout(60_000);
