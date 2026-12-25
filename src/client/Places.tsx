@@ -135,11 +135,17 @@ export type PlaceActions = ReturnType<typeof placeActions>;
 /** A place as the screens show it: `balanceMinor` is its balance now, `typedMinor` what was last typed. */
 export type PlaceNow = Place & { typedMinor: number | null };
 
-/** Money out of a place not sent yet (spec 11): the server has not added it up. A card spend moves no place. */
+/**
+ * Money out of a place not sent yet (spec 11): the server has not added it up. A card spend moves no place.
+ * One the server has in an older form (SAB-178) is taken back out of its total, so it counts once.
+ */
 export function unsentOut(data: Ready): PlaceOut[] {
   return [
     ...data.spends.filter((s) => s.unsent && !s.cardId),
     ...data.commitments.flatMap((c) => c.payments.filter((p) => p.unsent)),
+    ...[...(data.replaced?.spends.filter((s) => !s.cardId) ?? []), ...(data.replaced?.payments ?? [])].map(
+      (e) => ({ placeId: e.placeId, amountMinor: -e.amountMinor }),
+    ),
   ];
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { paymentCovers, type UnsentOutcome, unsentOutcome } from "../money";
 import { api } from "./api";
-import type { Current } from "./data";
+import type { Current, Payment, Spend } from "./data";
 
 /**
  * The unsent queue (item 24, spec 11): spends and commitment payments made on the phone, kept in its storage
@@ -38,9 +38,9 @@ export interface PaymentDraft {
 }
 
 /**
- * What the phone knows about an item's trip to the server. `tried`: sent once with no answer, so the server may
- * have it (the answer was lost). Changed or removed after that, it is `changed` (a resend the server already
- * has is followed by a change) or `removed` (sent as a delete, and no longer shown).
+ * What the phone knows about an item's trip to the server. `tried`: a send of it was started, so the server may
+ * have it (it is on its way, or its answer was lost). Changed or removed after that, it is `changed` (a resend
+ * the server already has is followed by a change) or `removed` (sent as a delete, and no longer shown).
  */
 interface Trip {
   tried?: boolean;
@@ -155,9 +155,10 @@ export function outbox(userId: string) {
     look: s.look.filter((i) => i.id !== id),
   });
 
+  /** Sends one item. `there`: the server has it, though it refused this change or delete of it. */
   async function sendOne(
     item: UnsentItem,
-  ): Promise<{ outcome: UnsentOutcome; body: Record<string, unknown> }> {
+  ): Promise<{ outcome: UnsentOutcome; body: Record<string, unknown>; there?: boolean }> {
     const answer = async (send: () => Promise<Response>) => {
       try {
         const res = await send();
@@ -174,7 +175,8 @@ export function outbox(userId: string) {
           : api.api.payments[":id"].$delete({ param: { id: item.id }, json: {} }),
       );
       if (!a) return { outcome: "retry", body: {} };
-      return { outcome: a.res.status === 404 ? "saved" : unsentOutcome(a.res.status), body: a.body };
+      const outcome = a.res.status === 404 ? "saved" : unsentOutcome(a.res.status);
+      return { outcome, body: a.body, there: true };
     }
     const a = await answer(() =>
       item.kind === "spend"
@@ -202,7 +204,7 @@ export function outbox(userId: string) {
           }),
     );
     if (!c) return { outcome: "retry", body: {} };
-    return { outcome: unsentOutcome(c.res.status), body: c.body };
+    return { outcome: unsentOutcome(c.res.status), body: c.body, there: true };
   }
 
   const live = (s: UnsentState) => waiting(s);
@@ -214,26 +216,36 @@ export function outbox(userId: string) {
     has,
     find: (id: string): UnsentItem | undefined =>
       live(get()).find((i) => i.id === id) ?? get().look.find((i) => i.id === id),
+    /** Adds an item, or puts back one just removed (Undo): the server may still have that one. */
     add: (item: UnsentItem) =>
-      set((s) => ({ ...strip(s, item.id), items: [...s.items, item].sort(byQueued) })),
+      set((s) => {
+        const old = s.items.find((i) => i.id === item.id);
+        const next = old?.tried ? { ...item, tried: true, changed: true, removed: false } : item;
+        const rest = strip(s, item.id);
+        return { ...rest, items: [...rest.items, next].sort(byQueued) };
+      }),
     /** Changes an unsent item; one in the needs-a-look list goes back in the queue (it was fixed). */
     change: (id: string, f: (i: UnsentItem) => UnsentItem) =>
       set((s) => {
         const old = live(s).find((i) => i.id === id) ?? s.look.find((i) => i.id === id);
         if (!old) return s;
         const { reason: _reason, ...item } = f(old) as LookItem;
-        const next = { ...item, changed: old.tried || old.changed } as UnsentItem;
+        // Its trip is the one it has now, not the one `f` gives back (an Undo gives an older copy).
+        const next = { ...item, tried: old.tried, changed: old.tried || old.changed } as UnsentItem;
         return { ...strip(s, id), items: [...strip(s, id).items, next].sort(byQueued) };
       }),
     /** Removes an unsent item; false when it is not unsent (sent already). */
     remove(id: string): boolean {
       if (!has(id)) return false;
       set((s) => {
-        const old = s.items.find((i) => i.id === id);
-        // The server may have it (a send with no answer): kept, to be deleted there.
-        if (old?.tried)
-          return { ...s, items: s.items.map((i) => (i.id === id ? { ...i, removed: true } : i)) };
-        return strip(s, id);
+        const old = s.items.find((i) => i.id === id) ?? s.look.find((i) => i.id === id);
+        const rest = strip(s, id);
+        // The server may have it (on its way, or a send with no answer): kept, to be deleted there.
+        if (old?.tried) {
+          const { reason: _reason, ...item } = old as LookItem;
+          return { ...rest, items: [...rest.items, { ...item, removed: true }].sort(byQueued) };
+        }
+        return rest;
       });
       return true;
     },
@@ -250,29 +262,30 @@ export function outbox(userId: string) {
         if (get().signIn) set((s) => ({ ...s, signIn: false }));
         // Oldest first, as each is now (changed meanwhile, or added while this send runs).
         for (;;) {
-          const now = get().items.find((i) => !out.has(i.id));
-          if (!now) break;
-          const { outcome, body } = await sendOne(now);
+          const next = get().items.find((i) => !out.has(i.id));
+          if (!next) break;
+          // Kept as tried before it leaves: from here the server may have it, whatever happens to the answer
+          // (lost, or the app closed), and a change or removal made meanwhile must reach the server (SAB-178).
+          const now: UnsentItem = { ...next, tried: true };
+          set((s) => ({ ...s, items: s.items.map((i) => (i.id === now.id ? now : i)) }));
+          const { outcome, body, there } = await sendOne(now);
           out.set(now.id, outcome);
-          const after = get().items.find((i) => i.id === now.id);
-          if (outcome === "retry") {
-            // No answer: the server may have it now.
-            if (after)
-              set((s) => ({
-                ...s,
-                items: s.items.map((i) => (i.id === now.id ? { ...i, tried: true } : i)),
-              }));
-            break;
-          }
+          if (outcome === "retry") break;
           if (outcome === "sign_in") {
             set((s) => ({ ...s, signIn: true }));
             break;
           }
-          if (outcome === "saved" && after && after !== now) {
-            // Changed or removed on the phone while it was being sent: the server has it, so the next round
-            // changes or deletes it there.
-            const next = { ...after, tried: true, changed: !after.removed };
-            set((s) => ({ ...s, items: s.items.map((i) => (i.id === now.id ? next : i)) }));
+          const after = get().items.find((i) => i.id === now.id);
+          if (after && after !== now) {
+            // Changed or removed on the phone while it was being sent: sent again as it is now, a change or a
+            // delete when the server has it, else as new (a removed one it refused is just gone).
+            const has = outcome === "saved" ? !now.removed : there === true;
+            if (after.removed && !has) set((s) => strip(s, now.id));
+            else {
+              const again = { ...after, tried: has, changed: has && !after.removed };
+              set((s) => ({ ...s, items: s.items.map((i) => (i.id === now.id ? again : i)) }));
+              out.delete(now.id);
+            }
             continue;
           }
           set((s) => {
@@ -280,8 +293,9 @@ export function outbox(userId: string) {
             if (outcome === "look") {
               const reason = typeof body.error === "string" ? body.error : "invalid";
               if (now.removed) return rest;
-              // Refused: the server does not have it.
-              return { ...rest, look: [...rest.look, { ...now, tried: false, changed: false, reason }] };
+              // Refused as new, the server does not have it; a refused change leaves the older one there.
+              const trip = { tried: there === true, changed: there === true };
+              return { ...rest, look: [...rest.look, { ...now, ...trip, reason }] };
             }
             if (now.kind === "spend" && typeof body.movedFrom === "string") {
               const note = {
@@ -343,53 +357,66 @@ export function useUnsent(userId: string, onSent: () => void) {
 
 /**
  * The current cycle with the unsent items in it, as if saved (spec 11: the allowance offline is worked out
- * from the saved copy plus unsent items). Unsent ones are marked; one the server already has is not added
- * twice. A payment whose commitment is not here waits to be sent (it will need a look).
+ * from the saved copy plus unsent items). Unsent ones are marked. One the server already has (its answer was
+ * lost) shows as the phone has it, changed or removed, never twice; the server's copy goes in `replaced`, for
+ * the totals the server added up with it. A payment whose commitment is not here waits to be sent (it will
+ * need a look).
  */
-export function withUnsent(data: Current, all: UnsentItem[]): Current {
-  const items = all.filter((i) => !i.removed);
+export function withUnsent(data: Current, items: UnsentItem[]): Current {
   if (items.length === 0) return data;
-  const known = new Set(data.spends.map((s) => s.id));
-  const spends = [
-    ...data.spends,
-    ...items.flatMap((i) =>
-      i.kind === "spend" && !known.has(i.id)
-        ? [{ id: i.id, currency: i.currency, ...i.draft, unsent: true }]
-        : [],
-    ),
-  ];
+  const queued = new Map(items.map((i) => [i.id, i]));
+  const replaced: NonNullable<Current["replaced"]> = { spends: [], payments: [] };
+  const known = new Set<string>();
+  const asSpend = (i: Extract<UnsentItem, { kind: "spend" }>): Spend => ({
+    id: i.id,
+    currency: i.currency,
+    ...i.draft,
+    unsent: true,
+  });
+  const spends = data.spends.flatMap((s) => {
+    const i = queued.get(s.id);
+    if (i?.kind !== "spend") return [s];
+    known.add(s.id);
+    replaced.spends.push(s);
+    return i.removed ? [] : [{ ...s, ...asSpend(i) }];
+  });
+  for (const i of items) if (i.kind === "spend" && !i.removed && !known.has(i.id)) spends.push(asSpend(i));
+
   const rates = {
     spendingCurrency: data.settings?.spendingCurrency ?? "",
     countingRate: data.settings?.countingRate ?? null,
   };
   const commitments = data.commitments.map((c) => {
     const mine = items.filter(
-      (i): i is Extract<UnsentItem, { kind: "payment" }> =>
-        i.kind === "payment" && i.commitmentId === c.id && !c.payments.some((p) => p.id === i.id),
+      (i): i is Extract<UnsentItem, { kind: "payment" }> => i.kind === "payment" && i.commitmentId === c.id,
     );
     if (mine.length === 0) return c;
+    const asPayment = (i: (typeof mine)[number]): Payment => {
+      const currency = i.draft.currency ?? c.currency;
+      return {
+        id: i.id,
+        amountMinor: i.draft.amountMinor,
+        currency,
+        coversMinor:
+          currency === c.currency ? null : paymentCovers(i.draft.amountMinor, currency, c.currency, rates),
+        paidOn: i.draft.paidOn,
+        placeId: i.draft.placeId ?? null,
+        unsent: true,
+      };
+    };
+    const payments = c.payments.flatMap((p) => {
+      const i = mine.find((m) => m.id === p.id);
+      if (!i) return [p];
+      known.add(p.id);
+      replaced.payments.push({ ...p, commitmentId: c.id });
+      return i.removed ? [] : [asPayment(i)];
+    });
+    const added = mine.filter((i) => !i.removed && !known.has(i.id));
     return {
       ...c,
-      state: mine.some((i) => i.finish) ? ("finished" as const) : c.state,
-      payments: [
-        ...c.payments,
-        ...mine.map((i) => {
-          const currency = i.draft.currency ?? c.currency;
-          return {
-            id: i.id,
-            amountMinor: i.draft.amountMinor,
-            currency,
-            coversMinor:
-              currency === c.currency
-                ? null
-                : paymentCovers(i.draft.amountMinor, currency, c.currency, rates),
-            paidOn: i.draft.paidOn,
-            placeId: i.draft.placeId ?? null,
-            unsent: true,
-          };
-        }),
-      ],
+      state: added.some((i) => i.finish) ? ("finished" as const) : c.state,
+      payments: [...payments, ...added.map(asPayment)],
     };
   });
-  return { ...data, spends, commitments };
+  return { ...data, spends, commitments, ...(known.size > 0 ? { replaced } : {}) };
 }
