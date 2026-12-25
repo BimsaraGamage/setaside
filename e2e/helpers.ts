@@ -16,13 +16,16 @@ export async function signInFreshToToday(page: Page) {
   await firstUseToToday(page);
 }
 
-/** Signs in as a new demo user of its own and stops at first use's welcome. */
+/**
+ * Signs in as a new demo user of its own and stops at first use's welcome. Signed in before the app is opened,
+ * so it is opened once: a page reloaded right after it loads can leave Safari's service worker stuck in its
+ * install (src/client/keep-files.ts), and the offline journeys then wait for it for ever (SAB-179).
+ */
 export async function signInFresh(page: Page) {
-  await page.goto("/");
   const fresh = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const res = await page.request.post("/api/auth/demo/sign-in", { data: { fresh } });
   expect(res.ok()).toBe(true);
-  await page.reload();
+  await page.goto("/");
 }
 
 /** Finishes first use (Rs 90,000 held, pay day 25) when the user is new, then waits for Today. */
