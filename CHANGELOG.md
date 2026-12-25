@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.79](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.78...setaside-v0.1.79) (2026-12-25)
+
+
+### Bug Fixes
+
+* **app:** offline files not stuck in Safari when the page loads itself again (SAB-179) ([#292](https://github.com/BimsaraGamage/setaside/issues/292)) ([73b4a12](https://github.com/BimsaraGamage/setaside/commit/73b4a121c481119cbc1a1a1ce19a1d020602abef))
+
 ## [0.1.78](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.77...setaside-v0.1.78) (2026-12-25)
 
 
