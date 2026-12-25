@@ -242,7 +242,9 @@ function CoverRow({ say, two, dollars }: { say: PlacesSay; two: boolean; dollars
       : say.dollarsMinor !== null
         ? ["Covered once you change", formatMoney(say.dollarsMinor, dollars), ""]
         : ["More is set aside than you have", money(say.shortMinor), "short"];
-  const bad = short && say.dollarsMinor === null;
+  // The amount is dollars to change, so the currency short goes on the line under it (SAB-176).
+  const change = say.dollarsMinor !== null;
+  const bad = short && !change;
   const small = !gap
     ? null
     : !short
@@ -255,7 +257,7 @@ function CoverRow({ say, two, dollars }: { say: PlacesSay; two: boolean; dollars
       <span className="row">
         <span className="grow">
           {words}
-          {two && <span className="tiny mute"> · {say.currency}</span>}
+          {two && !change && <span className="tiny mute"> · {say.currency}</span>}
         </span>{" "}
         <b className={bad ? "bad" : "good"} data-testid={`today-cover-after-${say.currency}`}>
           <Money>{amount}</Money>
@@ -263,6 +265,11 @@ function CoverRow({ say, two, dollars }: { say: PlacesSay; two: boolean; dollars
         </b>
       </span>{" "}
       {small && <span className="small bad block">{small}</span>}
+      {change && (
+        <span className="small mute block">
+          For the {money(say.shortMinor)} short in {say.currency}
+        </span>
+      )}
     </span>
   );
 }
