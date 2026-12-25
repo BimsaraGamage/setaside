@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.78](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.77...setaside-v0.1.78) (2026-12-25)
+
+
+### Bug Fixes
+
+* **app:** keep a change or removal made while an entry is being sent ([#290](https://github.com/BimsaraGamage/setaside/issues/290)) ([895b403](https://github.com/BimsaraGamage/setaside/commit/895b4038d2202124a1bfb7974391a85ed7c512ec))
+
 ## [0.1.77](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.76...setaside-v0.1.77) (2026-12-25)
 
 

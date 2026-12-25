@@ -69,6 +69,11 @@ export interface Current {
   }[];
   spends: Spend[];
   commitments: Commitment[];
+  /**
+   * The server's copies of entries the phone still has in its unsent queue (SAB-178): the server's own totals
+   * (a place's balance, savings) count these, the screens show the phone's. Set on the phone only.
+   */
+  replaced?: { spends: Spend[]; payments: (Payment & { commitmentId: string })[] };
   /** Every pot, in use or not, with this cycle's amount (item 7). */
   pots: Pot[];
   /** Every card, in use or not, with what it owed before this cycle (item 18). */
