@@ -577,6 +577,61 @@ test("a leftover the places show is an overspend is taken, ignored or kept, and 
   await difference("Rs 15,000 to find");
 });
 
+// SAB-176: the dollars to change are not labelled LKR, and the line under them says what they are for.
+test("rupees short that the dollars cover: Today says how many dollars, and for what", async ({ page }) => {
+  const id = () => crypto.randomUUID();
+  await signInFresh(page);
+  const { zone, today, expected } = await page.evaluate(() => ({
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    today: new Date().toLocaleDateString("en-CA"),
+    expected: new Date(Date.now() + 9 * 864e5).toLocaleDateString("en-CA"),
+  }));
+  // Rs 40,000 of rent on Rs 10,000: Rs 30,000 short, $100 of the $1,000 at Rs 300.
+  const rent = { id: id(), recurringId: id(), name: "Rent", currency: "LKR", plannedMinor: 4_000_000 };
+  const firstUse = {
+    settingsId: id(),
+    cycleId: id(),
+    incomeId: id(),
+    salaryIncomeId: id(),
+    countingRateId: id(),
+    salaryCurrency: "USD",
+    spendingCurrency: "LKR",
+    homeTimeZone: zone,
+    askedTimeZone: zone,
+    usualPayDay: 25,
+    heldMinor: 1_000_000,
+    heldSalaryMinor: 1_000_00,
+    countingRate: "300",
+    expectedSalaryOn: expected,
+    commitments: [{ ...rent, dueOn: today }],
+    pots: [],
+  };
+  const res = await page.request.post("/api/first-use", { data: firstUse });
+  expect(res.ok(), await res.text()).toBe(true);
+  for (const [name, currency, amountMinor] of [
+    ["Bank", "LKR", 1_000_000],
+    ["Dollar account", "USD", 1_000_00],
+  ]) {
+    const place = { id: id(), name, currency, balance: { id: id(), amountMinor } };
+    expect((await page.request.post("/api/places", { data: place })).ok()).toBe(true);
+  }
+  await page.goto("/#Today");
+  await page.reload();
+  const row = page.getByTestId("today-cover-LKR");
+  await expect(row).toContainText("Covered once you change");
+  await expect(page.getByTestId("today-cover-after-LKR")).toHaveText("$100");
+  await expect(row).toContainText("For the Rs 30,000 short in LKR");
+  await expect(row).not.toContainText("· LKR");
+  // The dollar row keeps its words, amount and currency.
+  await expect(page.getByTestId("today-cover-USD")).toContainText("Your places cover it · USD");
+  await expect(page.getByTestId("today-cover-after-USD")).toHaveText("$900 left");
+  for (const width of [320, 411]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.getByTestId("today-cover").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    expect(await page.locator("html").evaluate((e) => e.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
 test("dollars left that the places show are an overspend ask Take or Ignore, apart from rupees (SAB-170)", async ({
   page,
 }) => {
