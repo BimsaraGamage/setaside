@@ -419,6 +419,73 @@ test.describe("changed or removed on the phone while it is being sent (SAB-178)"
     });
   }
 
+  test("a spend changed while the server is refusing it is sent again as it is now", async ({
+    page,
+    context,
+  }) => {
+    await signInFreshToToday(page);
+    await context.setOffline(true);
+    await firstInQueue(page);
+    await addSpend(page, "700", "Cake");
+    await expect(page.getByTestId("offline")).toContainText("2 not sent");
+    let sending = () => {};
+    let refuse = () => {};
+    const sent = new Promise<void>((r) => {
+      sending = r;
+    });
+    const refused = new Promise<void>((r) => {
+      refuse = r;
+    });
+    await page.route("**/api/spends", async (route) => {
+      if (!route.request().postData()?.includes("70000")) return route.fallback();
+      sending();
+      await refused;
+      await route.fulfill({ status: 400, json: { error: "invalid", problems: [] } });
+    });
+    await context.setOffline(false);
+    await sent;
+    await changeTo900(page);
+    refuse();
+    await expect.poll(whenOnline(page, () => spendsOf(page))).toEqual(["Cake 90000", "Tea 50000"]);
+    await expect(page.getByTestId("offline")).toHaveCount(0);
+    await expect(page.getByText("Needs a look")).toHaveCount(0);
+  });
+
+  test("a goal's share the server has, its answer lost: savings and the goal still agree", async ({
+    page,
+  }) => {
+    await signInFreshToToday(page);
+    await main(page).getByRole("link", { name: "Money" }).click();
+    await page.getByRole("link", { name: /^Savings/ }).click();
+    await page.getByRole("link", { name: "+ New goal" }).click();
+    await page.getByLabel("What for").fill("Laptop");
+    await page.getByLabel("Target (LKR)").fill("300000");
+    await page.getByLabel("Set aside now (LKR)").fill("25000");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status")).toContainText("Laptop goal saved");
+    await page.getByRole("link", { name: "← Back" }).click();
+    await main(page).getByRole("link", { name: "Plan" }).click();
+    await page.getByRole("link", { name: /Laptop [A-Z][a-z]{2} Rs 0 of Rs 300,000/ }).click();
+    await page.getByRole("link", { name: "Move", exact: true }).click();
+    await page.route("**/api/commitments/*/payments", async (route) => {
+      await route.fetch();
+      await route.abort();
+    });
+    const fresh = page.waitForResponse((r) => r.url().includes("/api/current") && r.ok());
+    await page.getByRole("button", { name: "Move", exact: true }).click();
+    await fresh;
+    await expect(page.getByTestId("offline")).toContainText("1 not sent");
+    await page.goto("/#Savings");
+    await expect(page.getByTestId("savings-total")).toHaveText("Rs 25,000");
+    await expect(page.getByTestId("goal")).toContainText("Rs 25,000 of Rs 300,000");
+    // All of it is the goal's: a new goal has nothing to start from.
+    await page.getByRole("link", { name: "+ New goal" }).click();
+    await page.getByLabel("What for").fill("Bike");
+    await page.getByLabel("Target (LKR)").fill("50000");
+    await page.getByLabel("Already saved for it (LKR)").fill("10000");
+    await expect(page.getByText("Only Rs 0 of your savings is in no goal.")).toBeVisible();
+  });
+
   test("a spend the server has, its answer lost: with a fresh copy of the day it still shows as the phone has it, and counts once", async ({
     page,
     context,
