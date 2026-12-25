@@ -224,8 +224,8 @@ test.describe("an answer lost on the way back", () => {
     context,
   }) => {
     await signInFreshToToday(page);
-    // Each new spend reaches the server, but no answer comes back, nor a fresh copy of the day: with one,
-    // Tea counts as saved, and a saved spend can't be changed offline (a race before, SAB-177).
+    // Each new spend reaches the server, but no answer comes back, nor a fresh copy of the day (with one: the
+    // last test here, SAB-178).
     let losing = true;
     await page.route("**/api/spends", async (route) => {
       if (!losing) return route.continue();
