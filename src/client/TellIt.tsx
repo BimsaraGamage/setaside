@@ -20,6 +20,7 @@ import {
   type ToldItem,
   wordsOf,
 } from "./ToldCards";
+import { STATUS_WORDS } from "./YourFeedback";
 
 /** Things a sentence can't do yet (SAB-120): where each is done instead. */
 const CANT: Record<TellCant, { text: string; href: string; link: string }> = {
@@ -244,6 +245,14 @@ export function TellIt({
       setBusy(false);
       if (gone) setAskId(null);
       else setTrouble("Couldn't remove it. Check the connection.");
+      return gone;
+    };
+    // What it could not do works now: his words go back in the box, for the phone's own rules first.
+    const tryAgain = async () => {
+      const words = ask.text;
+      if (!(await remove())) return;
+      askIds.current.clear();
+      setText(words);
     };
     const removeBtn = (
       <button type="button" className="btn" disabled={busy} onClick={remove}>
@@ -284,6 +293,20 @@ export function TellIt({
             <p className="tiny">{ask.answer.say}</p>
           )}
         </Envelope>
+        {!box && !waiting && ask.filed?.status === "done" && (
+          <div className="card" role="status">
+            <p>
+              <b>This is done: try it again.</b>
+            </p>
+            {ask.filed.reply && <p className="small">{ask.filed.reply}</p>}
+            <div className="row">
+              <button type="button" className="btn pri" disabled={busy} onClick={tryAgain}>
+                Try it again
+              </button>
+              {ask.answer?.kind === "cant" && removeBtn}
+            </div>
+          </div>
+        )}
         {box && !formOnly ? (
           <NotRight
             helper={helper}
@@ -307,7 +330,7 @@ export function TellIt({
               <b>Your laptop could not get this right.</b>
             </p>
             <p className="small">
-              Sent to be fixed.{" "}
+              Sent to be fixed. {ask.filed && ask.filed.status !== "done" && `${howFiled(ask.filed)} `}
               {items.length
                 ? "The form has what it read; change what is wrong, then save."
                 : "Your words are kept here until you remove them."}
@@ -385,18 +408,21 @@ export function TellIt({
               </button>
             )}
           </div>
-        ) : ask.answer?.kind === "cant" ? (
+        ) : ask.answer?.kind === "cant" && ask.filed?.status === "done" ? null : ask.answer?.kind ===
+          "cant" ? (
           <div className="card">
             <p>
               <b>{ask.answer.say}</b>
             </p>
             <p className="small">
-              Sent to be built: Your feedback shows how it goes. Your words are kept here.
+              {ask.filed && `Sent to be built. ${howFiled(ask.filed)} `}Your words are kept here.
             </p>
             <div className="row">
-              <a className="btn link" href="#Settings" onClick={onClose}>
-                See Your feedback
-              </a>
+              {ask.filed && (
+                <a className="btn link" href="#Settings" onClick={onClose}>
+                  See Your feedback
+                </a>
+              )}
               {notRight}
             </div>
             <div className="row">{removeBtn}</div>
@@ -721,6 +747,13 @@ function NotRight({
   );
 }
 
+/** How the feedback about an ask is going; the phone is told once it is done (SAB-190). */
+function howFiled({ status, reply }: NonNullable<HelperAsk["filed"]>) {
+  if (status === "not doing") return reply ?? "It will not be done.";
+  const now = status === "new" ? "" : `Now: ${STATUS_WORDS[status]}. `;
+  return `${now}You get an alert when it is done, if alerts are on.`;
+}
+
 const ASK_SAYS = { cards: "Ready to check", question: "Has a question", cant: "Can't do it yet" };
 
 /** One open ask in a list: his words and how it is going. */
@@ -729,7 +762,9 @@ export function AskRow({ ask, onOpen }: { ask: HelperAsk; onOpen: () => void }) 
     ? "Waiting for your laptop"
     : ask.state === "failed"
       ? "Could not read it"
-      : ASK_SAYS[ask.answer?.kind ?? "cards"];
+      : ask.filed?.status === "done"
+        ? "Done: try it again"
+        : ASK_SAYS[ask.answer?.kind ?? "cards"];
   return (
     <div className="env-row paper plum" data-testid="helper-ask">
       <span className="grow">

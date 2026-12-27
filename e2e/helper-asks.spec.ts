@@ -47,6 +47,18 @@ async function laptopOf(page: Page, request: APIRequestContext) {
   };
 }
 
+/** The feedback an ask was filed as, as the feedback job left it (the server's part: helper-asks.test.ts). */
+const feedbackIs = async (page: Page, id: string, status: string, reply: string | null = null) => {
+  await page.unroute("**/api/helper-asks");
+  await page.route("**/api/helper-asks", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const json = (await response.json()) as { asks: { id: string; filed: object | null }[] };
+    for (const a of json.asks) if (a.id === id) a.filed = { status, reply };
+    await route.fulfill({ response, json });
+  });
+};
+
 const spend = (t: Taken, note: string, amount: number, more: object = {}) => ({
   kind: "spend",
   amountMinor: amount * 100,
@@ -202,6 +214,7 @@ test("a question, one recorded already, one it can't do, and one it could not re
   await say("split bill for the lights in 3 parts, 2 of them for later");
   await laptop.answers(() => ({ kind: "cant", say: "Setaside can't split a bill into parts yet." }));
   await expect(tell).toContainText("Setaside can't split a bill into parts yet.");
+  await expect(tell).toContainText("Sent to be built. You get an alert when it is done");
   await shot(page, "5-cant");
   await tell.getByRole("button", { name: "Remove" }).click();
 
@@ -294,4 +307,33 @@ test("the alert opens its answer; a pot the phone read is put right", async ({ p
   await expect(tell).toBeHidden();
   await expect(page.getByText("Bike", { exact: true }).first()).toBeVisible();
   await expect(page.getByTestId("helper-ask")).toHaveCount(0);
+});
+
+test("what it can't do shows how the fix is going, then can be tried again", async ({ page, request }) => {
+  await signInFreshToToday(page);
+  const laptop = await laptopOf(page, request);
+  await page.reload();
+  const tell = await openTell(page);
+  await tell.getByLabel("What happened").fill("split bill for the lights in 3 parts, 2 of them for later");
+  await tell.getByRole("button", { name: "Read it" }).click();
+  const { id } = await laptop.answers(() => ({
+    kind: "cant",
+    say: "Setaside can't split a bill into parts yet.",
+  }));
+  await expect(tell).toContainText("Sent to be built. You get an alert when it is done");
+
+  await feedbackIs(page, id, "building");
+  await page.goto(`/?told=${id}`);
+  await expect(tell).toContainText("Now: Being built.");
+  await shot(page, "6-building");
+  await feedbackIs(page, id, "done", "A bill can be split into parts now.");
+  await page.goto(`/?told=${id}`);
+  await expect(tell).toContainText("This is done: try it again.");
+  await expect(tell).toContainText("A bill can be split into parts now.");
+  await expect(tell).not.toContainText("can't split a bill");
+  await shot(page, "7-works");
+  await tell.getByRole("button", { name: "Try it again" }).click();
+  await expect(tell.getByLabel("What happened")).toHaveValue(
+    "split bill for the lights in 3 parts, 2 of them for later",
+  );
 });

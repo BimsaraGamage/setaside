@@ -25,12 +25,13 @@ import { plans } from "./plans";
 import { pots } from "./pots";
 import { prepayments } from "./prepayments";
 import { push } from "./push";
-import { sendReminders } from "./reminders-cron";
+import { MAX_PUSHES_PER_RUN, sendReminders } from "./reminders-cron";
 import { salaryDay } from "./salary-day";
 import { savings } from "./savings";
 import { savingsGoals } from "./savings-goals";
 import { spends } from "./spends";
 import { splits } from "./splits";
+import { tellWhatWorks } from "./told-works";
 import { type SignedIn, userCheck } from "./user-check";
 
 export type Bindings = Env;
@@ -115,7 +116,11 @@ export default {
   /** The reminder cron (item 26, spec 12): every 15 minutes, see wrangler.jsonc. */
   scheduled(controller, env, ctx) {
     ctx.waitUntil(
-      sendReminders(env, controller.scheduledTime).then((r) => console.log(JSON.stringify({ reminders: r }))),
+      sendReminders(env, controller.scheduledTime).then(async (r) => {
+        console.log(JSON.stringify({ reminders: r }));
+        // What is left of the run's pushes: both can come at 08:00.
+        await tellWhatWorks(env, controller.scheduledTime, MAX_PUSHES_PER_RUN - r.pushes);
+      }),
     );
     ctx.waitUntil(clearOldAsks(env.DB, controller.scheduledTime));
   },

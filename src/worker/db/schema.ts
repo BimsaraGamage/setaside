@@ -796,15 +796,18 @@ export const pushSubscription = sqliteTable(
 /**
  * One reminder sent to the phone (item 26, spec 12): makes "sent once" and "once a
  * day" work. Kinds: `morning` and `spend_nudge` (once a day), `due_soon` (once per
- * commitment), `running_out` (which pot, or free money, it was about).
+ * commitment), `running_out` (which pot, or free money, it was about), `tell_works`
+ * (once per Tell it feedback that is done, SAB-190).
  */
 export const reminderSent = sqliteTable(
   "reminder_sent",
   {
     id: text("id").primaryKey(),
     userId: ownerColumn(),
-    kind: text("kind", { enum: ["morning", "spend_nudge", "due_soon", "running_out"] }).notNull(),
-    /** The commitment, the pot (or `free` for free money); null for a whole notification. */
+    kind: text("kind", {
+      enum: ["morning", "spend_nudge", "due_soon", "running_out", "tell_works"],
+    }).notNull(),
+    /** The commitment, the pot (or `free` for free money), the feedback; null for a whole notification. */
     subjectId: text("subject_id"),
     /** The day in the home time zone it was sent on. */
     sentOn: text("sent_on").notNull(),

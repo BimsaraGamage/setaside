@@ -2,7 +2,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import * as z from "zod";
-import { feedback } from "./db/schema";
+import { type FEEDBACK_STATUSES, feedback } from "./db/schema";
 import { type Helper, hasHelper } from "./helper-check";
 import { json } from "./json";
 import { pushToDevices } from "./push/to-devices";
@@ -177,7 +177,10 @@ interface AskRow {
   saved: string;
   claim: string | null;
   askedAt: number;
+  filed: string | null;
 }
+/** Where the feedback about an ask is (`feedback.status`), with the feedback job's reply. */
+type Filed = { status: (typeof FEEDBACK_STATUSES)[number]; reply: string | null };
 
 const list = <T>(s: string) => JSON.parse(s) as T[];
 const answerOf = (s: string | null) => (s ? (JSON.parse(s) as HelperAnswer) : null);
@@ -246,7 +249,8 @@ export const helperAsks = new Hono<SignedIn>()
       d1
         .prepare(
           `select id, ${STATE} as state, text, rounds, answer, answer_round as answerRound, cards, saved,
-              asked_at as askedAt
+              asked_at as askedAt, (select json_object('status', f.status, 'reply', f.reply) from feedback f
+                where f.id = helper_ask.id and f.user_id = ?1) as filed
             from helper_ask where user_id = ?1 and state <> 'closed' and asked_at > ?2 order by asked_at desc, id`,
         )
         .bind(userId, now - ASK_KEPT_MS, now - CLAIM_MS),
@@ -276,6 +280,8 @@ export const helperAsks = new Hono<SignedIn>()
           answerRound: a.answerRound,
           cards: list<HelperCard>(a.cards),
           savedIds: list<HelperCard>(a.saved).map((s) => s.id),
+          /** Filed as feedback (it can't be done yet, or was read wrong): how that is going. */
+          filed: a.filed ? (JSON.parse(a.filed) as Filed) : null,
         };
       }),
       helper: {

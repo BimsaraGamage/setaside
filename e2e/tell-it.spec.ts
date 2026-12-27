@@ -151,7 +151,8 @@ test("tell it two spends in one line, then a new amount for one", async ({ page 
   await expect(tell.getByText("Rs 60", { exact: true })).toBeVisible();
   await expect(tell.getByText("Rs 680", { exact: true })).toBeVisible();
   await tell.getByRole("button", { name: "Save" }).first().click();
-  await expect(tell.getByRole("button", { name: "Save" })).toHaveCount(1);
+  // Enabled ones only: while it saves the list refreshes and the disabled buttons come and go.
+  await expect(tell.getByRole("button", { name: "Save", disabled: false })).toHaveCount(1);
   await tell.getByRole("button", { name: "Save" }).click();
   await expect(tell).toBeHidden();
 
