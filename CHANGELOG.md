@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.81](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.80...setaside-v0.1.81) (2026-12-27)
+
+
+### Features
+
+* **app:** Tell it reads card purchases, several things in a line, paybacks and new amounts (SAB-181 to SAB-184) ([#296](https://github.com/BimsaraGamage/setaside/issues/296)) ([88c0f6f](https://github.com/BimsaraGamage/setaside/commit/88c0f6fd04c3a8fdc3f3a4cacc7b094e790765a9))
+
 ## [0.1.80](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.79...setaside-v0.1.80) (2026-12-27)
 
 
