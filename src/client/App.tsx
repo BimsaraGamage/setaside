@@ -23,6 +23,7 @@ import { FirstUse } from "./FirstUse";
 import { freeMoneyActions, UseFreeMoneyPage } from "./FreeMoney";
 import { GoalPage, GoalSpendPage, goalActions } from "./Goals";
 import { GoalsKept, keepAsIs } from "./GoalsKept";
+import { entryIds, isWaiting, useHelperAsks } from "./helper-asks";
 import { IncomesPage } from "./Incomes";
 import { BackLink, showSpot } from "./nav";
 import { Opening } from "./Opening";
@@ -44,10 +45,11 @@ import { SpendSheet } from "./SpendSheet";
 import { Money, SpendsPage } from "./Spends";
 import { SplitPage, splitActions } from "./Split";
 import { spendActions } from "./spend-actions";
-import { type SpendPrefill, TellIt } from "./TellIt";
+import { AskRow, TellIt } from "./TellIt";
 import { cycleActions } from "./ThisCycle";
 import { ToastView } from "./ToastView";
 import { Today } from "./Today";
+import type { SpendPrefill } from "./ToldCards";
 import { useToast } from "./toast";
 import { dayChoiceActions } from "./Underspend";
 import { UnsentCards } from "./Unsent";
@@ -229,7 +231,9 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
   /** The spend sheet: open for a new spend, or for one being changed. */
   const [sheet, setSheet] = useState<{ today: string; editing?: Spend; prefill?: SpendPrefill } | null>(null);
   /** Tell it (SAB-121): a sentence in plain words, opened from the spend sheet. */
-  const [tell, setTell] = useState<{ today: string } | null>(null);
+  const [tell, setTell] = useState<{ today: string; ask?: string } | null>(null);
+  /** The laptop helper's open asks (SAB-189); nothing for an account without one. */
+  const helper = useHelperAsks(!!data?.settings && !!data.cycle);
   /** Bank messages to add (SAB-119): read again whenever Today's data changes. */
   const bank = useBankAsks(data);
   const zoneOf = () => data?.settings?.homeTimeZone ?? "UTC";
@@ -268,6 +272,22 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
     setSheet({ today: todayIn(data.settings.homeTimeZone, Date.now()), prefill: askPrefill(ask) });
   }, [bank.asks, data]);
 
+  // A tap on the laptop's alert opens "/?told=<ask id>": that ask in Tell it.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("told");
+    if (!id || !data?.settings || !helper.on) return;
+    window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+    if (helper.asks.some((a) => a.id === id))
+      setTell({ today: todayIn(data.settings.homeTimeZone, Date.now()), ask: id });
+  }, [helper.on, helper.asks, data]);
+  // A laptop card finished in the spend sheet: its ask hears it is saved once the spend is there.
+  const [finishing, setFinishing] = useState<{ id: string; askId: string } | null>(null);
+  useEffect(() => {
+    if (!finishing || !data?.spends.some((s) => s.id === finishing.id)) return;
+    setFinishing(null);
+    void helper.saved(finishing.askId, [finishing.id]);
+  }, [finishing, data, helper]);
+
   // Share › Setaside (SAB-118): the service worker opens "/?shared=…"; once signed in and set up, the
   // shared message is shown, and read (its spend sheet opens filled in) only when he taps Read it.
   const [shared, setShared] = useState<string | null>(null);
@@ -299,6 +319,13 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
   if (!data.settings || !data.cycle) return <FirstUse onDone={reload} onSignedOut={onSignedOut} />;
 
   const ready = { ...data, settings: data.settings, cycle: data.cycle };
+  // Answered asks with something left to do; a card entered by now needs nothing.
+  const inNow = entryIds(ready);
+  const toCheck = helper.asks.filter(
+    (a) =>
+      !isWaiting(a) &&
+      !(a.cards.length > 0 && a.cards.every((c) => inNow.has(c.id) || helper.isSaved(a.id, c.id))),
+  );
   const edit = (editing: Spend, today: string) => setSheet({ today, editing });
   const { tab, id, extra } = route;
   const isPage = tab in pages;
@@ -349,6 +376,20 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
               <SharedMessageCard text={shared} onRead={readSharedNow} onIgnore={() => setShared(null)} />
             )}
             <BankAsksCard asks={bank.asks} actions={askActions} />
+            {toCheck.length > 0 && (
+              <section className="asks" aria-labelledby="laptop-asks-h">
+                <h3 id="laptop-asks-h">From your laptop</h3>
+                {toCheck.map((a) => (
+                  <AskRow
+                    key={a.id}
+                    ask={a}
+                    onOpen={() =>
+                      setTell({ today: todayIn(ready.settings.homeTimeZone, Date.now()), ask: a.id })
+                    }
+                  />
+                ))}
+              </section>
+            )}
             <UnsentCards
               data={ready}
               state={unsent.state}
@@ -621,14 +662,12 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
           <TellIt
             data={ready}
             today={tell.today}
-            spends={spends}
-            commitments={commitments}
-            savings={savings}
-            people={people}
-            places={places}
-            pots={pots}
+            actions={{ spends, commitments, savings, people, places, pots, together: toaster.together }}
+            helper={helper}
+            ask={tell.ask}
             onSpendForm={(prefill) => {
               setSheet({ today: tell.today, prefill });
+              if (prefill.id && prefill.askId) setFinishing({ id: prefill.id, askId: prefill.askId });
               setTell(null);
             }}
             onSpend={(editing) => {

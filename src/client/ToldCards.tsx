@@ -34,13 +34,13 @@ import { trail } from "./trail";
  */
 
 /** Sends what Tell it could not read or read wrong as feedback (SAB-127); true when it went. */
-export async function sendTellMiss(text: string, what: string): Promise<boolean> {
+export async function sendTellMiss(text: string, what: string, id = newId()): Promise<boolean> {
   // Amounts, account and card digits never leave the phone: each digit is sent as 9 (the shape is enough).
   const hide = (s: string) => s.replace(/\p{Nd}/gu, "9");
   const res = await api.api.feedback
     .$post({
       json: {
-        id: newId(),
+        id,
         kind: "problem",
         text: `Tell it: ${hide(what)}\n"${hide(text.trim().slice(0, 1000))}"`,
         context: { from: "tell-it", version: __APP_VERSION__, sentAt: new Date().toISOString() },
@@ -340,6 +340,9 @@ const PARTIAL: Record<HelperCard["kind"], { title: string; page: string }> = {
   savings: { title: "Savings", page: "#Savings" },
   changeSpend: { title: "Change a spend", page: "#Spends" },
 };
+
+/** The page to enter a card on by hand. */
+export const cardPage = (i: ToldItem) => (i.told ? pageOf(i.told) : PARTIAL[i.card?.kind ?? "spend"].page);
 
 /** The spend sheet's prefill of a spend card. */
 export const spendPrefill = (
@@ -666,7 +669,7 @@ export function ToldCards({
                       type="button"
                       className="btn"
                       disabled={busy}
-                      onClick={() => onChange(item, e ? pageOf(e) : PARTIAL[item.card?.kind ?? "spend"].page)}
+                      onClick={() => onChange(item, cardPage(item))}
                     >
                       Change
                     </button>

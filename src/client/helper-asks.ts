@@ -188,7 +188,11 @@ export function useHelperAsks(ready: boolean) {
     void reload();
     const shown = () => document.visibilityState === "visible" && void reload();
     document.addEventListener("visibilitychange", shown);
-    return () => document.removeEventListener("visibilitychange", shown);
+    window.addEventListener("online", shown);
+    return () => {
+      document.removeEventListener("visibilitychange", shown);
+      window.removeEventListener("online", shown);
+    };
   }, [on, reload]);
 
   const waiting = !!list?.asks.some(isWaiting);

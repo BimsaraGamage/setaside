@@ -17,7 +17,7 @@ import { newId } from "./id";
 import { lastPlace, placesFor, rememberPlace } from "./last-place";
 import { Envelope, Money, paperOf } from "./Paper";
 import type { SpendActions } from "./spend-actions";
-import type { SpendPrefill } from "./TellIt";
+import type { SpendPrefill } from "./ToldCards";
 
 /** Days a spend can be dated: today back to the cycle's first day (spec 2). */
 export function cycleDays(today: string, startedOn: string): string[] {

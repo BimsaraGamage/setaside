@@ -2069,3 +2069,25 @@ div.feedback-shot.screen {
   border-top: 1px dashed var(--line);
   padding-top: 0.75rem;
 }
+
+/* Tell it with the laptop helper (SAB-189): his words on the note, one thing to tap a line in its box. */
+.tell-words {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.tell-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 55vw;
+}
+.tell-sheet > .card.tell-ask {
+  justify-items: stretch;
+}
+.tell-ask textarea {
+  width: 100%;
+  padding: 0.6rem;
+  border: 1.5px solid currentColor;
+  border-radius: 10px;
+}
