@@ -117,6 +117,7 @@ Kinds:
 - changeSpend: a spend in recent was entered wrong. spendId and the right values, all the others as they were.
 
 Rules:
+- An amount below zero in recent is a refund.
 - Use only ids from DATA. A field that does not apply is null. placeId is where the money came from or went into, null when not said.
 - amount: a plain decimal in the entry's currency, no commas. Only an amount the person wrote, or what is left on the bill or loan it is about. Never work one out: if it takes a sum, amount is null.
 - on: the day it happened, from cycle.startedOn to today; today when not said. A weekday means the last one. Anything before cycle.startedOn can't be entered: use gap.
@@ -327,6 +328,9 @@ function checkEntry(raw, ask, { long, amounts }) {
   ]);
   e.currency = raw.currency;
   if (!currencies.has(e.currency) || (about && about.currency !== e.currency)) refuse("currency");
+
+  // A refund is below zero and a card never is: changing one would turn it into a spend.
+  if (kind === "changeSpend" && about?.amountMinor < 0) refuse("amount");
 
   // Amounts: his words, or what is left on (for a change: added to or taken off) the entry it is about.
   if (raw.amount === null || raw.amount === undefined) {

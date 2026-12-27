@@ -202,6 +202,18 @@ describe("an ask", () => {
     expect((await me.list()).asks).toHaveLength(1);
   });
 
+  it("takes a refund among the recent entries, its amount below zero, and hands it on as it is", async () => {
+    const refund = { id: crypto.randomUUID(), kind: "spend", note: "shoes back", currency: "LKR" };
+    const recent = [{ ...refund, amountMinor: -50_000, on: "2026-11-11" }];
+    const res = await me.phone("POST", "", {
+      id: crypto.randomUUID(),
+      text: "x",
+      data: { ...data, recent },
+    });
+    expect(res.status).toBe(201);
+    expect((await me.take())?.data).toMatchObject({ recent });
+  });
+
   it("refuses anything more than the names it needs, and an answer naming an id it was not given", async () => {
     const withBalance = { ...data, places: [{ ...data.places[0], balanceMinor: 1 }] };
     const res = await me.phone("POST", "", { id: crypto.randomUUID(), text: "x", data: withBalance });

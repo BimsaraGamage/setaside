@@ -124,6 +124,17 @@ describe("the checks on a reading", () => {
     expect(check("yesterday's bus was 50 more", change("660")).why).toBe("amount");
   });
 
+  it("never changes a refund, which a card would turn into a spend", () => {
+    const ask = askOf({ text: "the bus was 650" });
+    const recent = ask.data.recent.map((r: { amountMinor: number }) => ({
+      ...r,
+      amountMinor: -r.amountMinor,
+    }));
+    const change = reading([raw({ kind: "changeSpend", spendId: "re2", amount: "650" })]);
+    expect(checkReading(change, ask).why).toBe("");
+    expect(checkReading(change, { ...ask, data: { ...ask.data, recent } }).why).toBe("amount");
+  });
+
   it("takes amounts from his corrections and from the cards before", () => {
     const more = { rounds: [correction("it was 240")], lastCards: [card({ amountMinor: 42_000 })] };
     expect(check("snacks", [raw({ amount: "240" })], more).why).toBe("");

@@ -53,7 +53,8 @@ const askData = z.strictObject({
         id,
         kind: z.string().min(1).max(20),
         note: z.string().max(200).nullish(),
-        amountMinor: minor,
+        /** Below zero: a refund. */
+        amountMinor: z.number().int(),
         currency,
         on: day,
         at: z.string().max(5).nullish(),
