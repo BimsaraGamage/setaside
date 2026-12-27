@@ -1,8 +1,9 @@
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hashKey } from "../../src/worker/agent-check";
-import { ASK_KEPT_MS, CLAIM_MS, clearOldAsks, MAX_READS_A_DAY } from "../../src/worker/helper-asks";
+import { answerMessage, ASK_KEPT_MS, CLAIM_MS, clearOldAsks, MAX_READS_A_DAY } from "../../src/worker/helper-asks";
 import { call, signIn } from "./helpers";
+import { RFC } from "./push-phone";
 
 /**
  * The laptop helper (SAB-187, ADR 0009): a sentence Tell it can't read is kept, a service on the laptop takes
@@ -52,7 +53,7 @@ interface Listed {
     id: string;
     text: string;
     state: string;
-    rounds: { kind: string; question: string | null; words: string; at: number }[];
+    rounds: { kind: string; question: string | null; words: string; at: number; was?: { id: string }[] }[];
     roundsLeft: number;
     answer: Record<string, unknown> | null;
     answerRound: number | null;
@@ -304,6 +305,18 @@ describe("round again", () => {
     expect(await (await correct(me, id, 2, "more")).json()).toEqual({ error: "changed" });
   });
 
+  it("a correction keeps the cards it was about, for the phone only", async () => {
+    const id = await me.ask();
+    await answered(me);
+    const before = (await me.list()).asks[0]?.cards;
+    await correct(me, id, 1);
+    const t = await answered(me);
+    expect(t.rounds[0]).not.toHaveProperty("was");
+    const [ask] = (await me.list()).asks;
+    expect(ask?.rounds[0]?.was).toEqual(before);
+    expect(ask?.cards).not.toEqual(before);
+  });
+
   it("at most 3 rounds, both kinds together, and no question with none left", async () => {
     const id = await me.ask();
     await answered(me, question);
@@ -406,5 +419,44 @@ describe("last seen", () => {
     expect(await me.row(id)).toMatchObject({ state: "waiting", tries: 0 });
     expect((await me.take())?.id).toBe(id);
     expect((await me.list()).helper.waitsUntil).toBeNull();
+  });
+});
+
+describe("the alert when an answer is in", () => {
+  it("opens that ask and says nothing of what he told", () => {
+    const id = crypto.randomUUID();
+    for (const kind of ["cards", "question", "cant", "form"] as const) {
+      const m = answerMessage(id, kind);
+      expect(m.url).toBe(`/?told=${id}`);
+      expect(m.tag).toBe(`told-${id}`);
+      expect(m.body).not.toMatch(/\d/);
+    }
+  });
+
+  describe("sent", () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const device = async (cookie: string) => {
+      const endpoint = `https://fcm.googleapis.com/fcm/send/${crypto.randomUUID()}`;
+      const body = JSON.stringify({ endpoint, p256dh: RFC.uaPublic, auth: RFC.auth });
+      expect((await call("/api/push-subscriptions", { method: "POST", body }, cookie)).status).toBe(201);
+      return endpoint;
+    };
+
+    it("to his own devices only, once; a push service that is down does not lose the answer", async () => {
+      await env.DB.prepare("delete from push_subscription").run();
+      const mine = await device(me.cookie);
+      const other = await signIn("demo");
+      await device(other.cookie);
+      const push = vi.fn(async (..._: unknown[]) => {
+        throw new Error("down");
+      });
+      vi.stubGlobal("fetch", push);
+      const id = await me.ask();
+      const t = await answered(me);
+      const body = { claim: t.claim, round: 0, answer: cardsAnswer };
+      await me.laptop(`/asks/${id}/answer`, body);
+      expect(push.mock.calls.map((c) => c[0])).toEqual([mine]);
+      expect((await me.list()).asks[0]?.state).toBe("answered");
+    });
   });
 });
