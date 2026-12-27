@@ -21,6 +21,7 @@ import { goneBody, lowerGoals } from "./from-goal";
 import { goalsKept } from "./goals-kept";
 import { json } from "./json";
 import { placeId, placesUsable } from "./place-use";
+import { sentAgain } from "./sent-again";
 import type { SignedIn } from "./user-check";
 
 /** One Got it back on money lent (item 20): a `paid_back` income. */
@@ -220,7 +221,7 @@ const newNames = z.object({
  * Settled closes an entry. Undo of each is a delete or the opposite change.
  */
 export const addPersonDebt = new Hono<SignedIn>().post("/people", json(newDebt), async (c) => {
-  const { db, userId } = c.var;
+  const { db, mine, userId } = c.var;
   const b = c.req.valid("json");
   const now = await current(c);
   if (!now) return c.json({ error: "not_set_up" as const }, 404);
@@ -281,7 +282,11 @@ export const addPersonDebt = new Hono<SignedIn>().post("/people", json(newDebt),
     ]);
   } catch {
     // An id is already in use.
-    return c.json({ error: "conflict" as const }, 409);
+    return sentAgain(
+      c,
+      db.query.personDebt.findFirst({ where: and(mine(personDebt), eq(personDebt.id, b.id)) }),
+      (p) => p.direction === b.direction && p.currency === currency && p.amountMinor === b.amountMinor,
+    );
   }
   return c.json({ ok: true as const }, 201);
 });
@@ -500,7 +505,11 @@ export const people = new Hono<SignedIn>()
           : []),
       ]);
     } catch {
-      return c.json({ error: "conflict" as const }, 409);
+      return sentAgain(
+        c,
+        db.query.income.findFirst({ where: and(mine(income), eq(income.id, b.id)) }),
+        (i) => i.personDebtId === id && i.amountMinor === b.amountMinor,
+      );
     }
     return c.json({ ok: true as const }, 201);
   })

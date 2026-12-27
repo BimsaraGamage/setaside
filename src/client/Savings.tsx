@@ -34,7 +34,7 @@ import { canSend } from "./FreeMoney";
 import { useGoalPick, WhichGoal } from "./FromGoal";
 import { type GoalActions, GoalsList, goalEntry, Percent } from "./Goals";
 import { type KeepAsk, keepGoals, raise, unlessKept } from "./GoalsKept";
-import { newId, savedOnce } from "./id";
+import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
 import { Envelope, Money, paperOf } from "./Paper";
 import type { PeopleActions } from "./People";
@@ -53,7 +53,7 @@ const addMove = (
   placeId: string | null,
   fromGoal: FromGoal | null,
 ) =>
-  savedOnce(
+  ok(
     api.api["savings-movements"].$post({
       json: { id, kind, amountMinor, currency, placeId, ...(fromGoal ? { fromGoal } : {}) },
     }),
@@ -76,7 +76,7 @@ const addIncome = (
   receivedOn?: string,
   counted?: boolean,
 ) =>
-  savedOnce(
+  ok(
     api.api.incomes.$post({
       json: { id, kind, amountMinor, toSavingsMinor, currency, placeId, note, receivedOn, counted },
     }),

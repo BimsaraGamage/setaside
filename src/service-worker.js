@@ -215,7 +215,14 @@ async function showTold({ title, body, url, tag }) {
   const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
   const seen = open.some((c) => c.visibilityState === "visible");
   const icon = "/icon-192.png";
-  await self.registration.showNotification(title, { body, icon, badge: icon, tag, data: { url }, silent: seen });
+  await self.registration.showNotification(title, {
+    body,
+    icon,
+    badge: icon,
+    tag,
+    data: { url },
+    silent: seen,
+  });
   if (seen) for (const n of await self.registration.getNotifications({ tag })) n.close();
 }
 

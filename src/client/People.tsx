@@ -30,7 +30,7 @@ import {
   useToday,
 } from "./data";
 import { type KeepAsk, keepGoals, raise, unlessKept } from "./GoalsKept";
-import { newId, savedOnce } from "./id";
+import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
 import { Money, paperOf, Sum } from "./Paper";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
@@ -65,7 +65,7 @@ export interface PersonDraft {
 }
 
 const add = (id: string, d: PersonDraft, incomeId = newId()) =>
-  savedOnce(
+  ok(
     api.api.people.$post({
       json: {
         id,
@@ -86,7 +86,7 @@ const addBack = (
   placeId: string | null,
   keep: Keep | null,
 ) =>
-  savedOnce(
+  ok(
     api.api.people[":id"].back.$post({
       param: { id: personId },
       json: { id, amountMinor, toSavingsMinor, placeId, keep },

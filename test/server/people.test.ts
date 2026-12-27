@@ -156,11 +156,18 @@ describe("I lent money (spec 9)", () => {
     expect((await currentOf(cookie)).people).toEqual([]);
   });
 
-  it("an id already in use is a conflict", async () => {
+  it("sent again it is there once; its id for another amount, or by someone else, is a conflict", async () => {
     const { cookie } = await setUp();
     const b = lend();
     await send("POST", "/api/people", b, cookie);
-    expect((await send("POST", "/api/people", b, cookie)).status).toBe(409);
+    const again = await send("POST", "/api/people", b, cookie);
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual({ ok: true, already: true });
+    expect((await currentOf(cookie)).people).toHaveLength(1);
+    const other = { ...b, amountMinor: b.amountMinor + 100 };
+    expect((await send("POST", "/api/people", other, cookie)).status).toBe(409);
+    const them = await signIn("demo");
+    expect((await send("POST", "/api/people", b, them.cookie)).status).toBeGreaterThanOrEqual(400);
   });
 });
 

@@ -19,7 +19,7 @@ import {
 import { api } from "./api";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
 import { dayLabel, entriesOf, type Place, type Ready } from "./data";
-import { newId, savedOnce } from "./id";
+import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
 import { Envelope, Money, paperOf, Sum } from "./Paper";
 import type { SavingsActions } from "./Savings";
@@ -66,7 +66,7 @@ const check = (id: string, checkId: string, amountMinor: number) =>
 const uncheck = (id: string, checkId: string) =>
   ok(api.api.places[":id"].checks[":checkId"].$delete({ param: { id, checkId } }));
 const move = (id: string, fromPlaceId: string, toPlaceId: string, amountMinor: number) =>
-  savedOnce(api.api.places.moves.$post({ json: { id, fromPlaceId, toPlaceId, amountMinor } }));
+  ok(api.api.places.moves.$post({ json: { id, fromPlaceId, toPlaceId, amountMinor } }));
 const unmove = (id: string) => ok(api.api.places.moves[":id"].$delete({ param: { id } }));
 
 /**
