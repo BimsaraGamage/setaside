@@ -226,7 +226,11 @@ async function showTold({ title, body, url, tag }) {
   if (seen) for (const n of await self.registration.getNotifications({ tag })) n.close();
 }
 
-/** Add or Skip pressed on a bank message (SAB-119): sent straight from here, with his sign-in cookie. */
+/**
+ * Add or Skip pressed on a bank message (SAB-119): sent straight from here, with his sign-in cookie. The
+ * notification may be old: when the message is no longer asked (he typed the spend in since), Add saves
+ * nothing and says so, or it would count twice (SAB-192).
+ */
 async function answerAsk(action, ask, url) {
   const send = (path, body) =>
     fetch(path, {
@@ -235,7 +239,22 @@ async function answerAsk(action, ask, url) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });
+  const say = (title, body, to) =>
+    self.registration.showNotification(title, {
+      body,
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: `ask-${ask.eventId}`,
+      data: { url: to },
+    });
   try {
+    if (action === "add") {
+      const open = await fetch("/api/bank-asks", { credentials: "same-origin" });
+      if (open.ok && !(await open.json()).asks.some((a) => a.eventId === ask.eventId)) {
+        await say("Not added again", "It looks recorded already, or you skipped it. Tap to check.", "/");
+        return;
+      }
+    }
     const res =
       action === "add"
         ? await send("/api/spends", ask.spend)
@@ -245,13 +264,7 @@ async function answerAsk(action, ask, url) {
   } catch {
     // No signal: the same note below, so it is not lost.
   }
-  await self.registration.showNotification(action === "add" ? "Couldn't add it" : "Couldn't skip it", {
-    body: "Tap to do it in Setaside.",
-    icon: "/icon-192.png",
-    badge: "/icon-192.png",
-    tag: `ask-${ask.eventId}`,
-    data: { url },
-  });
+  await say(action === "add" ? "Couldn't add it" : "Couldn't skip it", "Tap to do it in Setaside.", url);
 }
 
 self.addEventListener("notificationclick", (event) => {

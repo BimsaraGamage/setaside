@@ -484,7 +484,7 @@ export function wordsOf(item: ToldItem, data: Ready, today: string): { title: st
 }
 
 /** "lunch, Rs 900, today 13:10": the entry a card looks the same as; null when it is gone by now. */
-function sameEntry(data: Ready, today: string, id: string | null): string | null {
+export function sameEntry(data: Ready, today: string, id: string | null): string | null {
   if (!id) return null;
   const say = (what: string | null, minor: number, currency: string, on: string, at?: string | null) =>
     `${what ? `${what}, ` : ""}${formatMoney(minor, currency)}, ${dueName(on, today)}${at ? ` ${at}` : ""}`;

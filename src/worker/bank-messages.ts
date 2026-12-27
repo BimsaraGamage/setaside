@@ -116,8 +116,8 @@ const LAST_ANSWER = `select s.place_id as placeId, s.card_id as cardId from day_
     join spend s on s.user_id = ?1 and s.id = e.spend_id
   where e.user_id = ?1 and e.sender = ?2 order by e.created_at desc limit 1`;
 const HAD = "select id from day_event where user_id = ?1 and ref = ?2";
-const EVENTS_OF = `select id, kind, day, at, title, amount_minor as amountMinor, currency, mark
-  from day_event where user_id = ?1 and day = ?2 order by created_at, id`;
+const EVENTS_OF = `select id, kind, day, at, title, amount_minor as amountMinor, currency, mark,
+    spend_id as spendId from day_event where user_id = ?1 and day = ?2 order by created_at, id`;
 const ENTRIES_OF = `select id, 'spend' as what, spent_on as day, spent_at as at, amount_minor as amountMinor,
     currency, note from spend where user_id = ?1 and spent_on = ?2
   union all select id, 'lent', made_on, null, amount_minor, currency, person_name from person_debt
