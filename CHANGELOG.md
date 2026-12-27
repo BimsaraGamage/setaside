@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.89](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.88...setaside-v0.1.89) (2026-12-27)
+
+
+### Bug Fixes
+
+* **app:** Tell it says when a loan or money that came in is in already ([#313](https://github.com/BimsaraGamage/setaside/issues/313)) ([c668d4d](https://github.com/BimsaraGamage/setaside/commit/c668d4d1fba1d94d84f38a192156088a1f6954d8))
+
 ## [0.1.88](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.87...setaside-v0.1.88) (2026-12-27)
 
 
