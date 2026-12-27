@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.82](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.81...setaside-v0.1.82) (2026-12-27)
+
+
+### Features
+
+* **helper:** keep an ask for the laptop and take back the answer ([#297](https://github.com/BimsaraGamage/setaside/issues/297)) ([aca8fb2](https://github.com/BimsaraGamage/setaside/commit/aca8fb2a38afce56282b0d103b9b2d1f53314290))
+
 ## [0.1.81](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.80...setaside-v0.1.81) (2026-12-27)
 
 
