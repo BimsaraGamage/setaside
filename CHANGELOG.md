@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.85](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.84...setaside-v0.1.85) (2026-12-27)
+
+
+### Features
+
+* **app:** Tell it says when a spend is in already ([#304](https://github.com/BimsaraGamage/setaside/issues/304)) ([3b17b0f](https://github.com/BimsaraGamage/setaside/commit/3b17b0fe2db44f36ff9f9518930ac3f827087c5c))
+
 ## [0.1.84](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.83...setaside-v0.1.84) (2026-12-27)
 
 
