@@ -193,7 +193,7 @@ describe("running out (spec 12, reminder 3: Tight on the day it changes, Runs ou
   });
 
   it("doesn't say Tight again for a loan and its payback added today (SAB-180)", () => {
-    const loan = { amountMinor: 500_000, currency: "LKR", toSavingsMinor: 0, personDebtId: "d1" };
+    const loan = { amountMinor: 800_000, currency: "LKR", toSavingsMinor: 0, personDebtId: "d1" };
     const i = input({
       spends: spendEach(120_000, "2026-11-01", "2026-11-09"),
       incomes: [
@@ -201,7 +201,9 @@ describe("running out (spec 12, reminder 3: Tight on the day it changes, Runs ou
         { ...loan, kind: "borrowed", receivedOn: "2026-11-10" },
       ],
     });
-    i.commitments = [bill("c1", "Pay back Nimal", "2026-11-10", { personDebtId: "d1" })];
+    i.commitments = [
+      bill("c1", "Pay back Nimal", "2026-11-10", { plannedMinor: 800_000, personDebtId: "d1" }),
+    ];
     expect(reminders(i).find((x) => x.kind === "running_out")).toBeUndefined();
   });
 
@@ -258,17 +260,18 @@ describe("running out (spec 12, reminder 3: Tight on the day it changes, Runs ou
       expect(said("2026-11-11", 0, back)).toEqual([]);
     });
 
-    /** Rs 5,000 borrowed on 10 Nov, with its payback due that same day. */
+    /** Rs 8,000 borrowed on 10 Nov, with its payback due that same day. */
     const loan = {
       kind: "borrowed" as const,
       currency: "LKR",
-      amountMinor: 500_000,
+      amountMinor: 800_000,
       toSavingsMinor: 0,
       receivedOn: "2026-11-10",
       personDebtId: "d1",
     };
     const payback = bill("c1", "Pay back Nimal", "2026-11-10", {
       kind: "person_payback",
+      plannedMinor: 800_000,
       personDebtId: "d1",
     });
     const withLoan = (spentMinor: number, today: string, commitments = [payback]) =>
@@ -290,7 +293,7 @@ describe("running out (spec 12, reminder 3: Tight on the day it changes, Runs ou
     });
 
     it("still says it when a loan with no payback brings free money up to zero", () => {
-      expect(withLoan(3_500_000, "2026-11-10", [])).toEqual(["Free money: used up"]);
+      expect(withLoan(3_800_000, "2026-11-10", [])).toEqual(["Free money: used up"]);
     });
 
     it("a pot at exactly its amount still gives no line", () => {
