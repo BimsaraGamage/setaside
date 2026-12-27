@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.87](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.86...setaside-v0.1.87) (2026-12-27)
+
+
+### Features
+
+* **app:** tell the phone when what Tell it couldn't do works ([#308](https://github.com/BimsaraGamage/setaside/issues/308)) ([4e20375](https://github.com/BimsaraGamage/setaside/commit/4e2037587f78fcf25592e8e31a1b4929f82681ad))
+
 ## [0.1.86](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.85...setaside-v0.1.86) (2026-12-27)
 
 
