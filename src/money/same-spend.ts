@@ -9,6 +9,33 @@ export type InSpend = Pick<SpendEntry, "spentOn" | "currency" | "amountMinor" | 
   placeId?: string | null;
 };
 
+/** A bank message to add (SAB-119) as the entry its Add saves, for `sameSpend`: on Today and on the server. */
+export function askAsTold(
+  s: {
+    spentOn: string;
+    spentAt: string | null;
+    amountMinor: number;
+    note: string | null;
+    placeId: string | null;
+    cardId: string | null;
+  },
+  currency: string,
+): Told {
+  return {
+    kind: "spend",
+    amountMinor: s.amountMinor,
+    currency,
+    on: s.spentOn,
+    at: s.spentAt,
+    note: s.note,
+    placeId: s.placeId,
+    cardId: s.cardId,
+    potId: null,
+    oneOff: false,
+    unsure: [],
+  };
+}
+
 /** One typed in while still at the shop has the clock's time, a little after the bank's. */
 const NEAR_MINUTES = 10;
 

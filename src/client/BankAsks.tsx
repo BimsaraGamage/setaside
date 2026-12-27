@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { dayLabel, formatMoney, sameSpend, type Told } from "../money";
+import { askAsTold, dayLabel, formatMoney, sameSpend } from "../money";
 import type { BankAsk } from "../worker/bank-messages";
 import { api } from "./api";
 import type { Ready } from "./data";
@@ -48,21 +48,6 @@ export function useBankAsks(changed: unknown) {
   return { asks, reload };
 }
 
-/** The ask as the entry Add saves, for the rule that finds it in already. */
-const toldOf = ({ spend: s, currency }: BankAsk): Told => ({
-  kind: "spend",
-  amountMinor: s.amountMinor,
-  currency,
-  on: s.spentOn,
-  at: s.spentAt,
-  note: s.note,
-  placeId: s.placeId,
-  cardId: s.cardId,
-  potId: null,
-  oneOff: false,
-  unsure: [],
-});
-
 export interface AskActions {
   add: (ask: BankAsk) => Promise<void>;
   change: (ask: BankAsk) => void;
@@ -99,7 +84,7 @@ export function BankAsksCard({
       data,
       today,
       sameSpend(
-        toldOf(a),
+        askAsTold(a.spend, a.currency),
         data.spends.filter((s) => s.id !== a.spend.id),
       )?.id ?? null,
     );
