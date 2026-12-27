@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.88](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.87...setaside-v0.1.88) (2026-12-27)
+
+
+### Bug Fixes
+
+* **app:** Add on a second bank notification saves nothing when the payment is in ([#310](https://github.com/BimsaraGamage/setaside/issues/310)) ([581dcf5](https://github.com/BimsaraGamage/setaside/commit/581dcf53d75a70c9e8a4d154d769d1e6b9c58283))
+* **app:** Tell it reaches the laptop helper when a refund is in the recent entries ([#311](https://github.com/BimsaraGamage/setaside/issues/311)) ([69ad451](https://github.com/BimsaraGamage/setaside/commit/69ad4513f43e69e0d6d298d64ea743736a180297))
+
 ## [0.1.87](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.86...setaside-v0.1.87) (2026-12-27)
 
 
