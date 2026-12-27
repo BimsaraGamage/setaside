@@ -43,6 +43,9 @@ export function claudeArgs(model) {
   ];
 }
 
+/** Thrown by `post` when there is no key file: nothing is wrong, the owner has not made one. */
+export class NoKey extends Error {}
+
 /** Only what Claude needs of the environment: no API key, so it can only use the plan, never a paid call. */
 export function claudeEnv(env) {
   const keep = ["HOME", "PATH", "USER", "LOGNAME", "LANG", "TMPDIR", "XDG_RUNTIME_DIR"];
@@ -55,6 +58,7 @@ export function claudeEnv(env) {
  */
 export function makeHelper(deps) {
   const { post, read, quota, sleep, now, log, notify } = deps;
+  let noKey = false;
   let waitsUntil = null;
   let offline = 0;
   const told = new Map();
@@ -98,6 +102,12 @@ export function makeHelper(deps) {
     let result = { answer: { kind: "form" }, why: "" };
     for (let i = 0; i < 2; i++) {
       got = await read(promptFor(ask));
+      if (got.why === "stopped") {
+        // Given back uncounted, so it is read as soon as the service is up again.
+        await giveBack(ask, null);
+        log("stopped while reading: ask given back");
+        return;
+      }
       if (got.why === "limit" || got.why === "login") {
         const login = got.why === "login";
         await giveBack(ask, login ? now() + LOGIN_WAIT_MS : until(quota().until));
@@ -142,11 +152,17 @@ export function makeHelper(deps) {
       if (r.status === 401 || r.status === 404) return badKey();
       if (r.status !== 200) throw new Error(`status ${r.status}`);
       if (offline) log("back online");
+      noKey = false;
       offline = 0;
       if (!r.body?.ask) return LOOK_EVERY_MS;
       await answer(r.body.ask);
       return 0;
     } catch (err) {
+      if (err instanceof NoKey) {
+        if (!noKey) log("waiting: no helper key yet");
+        noKey = true;
+        return OFFLINE_MAX_MS;
+      }
       // Said once, not every look.
       if (!offline) log(`offline: ${err instanceof Error ? err.name : "error"}`);
       offline += 1;

@@ -20,7 +20,7 @@ The laptop's service (SAB-188, `npm run helper`):
 - **It never adds up.** An amount that takes a sum comes back empty, for the user to fill in.
 - **Usage used up, or nearly** (70% of 5 hours, 90% of a week, as for the feedback job): it takes nothing and says until when. A Claude login that ran out waits in the same way, and tells the owner once a day.
 - **Nothing of an ask is logged**: only the kind of answer, one word for why one was refused, and the time it took.
-- **41 made-up messages** with the right answer written first (`test/scripts/helper-cases.mjs`). `npm run helper:try` sends them to the real Claude; run it after any change to the prompt or the checks.
+- **42 made-up messages** with the right answer written first (`test/scripts/helper-cases.mjs`). `npm run helper:try` sends them to the real Claude; run it after any change to the prompt or the checks.
 
 Rejected: a tunnel or push to the laptop (a way in from outside; lost when it is off), a queue or a second store (a new service that can bill), an agent key for the helper (it can save spends), letting the helper save (the user checks first), a paid model from the Worker (cost; ADR 0007).
 

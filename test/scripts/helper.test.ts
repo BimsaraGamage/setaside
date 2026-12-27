@@ -6,6 +6,7 @@ import {
   LIMIT_WAIT_MS,
   LOOK_EVERY_MS,
   makeHelper,
+  NoKey,
   // @ts-expect-error plain JavaScript script, no types
 } from "../../scripts/helper-core.mjs";
 // @ts-expect-error plain JavaScript script, no types
@@ -356,6 +357,22 @@ describe("the service", () => {
     expect(waits).toEqual([8, 16, 32, 60, 60, 60].map((x) => x * 1000));
     expect(await s.helper.step()).toBe(LOOK_EVERY_MS);
     expect(s.logs).toEqual(["offline: Error", "back online"]);
+  });
+
+  it("gives the ask back at once when stopped while reading", async () => {
+    const s = setUp({ take: ask, reads: [{ why: "stopped", reading: null }] });
+    await s.helper.step();
+    expect(s.sent.at(-1)).toEqual({ path: "/seen", body: { waitsUntil: null, claim: "made-up" } });
+    expect(answers(s.sent)).toEqual([]);
+  });
+
+  it("waits quietly while there is no key", async () => {
+    const s = setUp({ replies: { "/take": [new NoKey(), new NoKey()] } });
+    expect(await s.helper.step()).toBe(60_000);
+    await s.helper.step();
+    expect(s.logs).toEqual(["waiting: no helper key yet"]);
+    expect(s.notes).toEqual([]);
+    expect(await s.helper.step()).toBe(LOOK_EVERY_MS);
   });
 
   it("tells him once when the key is not known", async () => {

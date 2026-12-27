@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { classify, normalModel, quotaGate } from "./feedback-auto-core.mjs";
-import { claudeArgs, claudeEnv, makeHelper, READ_TIMEOUT_MS } from "./helper-core.mjs";
+import { claudeArgs, claudeEnv, makeHelper, NoKey, READ_TIMEOUT_MS } from "./helper-core.mjs";
 
 const HOUR = 3_600_000;
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -27,6 +27,7 @@ const empty = mkdtempSync(join(tmpdir(), "setaside-helper-"));
 process.on("exit", () => rmSync(empty, { recursive: true, force: true }));
 
 let running = null;
+const stop = new AbortController();
 let model = null;
 let modelAt = 0;
 
@@ -57,6 +58,7 @@ function read(prompt) {
     child.on("error", () => done({ why: "error", reading: null }));
     child.on("close", (code) => {
       running = null;
+      if (stop.signal.aborted) return done({ why: "stopped", reading: null });
       let said = null;
       try {
         said = JSON.parse(out);
@@ -97,7 +99,6 @@ async function serve() {
     process.exit(1);
   }
   const keyFile = process.env.SETASIDE_HELPER_KEY || join(homedir(), ".config/setaside/helper-key");
-  const stop = new AbortController();
   for (const sig of ["SIGTERM", "SIGINT"])
     process.on(sig, () => {
       running?.kill("SIGKILL");
@@ -110,16 +111,21 @@ async function serve() {
     now: Date.now,
     sleep: (ms) => delay(ms, undefined, { signal: stop.signal }),
     post: async (path, body) => {
+      let key = "";
+      try {
+        // Read each time: a new key works without a restart.
+        key = readFileSync(keyFile, "utf8").trim();
+      } catch {
+        throw new NoKey();
+      }
+      // Giving an ask back is let through while stopping.
+      const signals = body.claim && path === "/seen" ? [] : [stop.signal];
       const res = await fetch(url + path, {
         method: "POST",
-        // Read each time: a new key works without a restart.
-        headers: {
-          authorization: `Bearer ${readFileSync(keyFile, "utf8").trim()}`,
-          "content-type": "application/json",
-        },
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
         body: JSON.stringify(body),
         redirect: "error",
-        signal: AbortSignal.any([stop.signal, AbortSignal.timeout(20_000)]),
+        signal: AbortSignal.any([...signals, AbortSignal.timeout(20_000)]),
       });
       return { status: res.status, body: await res.json().catch(() => null) };
     },

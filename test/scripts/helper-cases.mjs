@@ -257,6 +257,11 @@ export const CASES = [
     expect: [{ kind: "pot", amountMinor: 300_000, potId: ID.food, way: "add" }],
   },
   {
+    name: "add to a pot",
+    text: "add 2,000 to food",
+    expect: [{ kind: "pot", amountMinor: 200_000, potId: ID.food, way: "add" }],
+  },
+  {
     name: "a new pot",
     text: "make me a pot for gifts with 5000",
     expect: [{ kind: "pot", amountMinor: 500_000, potId: null, way: "set" }],

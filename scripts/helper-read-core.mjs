@@ -112,7 +112,7 @@ Kinds:
 - borrowed: money borrowed from a person. personName; dueOn = the day it must be paid back, if said.
 - paidBack: the user pays back a person in people with direction borrowed. personId.
 - move: cash withdrawal, or money moved between the user's own places. placeId = out of, toPlaceId = into. Cash from a machine goes into the place for cash.
-- pot: only when they plan or budget money for a pot. way = set (this much for it) or add (this much more). A pot that is not there yet: potId null, note = its name. Money for a ride, food or a thing with no word of planning is a spend.
+- pot: only when they plan or budget money for a pot. way = set (this much for it) or add (this much more). "add 500 to" a pot is always this. A pot that is not there yet: potId null, note = its name. Money for a ride, food or a thing with no word of planning is a spend.
 - savings: way = putIn or takeOut; placeId = the place it came from or went into.
 - changeSpend: a spend in recent was entered wrong. spendId and the right values, all the others as they were.
 
