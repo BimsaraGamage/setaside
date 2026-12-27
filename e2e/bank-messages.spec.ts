@@ -149,6 +149,36 @@ test("bank messages: add as it is, change, skip, and the notification's buttons"
     (globalThis as unknown as { shown: Shown[] }).shown.map((n) => n.title),
   );
   expect(titles.at(-1)).toBe("Not added again");
+
+  // The bank writes twice about one payment, and Add is pressed on both notifications, the second before
+  // the first is saved: one spend, the other says so and stays on Today to look at (SAB-193).
+  await sms("Purchase at PALM CAFE for LKR 370.00 approved");
+  await sms("LKR 370.00 debited from A/C xx12 at PALM CAFE");
+  const { asks: twice } = await (await page.request.get("/api/bank-asks")).json();
+  expect(twice).toHaveLength(2);
+  await worker.evaluate(async (both) => {
+    const { answerAsk } = globalThis as unknown as {
+      answerAsk: (x: string, y: unknown, u: string) => Promise<void>;
+    };
+    await Promise.all(both.map((a) => answerAsk("add", a, "/")));
+  }, twice as unknown[]);
+  const { spends: after } = await (await page.request.get("/api/current")).json();
+  expect(after.filter((s: { amountMinor: number }) => s.amountMinor === 37000)).toHaveLength(1);
+  const said = await worker.evaluate(() =>
+    (globalThis as unknown as { shown: { title: string; options: { body: string } }[] }).shown.map((n) => [
+      n.title,
+      n.options.body,
+    ]),
+  );
+  expect(said.at(-1)).toEqual([
+    "Not added again",
+    "It looks recorded already. Tap to check, or to add it again.",
+  ]);
+  await page.goto("/");
+  const row = page.getByTestId("bank-ask");
+  await expect(row).toContainText("Looks recorded already: Palm Cafe, Rs 370");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/bank-ask-twice.png` });
+  await expect(row.getByRole("button")).toHaveText(["Skip it", "Add it again"]);
 });
 
 test("a bank message that looks recorded already names that entry, with Skip first (SAB-192)", async ({

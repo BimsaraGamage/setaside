@@ -1,13 +1,16 @@
 import { Hono } from "hono";
 import * as z from "zod";
 import {
+  askAsTold,
   type BankReading,
   type DayEntry,
   type DayEvent,
   dayCheck,
   formatMoney,
+  type InSpend,
   plainMessage,
   readBankMessage,
+  sameSpend,
   timeIn,
   todayIn,
 } from "../money";
@@ -93,6 +96,15 @@ export interface BankAsk {
   canAdd: boolean;
 }
 
+/** An open ask as `GET /api/bank-asks` gives it. */
+export interface OpenAsk extends BankAsk {
+  /**
+   * A spend of that day looks the same (`sameSpend`; the bank wrote twice about one payment). Add on the phone
+   * notification asks this before it saves (SAB-193); Today finds and names the entry itself.
+   */
+  looksRecorded: boolean;
+}
+
 /** The notification for a message to add: Add and Skip on it, a tap opens it to change. */
 export function askMessage(ask: BankAsk): PushMessage {
   const money = formatMoney(ask.amountMinor, ask.currency);
@@ -119,9 +131,12 @@ const HAD = "select id from day_event where user_id = ?1 and ref = ?2";
 const EVENTS_OF = `select id, kind, day, at, title, amount_minor as amountMinor, currency, mark,
     spend_id as spendId from day_event where user_id = ?1 and day = ?2 order by created_at, id`;
 const ENTRIES_OF = `select id, 'spend' as what, spent_on as day, spent_at as at, amount_minor as amountMinor,
-    currency, note from spend where user_id = ?1 and spent_on = ?2
-  union all select id, 'lent', made_on, null, amount_minor, currency, person_name from person_debt
+    currency, note, place_id as placeId, card_id as cardId from spend where user_id = ?1 and spent_on = ?2
+  union all select id, 'lent', made_on, null, amount_minor, currency, person_name, null, null from person_debt
     where user_id = ?1 and direction = 'lent' and made_on = ?2`;
+
+/** A row of ENTRIES_OF: what the Day check needs, and how it was paid. */
+type Entry = DayEntry & { placeId: string | null; cardId: string | null };
 
 interface Names {
   id: string;
@@ -367,8 +382,8 @@ export const bankAsks = new Hono<SignedIn>().get("/bank-asks", async (c) =>
   c.json({ asks: await openAsks(c.var.db.$client, c.var.userId) }),
 );
 
-/** His open asks that the Day check still finds missing, newest first. */
-async function openAsks(d1: D1Database, userId: string): Promise<BankAsk[]> {
+/** His open asks that the Day check still finds missing, newest first, each checked against that day's spends. */
+async function openAsks(d1: D1Database, userId: string): Promise<OpenAsk[]> {
   const { results } = await d1.prepare(OPEN_ASKS).bind(userId).all<AskRow>();
   if (results.length === 0) return [];
   const days = [...new Set(results.map((r) => r.day))];
@@ -379,14 +394,23 @@ async function openAsks(d1: D1Database, userId: string): Promise<BankAsk[]> {
     ]),
   );
   const missing = new Set<string>();
-  days.forEach((_day, i) => {
-    const check = dayCheck(
-      (read[2 * i]?.results ?? []) as unknown as DayEvent[],
-      (read[2 * i + 1]?.results ?? []) as unknown as DayEntry[],
+  const spendsOn = new Map<string, InSpend[]>();
+  days.forEach((day, i) => {
+    const entries = (read[2 * i + 1]?.results ?? []) as unknown as Entry[];
+    spendsOn.set(
+      day,
+      entries.filter((e) => e.what === "spend").map((e) => ({ ...e, spentOn: e.day, spentAt: e.at })),
     );
+    const check = dayCheck((read[2 * i]?.results ?? []) as unknown as DayEvent[], entries);
     for (const r of check.rows) if (r.eventId && r.state === "missing") missing.add(r.eventId);
   });
-  return results.filter((r) => missing.has(r.id)).map(askOf);
+  return results
+    .filter((r) => missing.has(r.id))
+    .map(askOf)
+    .map((a) => ({
+      ...a,
+      looksRecorded: sameSpend(askAsTold(a.spend, a.currency), spendsOn.get(a.day) ?? []) !== null,
+    }));
 }
 
 /**

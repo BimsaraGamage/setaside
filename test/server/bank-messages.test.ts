@@ -1,7 +1,13 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { suggestSalaryDay, todayIn } from "../../src/money";
-import { askMessage, type BankAsk, messageRef, spendIdOf } from "../../src/worker/bank-messages";
+import {
+  askMessage,
+  type BankAsk,
+  messageRef,
+  type OpenAsk,
+  spendIdOf,
+} from "../../src/worker/bank-messages";
 import { call, signIn } from "./helpers";
 
 /**
@@ -79,7 +85,7 @@ const sms = (key: string, from: string, text: string, receivedStamp = Date.now()
 const asks = async (cookie: string) => {
   const res = await call("/api/bank-asks", {}, cookie);
   expect(res.status).toBe(200);
-  return (await res.json<{ asks: BankAsk[] }>()).asks;
+  return (await res.json<{ asks: OpenAsk[] }>()).asks;
 };
 
 /** What was kept, without random ids and clock times: those can hold the card's digits by chance. */
@@ -232,6 +238,33 @@ describe("bank messages to add (SAB-119)", () => {
       u.cookie,
     );
     expect(await asks(u.cookie)).toEqual([]);
+  });
+
+  it("the bank writes twice about one payment: once one is added, the other is open but looks recorded (SAB-193)", async () => {
+    const u = await setUp();
+    // Noon of today: the messages below stay on one day whenever this runs.
+    const at = Date.parse(`${todayIn(TZ, Date.now())}T12:00:00+05:30`);
+    await sms(u.key, "LOTUSBANK", PURCHASE, at);
+    await sms(u.key, "LOTUSBANK", "LKR 450.00 debited from A/C xx12 at TEA HUT", at + 60_000);
+    await sms(u.key, "LOTUSBANK", "Purchase at BOOK NOOK for LKR 990.00 approved", at + 60_000);
+    // The same amount from another shop, hours later: a payment of its own.
+    await sms(u.key, "LOTUSBANK", "Purchase at JUICE BAR for LKR 450.00 approved", at + 3 * 3_600_000);
+    const open = await asks(u.cookie);
+    expect(open).toHaveLength(4);
+    expect(open.filter((a) => a.looksRecorded)).toEqual([]);
+
+    const first = open.find((a) => a.title === "Tea Hut");
+    const { id, spentOn, spentAt, amountMinor, note, placeId } = first?.spend ?? {};
+    const add = { id, spentOn, spentAt, amountMinor, note, placeId };
+    expect((await call("/api/spends", { method: "POST", body: JSON.stringify(add) }, u.cookie)).status).toBe(
+      201,
+    );
+    const left = await asks(u.cookie);
+    expect(left.map((a) => [a.title, a.looksRecorded]).sort()).toEqual([
+      ["Book Nook", false],
+      ["Juice Bar", false],
+      ["Tea Hut", true],
+    ]);
   });
 
   it("not a spend (money in, a code): answered 200 so the phone does not retry, nothing kept", async () => {
