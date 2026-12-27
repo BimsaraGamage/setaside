@@ -30,6 +30,7 @@ import { goalsKept } from "./goals-kept";
 import { json } from "./json";
 import { placeId } from "./place-use";
 import { GOALS_SAVED, type GoalsSavedRow, goalsSavedOf } from "./savings-goals";
+import { sentAgain } from "./sent-again";
 import { SAVINGS_SQL } from "./today-read";
 import type { SignedIn } from "./user-check";
 import { type Read, readForWrite } from "./write-read";
@@ -387,7 +388,7 @@ interface OldRow {
  */
 export const savings = new Hono<SignedIn>()
   .post("/savings-movements", json(newMove), async (c) => {
-    const { db, userId } = c.var;
+    const { db, mine, userId } = c.var;
     const b = c.req.valid("json");
     const goalSpend = b.kind === "goal_spend";
     const gone = b.kind === "gone";
@@ -446,7 +447,20 @@ export const savings = new Hono<SignedIn>()
     if (!checkIncomeDay(movedOn, { startedOn: now.cycle.startedOn, today: now.today })) {
       problems.push("moved_on");
     }
-    if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
+    const again = () =>
+      sentAgain(
+        c,
+        db.query.savingsMovement.findFirst({
+          where: and(mine(savingsMovement), eq(savingsMovement.id, b.id)),
+        }),
+        (m) =>
+          m.kind === b.kind && m.currency === currency && Math.abs(m.amountMinor) === Math.abs(b.amountMinor),
+      );
+    if (problems.length) {
+      // All of it, sent again: the first one counts already, so it now looks like too much.
+      const sent = await again();
+      return sent.status === 200 ? sent : c.json({ error: "invalid" as const, problems }, 400);
+    }
     try {
       await db.batch([
         db.insert(savingsMovement).values({
@@ -465,7 +479,7 @@ export const savings = new Hono<SignedIn>()
       ]);
     } catch {
       // The id is already in use.
-      return c.json({ error: "conflict" as const }, 409);
+      return again();
     }
     return c.json({ ok: true as const }, 201);
   })
@@ -554,7 +568,11 @@ export const savings = new Hono<SignedIn>()
       ]);
     } catch {
       // The id is already in use.
-      return c.json({ error: "conflict" as const }, 409);
+      return sentAgain(
+        c,
+        db.query.income.findFirst({ where: and(mine(income), eq(income.id, b.id)) }),
+        (i) => i.kind === row.kind && i.currency === row.currency && i.amountMinor === row.amountMinor,
+      );
     }
     return c.json({ ok: true as const }, 201);
   })

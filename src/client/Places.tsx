@@ -103,8 +103,7 @@ export function placeActions({ done }: Toaster) {
       );
     },
     /** Move money (spec 6): out of one place, into another of the same currency. Undo takes it back. */
-    move: (from: Place, to: Place, amountMinor: number) => {
-      const id = newId();
+    move: (from: Place, to: Place, amountMinor: number, id = newId()) => {
       return move(id, from.id, to.id, amountMinor).then((ok) =>
         done(ok, {
           text: `Moved ${formatMoney(amountMinor, from.currency)} · ${from.name} → ${to.name}`,

@@ -4,7 +4,7 @@ import type { BankAsk } from "../worker/bank-messages";
 import { api } from "./api";
 import { Envelope, Money, paperOf } from "./Paper";
 import { toText } from "./SpendSheet";
-import type { SpendPrefill } from "./TellIt";
+import type { SpendPrefill } from "./ToldCards";
 
 export type { BankAsk } from "../worker/bank-messages";
 

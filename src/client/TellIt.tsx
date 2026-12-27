@@ -1,117 +1,25 @@
-import { useRef, useState } from "react";
-import {
-  addDays,
-  formatMoney,
-  notEnteredIncomes,
-  paymentCovers,
-  readTold,
-  readToldBank,
-  stillToPayMinor,
-  type TellCant,
-  type TellNames,
-  type Told,
-  timeIn,
-} from "../money";
-import { api } from "./api";
-import type { CommitmentActions } from "./commitment-actions";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { readTold, readToldBank, type TellCant, type Told, timeIn } from "../money";
+import { cardOfTold, changesOf } from "../money/helper-card";
 import type { Ready, Spend } from "./data";
-import { restMinor } from "./FromGoal";
+import { askDataOf, type HelperAsk, type HelperAsks, isWaiting, type SendResult } from "./helper-asks";
 import { newId } from "./id";
-import { lastPlace } from "./last-place";
-import { Envelope, paperOf } from "./Paper";
-import type { PeopleActions } from "./People";
-import type { PlaceActions } from "./Places";
-import type { PotActions } from "./pot-actions";
-import type { SavingsActions } from "./Savings";
-import { dayName, toText } from "./SpendSheet";
-import { draftOf, type SpendActions, type SpendDraft } from "./spend-actions";
-import { trail } from "./trail";
-
-/**
- * What Tell it could not read, or read wrong (Change tapped), goes in as feedback by itself (SAB-127), so the
- * feedback job files it and builds the missing reading. Best effort: nothing waits on it, a failure is dropped.
- */
-export function reportTellMiss(text: string, what: string): void {
-  void api.api.feedback
-    .$post({
-      json: {
-        id: newId(),
-        kind: "problem",
-        // Amounts, account and card digits never leave the phone: each digit is sent as 9 (the shape is enough).
-        text: `Tell it: ${what}\n"${text.trim().slice(0, 300).replace(/\d/g, "9")}"`,
-        context: {
-          from: "tell-it",
-          version: __APP_VERSION__,
-          sentAt: new Date().toISOString(),
-        },
-        trail: trail(),
-      },
-    })
-    .catch(() => null);
-}
-
-/** What a spend card's Change opens: the spend sheet with the entry filled in. */
-export type SpendPrefill = Partial<
-  Pick<SpendDraft, "spentOn" | "note" | "potId" | "cardId" | "placeId" | "oneOff">
-> & {
-  /** The amount as typed (the form reads it in the spend's currency). */
-  amountText?: string;
-  /** The spend's own id (a bank message to add, SAB-119): saved once, however often it is added. */
-  id?: string;
-  /** The time of day it was spent, "HH:MM" (a bank message's time). */
-  spentAt?: string | null;
-};
-
-/** The user's own names, as the rules and the fallback's check read them (SAB-121). */
-export function namesOf(data: Ready, today: string): TellNames {
-  const own = <T extends { id: string; name: string; currency: string; archived: boolean }>(l: T[]) =>
-    l.filter((x) => !x.archived).map(({ id, name, currency }) => ({ id, name, currency }));
-  const personOf = (id: string | null) => data.people.find((p) => p.id === id);
-  return {
-    today,
-    cycleStartedOn: data.cycle.startedOn,
-    spendingCurrency: data.settings.spendingCurrency,
-    salaryCurrency: data.settings.salaryCurrency,
-    pots: own(data.pots),
-    places: own(data.places),
-    cards: own(data.cards),
-    people: data.people
-      .filter((p) => p.direction === "lent" && p.settledOn === null)
-      .map((p) => ({ id: p.id, name: p.personName, currency: p.currency })),
-    bills: data.commitments
-      .filter((c) => c.state === "open" && ["bill", "card_bill", "plan_payment"].includes(c.kind))
-      .map((c) => ({ id: c.id, name: c.name, currency: c.currency, cardId: c.cardId })),
-    owed: data.people
-      .filter((p) => p.direction === "borrowed" && p.settledOn === null)
-      .map((p) => ({ id: p.id, name: p.personName, currency: p.currency })),
-    paybacks: data.commitments.flatMap((c) => {
-      const who = c.kind === "person_payback" && c.state === "open" && personOf(c.personDebtId);
-      return who
-        ? [
-            {
-              id: c.id,
-              name: who.personName,
-              currency: c.currency,
-              dueOn: c.dueOn,
-              leftMinor: stillToPayMinor(c),
-            },
-          ]
-        : [];
-    }),
-    spends: [...data.spends]
-      .sort((a, b) => `${b.spentOn} ${b.spentAt ?? ""}`.localeCompare(`${a.spentOn} ${a.spentAt ?? ""}`))
-      .flatMap((s) =>
-        // A split's share changes on its split bill.
-        s.note && !s.splitId
-          ? [{ id: s.id, name: s.note, currency: s.currency, amountMinor: s.amountMinor, on: s.spentOn }]
-          : [],
-      ),
-  };
-}
-
-/** "today", "tomorrow", or the date. */
-const dueName = (day: string, today: string) =>
-  day === today ? "today" : day === addDays(today, 1) ? "tomorrow" : dayName(day, today);
+import { Envelope } from "./Paper";
+import { dayName } from "./SpendSheet";
+import {
+  cardNamesOf,
+  cardPage,
+  itemOfCard,
+  namesOf,
+  type SpendPrefill,
+  sendTellMiss,
+  spendOfEdit,
+  spendPrefill,
+  type TellActions,
+  ToldCards,
+  type ToldItem,
+  wordsOf,
+} from "./ToldCards";
 
 /** Things a sentence can't do yet (SAB-120): where each is done instead. */
 const CANT: Record<TellCant, { text: string; href: string; link: string }> = {
@@ -136,354 +44,535 @@ const CANT: Record<TellCant, { text: string; href: string; link: string }> = {
 
 type Read =
   | { state: "idle" }
-  | { state: "cards"; entries: Told[] }
+  | { state: "cards"; items: ToldItem[] }
   | { state: "cant"; cant: TellCant }
   | { state: "unread"; amount: string | null };
 
+const NOT_SENT: Record<Exclude<SendResult, "ok">, string> = {
+  day_used: "Your laptop has read enough for today. Try again tomorrow, or fill in the form.",
+  changed: "This changed in the meantime. Look again.",
+  failed: "Couldn't send it. Your words are still here: check the connection and try again.",
+};
+
 /**
  * Tell it (SAB-120/121): one or two lines in plain words become entries to confirm.
- * Rules read it on the phone, offline too, at no cost; what they can't read opens the
- * form instead of guessing. Each entry shows as a card: Save, or Change to open its
- * usual form. Nothing is saved before Save.
+ * Rules read it on the phone, offline too, at no cost. What they can't read goes to the user's own laptop
+ * helper when the account has one (SAB-189), else the form opens instead of guessing. Each entry shows as a
+ * card: Save, or Change to open its usual form. Nothing is saved before Save.
  */
 export function TellIt({
   data,
   today,
-  spends,
-  commitments,
-  savings,
-  people,
-  places,
-  pots,
+  actions,
+  helper,
+  ask: openAt,
   onSpendForm,
   onSpend,
   onClose,
 }: {
   data: Ready;
   today: string;
-  spends: SpendActions;
-  commitments: CommitmentActions;
-  savings: SavingsActions;
-  people: PeopleActions;
-  places: PlaceActions;
-  pots: PotActions;
+  actions: TellActions;
+  helper: HelperAsks;
+  /** The ask to open: tapped on Today or on its phone alert. */
+  ask?: string;
   /** Opens the spend sheet with these fields (Change, or the form when nothing could be read). */
   onSpendForm: (p: SpendPrefill) => void;
   /** Opens a spend entered already (Change on a new amount). */
   onSpend: (s: Spend) => void;
   onClose: () => void;
 }) {
-  const [text, setText] = useState("");
+  const [text, setWords] = useState(() => (helper.on && !openAt ? helper.draft("") : ""));
   const [read, setRead] = useState<Read>({ state: "idle" });
-  const [saved, setSaved] = useState<Set<number>>(new Set());
+  const [saved, setSaved] = useState<string[]>([]);
+  const [askId, setAskId] = useState(openAt ?? null);
+  /** The "Not right?" box is open. */
+  const [box, setBox] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [trouble, setTrouble] = useState<string | null>(null);
+  const names = namesOf(data, today);
+  const zone = data.settings.homeTimeZone;
+  const ask = helper.asks.find((a) => a.id === askId);
+
+  const setText = (words: string) => {
+    setWords(words);
+    if (helper.on) helper.keepDraft("", words);
+  };
   // Each text is reported once, however often it is read again.
   const reported = useRef(new Set<string>());
   const report = (what: string) => {
     const key = `${what}|${text.trim()}`;
     if (reported.current.has(key)) return;
     reported.current.add(key);
-    reportTellMiss(text, what);
+    void sendTellMiss(text, what);
   };
-  const names = namesOf(data, today);
-  const spendOf = (id: string) => data.spends.find((s) => s.id === id);
-  const nameOf = (list: { id: string; name: string }[], id: string | null) =>
-    list.find((x) => x.id === id)?.name;
+  // The same words sent again after a lost answer are the same ask.
+  const askIds = useRef(new Map<string, string>());
+
+  /** Sends one thing to the laptop; his words stay on screen when it did not go. */
+  const send = async (job: () => Promise<SendResult>): Promise<boolean> => {
+    if (busy) return false;
+    setBusy(true);
+    setTrouble(null);
+    const r = await job();
+    setBusy(false);
+    if (r !== "ok") setTrouble(NOT_SENT[r]);
+    return r === "ok";
+  };
+  const askLaptop = async (words: string, about?: { items: ToldItem[]; words: string }) => {
+    const key = `${words}|${about?.words ?? ""}`;
+    const id = askIds.current.get(key) ?? newId();
+    askIds.current.set(key, id);
+    const tolds = about?.items.map((i) => i.told).filter((e): e is Told => !!e) ?? [];
+    const must = tolds.flatMap((e) =>
+      e.kind === "edit" ? [e.spendId] : e.kind === "payment" ? [e.commitmentId] : [],
+    );
+    const cardNames = cardNamesOf(data);
+    const misread = about && {
+      cards: about.items.flatMap((i) =>
+        i.told ? [cardOfTold(i.told, { id: i.id, otherId: i.otherId }, cardNames)] : [],
+      ),
+      saved,
+      words: about.words,
+    };
+    const ok = await send(() => helper.ask(id, words, askDataOf(data, today, must), misread));
+    if (!ok) return false;
+    setText("");
+    setRead({ state: "idle" });
+    setSaved([]);
+    setBox(false);
+    setAskId(id);
+    return true;
+  };
 
   const readIt = () => {
-    setSaved(new Set());
+    setSaved([]);
+    setTrouble(null);
+    const cards = (entries: Told[]) =>
+      setRead({ state: "cards", items: entries.map((told) => ({ id: newId(), otherId: newId(), told })) });
     // A bank message pasted in (SAB-123): its own reader, an ATM one becomes Move money.
     const bank = readToldBank(text, names);
-    if (bank) return setRead({ state: "cards", entries: bank });
+    if (bank) return cards(bank);
     const r = readTold(text, names);
-    if ("entries" in r) return setRead({ state: "cards", entries: r.entries });
+    if ("entries" in r) return cards(r.entries);
     if ("cant" in r) {
       // A pay back to add first is no gap in the reading.
       if (r.cant !== "payback") report(`couldn't do this from a sentence (${r.cant})`);
       return setRead({ state: "cant", cant: r.cant });
     }
+    if (helper.on) return void askLaptop(text.trim());
     report("couldn't read this");
     setRead({ state: "unread", amount: r.amount });
   };
 
-  /** Money counted already that an income may be (SAB-129): its card asks. */
-  const countedFor = (e: Told) => (e.kind === "income" ? notEnteredIncomes(data.incomes, e.currency) : []);
-
-  /** Saves one entry through the same actions as its own form; true when it saved. */
-  const save = async (e: Told, isCounted = false): Promise<boolean> => {
-    const minor = e.amountMinor ?? 0;
-    switch (e.kind) {
-      case "spend": {
-        const cardId = e.cardId;
-        const placeId = cardId ? null : (e.placeId ?? lastPlace(data.places, e.currency));
-        return spends.add(newId(), e.currency, {
-          spentOn: e.on,
-          spentAt: e.at ?? (e.on === today ? timeIn(data.settings.homeTimeZone, Date.now()) : null),
-          amountMinor: minor,
-          note: e.note,
-          potId: e.potId,
-          cardId,
-          placeId,
-          oneOff: e.oneOff,
-          toFinish: e.amountMinor === null,
-        });
-      }
-      case "payment": {
-        const c = data.commitments.find((x) => x.id === e.commitmentId);
-        if (!c || e.amountMinor === null) return false;
-        const covers = paymentCovers(minor, e.currency, c.currency, {
-          spendingCurrency: data.settings.spendingCurrency,
-          countingRate: data.settings.countingRate,
-        });
-        const placeId = e.placeId ?? (c.cardId || c.personDebtId ? lastPlace(data.places, e.currency) : null);
-        return commitments.pay(
-          c,
-          newId(),
-          { amountMinor: minor, paidOn: e.on, currency: e.currency, placeId },
-          covers >= stillToPayMinor(c),
-        );
-      }
-      case "income":
-        return savings.addIncome(
-          "extra",
-          minor,
-          0,
-          e.currency,
-          isCounted ? null : (e.placeId ?? lastPlace(data.places, e.currency, "in")),
-          e.note,
-          e.on,
-          isCounted ? countedFor(e) : [],
-        );
-      case "lent":
-      case "borrowed":
-        return people.add({
-          direction: e.kind,
-          personName: e.personName,
-          currency: e.currency,
-          amountMinor: minor,
-          toSavingsMinor: 0,
-          payback: e.kind === "borrowed" && e.dueOn ? { plannedMinor: minor, dueOn: e.dueOn } : null,
-          backBy: e.kind === "lent" ? (e.dueOn ?? null) : undefined,
-          placeId: e.placeId ?? lastPlace(data.places, e.currency, e.kind === "lent" ? "out" : "in"),
-        });
-      case "move": {
-        const from = data.places.find((x) => x.id === e.placeId);
-        const to = data.places.find((x) => x.id === e.toPlaceId);
-        if (!from || !to || e.amountMinor === null) return false;
-        return places.move(from, to, minor);
-      }
-      case "gotBack": {
-        const p = data.people.find((x) => x.id === e.personId);
-        if (!p) return false;
-        return people.gotBack(p, minor, 0, e.placeId ?? lastPlace(data.places, e.currency, "in"));
-      }
-      case "pot": {
-        if (e.potId === null)
-          return pots.add(newId(), {
-            name: e.potName,
-            usualAmountMinor: minor,
-            amountMinor: minor,
-            currency: e.currency,
-          });
-        const p = data.pots.find((x) => x.id === e.potId);
-        if (!p) return false;
-        return pots.change(p, {
-          name: p.name,
-          usualAmountMinor: p.usualAmountMinor,
-          amountMinor: potAfter(e),
-        });
-      }
-      case "savings":
-        return savings.move(e.direction, minor, e.currency, e.placeId);
-      case "edit": {
-        const old = spendOf(e.spendId);
-        if (!old) return false;
-        return spends.change(old, old.currency, { ...draftOf(old), amountMinor: minor });
-      }
-    }
-  };
-
-  const saveAt = async (indexes: number[], isCounted = false) => {
-    if (read.state !== "cards") return;
-    setBusy(true);
-    const done = new Set(saved);
-    for (const i of indexes) {
-      const e = read.entries[i];
-      if (e && !done.has(i) && (await save(e, isCounted))) done.add(i);
-    }
-    setSaved(done);
-    setBusy(false);
-    if (done.size === read.entries.length) onClose();
-  };
-
-  /** This cycle's amount of the pot once the entry is saved. */
-  const potAfter = (e: Extract<Told, { kind: "pot" }>) => {
-    const now = data.pots.find((x) => x.id === e.potId)?.amountMinor ?? 0;
-    return e.mode === "add" ? now + (e.amountMinor ?? 0) : (e.amountMinor ?? 0);
+  const amountIn = (words: string) => {
+    const r = readTold(words, names);
+    return "amount" in r ? (r.amount ?? undefined) : undefined;
   };
 
   /** Change: the entry's own form, filled in where the form can take it. */
-  const change = (e: Told) => {
-    report(`read it wrong, Change tapped (read as: ${lines(e).title})`);
-    if (e.kind === "spend")
-      return onSpendForm({
-        spentOn: e.on,
-        amountText: e.amountMinor === null ? undefined : toText(e.amountMinor, e.currency),
-        note: e.note,
-        potId: e.potId,
-        cardId: e.cardId,
-        placeId: e.placeId ?? undefined,
-        oneOff: e.oneOff,
-      });
-    // Which spend was meant: open it, or the list when several fit.
-    if (e.kind === "edit") {
-      const old = spendOf(e.spendId);
-      onClose();
-      if (old && e.more === 0) onSpend(old);
-      else location.hash = "#Spends";
-      return;
+  const change = (item: ToldItem, page: string, of?: HelperAsk) => {
+    const e = item.told;
+    const what = `read it wrong, Change tapped (read as: ${wordsOf(item, data, today).title})`;
+    // The laptop's reading is filed once an ask: the ask's own id.
+    if (of) void sendTellMiss(of.text, what, of.id);
+    else {
+      report(what);
+      if (read.state === "cards" && read.items.length === 1) helper.keepDraft("", "");
     }
+    if (e?.kind === "spend") return onSpendForm(spendPrefill(e, of ? { id: item.id, askId: of.id } : {}));
+    if (of) helper.opened(item.id);
     onClose();
-    location.hash =
-      e.kind === "pot"
-        ? e.potId
-          ? `#Pot/${e.potId}`
-          : `#Pot/new/${encodeURIComponent(e.potName)}`
-        : e.kind === "savings"
-          ? `#SavingsMove/${e.direction}`
-          : e.kind === "move"
-            ? "#Places"
-            : e.kind === "payment"
-              ? `#Pay/${e.commitmentId}`
-              : e.kind === "income"
-                ? "#AddIncome"
-                : e.kind === "gotBack"
-                  ? `#Person/${e.personId}`
-                  : "#Lend";
+    // Which spend was meant: open it, or the list when several fit.
+    const old = e && spendOfEdit(e, data);
+    if (old) onSpend(old);
+    else location.hash = page;
   };
 
-  const unsure = (e: Told, field: string) => (e.unsure.includes(field) ? " ?" : "");
-  /** The day to give it back (SAB-183): borrowed, that much is set aside for it; "?" when no day was read. */
-  const giveBack = (e: Extract<Told, { kind: "lent" | "borrowed" }>) =>
-    e.dueOn
-      ? [`${e.kind === "borrowed" ? "Pay back" : "Back by"} ${dueName(e.dueOn, today)}`]
-      : e.unsure.includes("dueOn")
-        ? ["Day to give it back not read ?"]
-        : [];
-  const lines = (e: Told): { title: string; detail: string[] } => {
-    const amount = e.amountMinor === null ? "No amount yet" : formatMoney(e.amountMinor, e.currency);
-    const day = `${dayName(e.on, today)}${unsure(e, "on")}`;
-    const place = nameOf(names.places, e.placeId);
-    switch (e.kind) {
-      case "spend": {
-        const card = nameOf(names.cards, e.cardId);
-        return {
-          title: `Spend · ${nameOf(names.pots, e.potId) ?? "Free money"}${unsure(e, "potId")}`,
-          detail: [
-            amount,
-            day,
-            card
-              ? `On ${card}${unsure(e, "cardId")}`
-              : place
-                ? `From ${place}${unsure(e, "placeId")}`
-                : `From your usual place${unsure(e, "placeId")}`,
-            ...(e.note ? [e.note] : []),
-            ...(e.oneOff ? ["One-off"] : []),
-            ...(e.amountMinor === null ? ["Saved as a spend to finish"] : []),
-          ],
-        };
-      }
-      case "payment": {
-        const back = names.paybacks?.find((p) => p.id === e.commitmentId);
-        return {
-          title: back ? `Pay back · ${back.name}` : `Payment · ${nameOf(names.bills, e.commitmentId) ?? "?"}`,
-          detail: [
-            `${amount}${unsure(e, "amountMinor")}`,
-            day,
-            ...(place ? [`From ${place}`] : back ? ["From your usual place"] : []),
-            ...(back && e.unsure.includes("amountMinor") ? ["All that is left to pay back"] : []),
-          ],
-        };
-      }
-      case "edit": {
-        const old = spendOf(e.spendId);
-        return {
-          title: `Change · ${old?.note ?? "?"}${unsure(e, "spendId")}`,
-          detail: [
-            amount,
-            `Was ${formatMoney(old?.amountMinor ?? 0, e.currency)}`,
-            day,
-            ...(e.more ? [`${e.more} more fit${e.more === 1 ? "s" : ""}: this is the newest`] : []),
-          ],
-        };
-      }
-      case "income":
-        return {
-          title: `Extra income${unsure(e, "kind")}`,
-          detail: [
-            amount,
-            day,
-            place ? `Into ${place}` : "Into your usual place",
-            ...(e.note ? [e.note] : []),
-          ],
-        };
-      case "lent":
-        return {
-          title: `Lent to ${e.personName}`,
-          detail: [amount, "Today", ...(place ? [`From ${place}`] : []), ...giveBack(e)],
-        };
-      case "borrowed":
-        return {
-          title: `Borrowed from ${e.personName}`,
-          detail: [amount, "Today", ...(place ? [`Into ${place}`] : []), ...giveBack(e)],
-        };
-      case "pot": {
-        const was = data.pots.find((x) => x.id === e.potId)?.amountMinor ?? null;
-        return {
-          title: e.potId ? `Pot · ${e.potName}` : `New pot · ${e.potName}`,
-          detail: [
-            e.mode === "add" ? `Add ${amount}` : `${amount} this cycle`,
-            ...(e.potId
-              ? [
-                  `Was ${formatMoney(was ?? 0, e.currency)}, now ${formatMoney(potAfter(e), e.currency)}`,
-                  "Usual amount stays",
-                ]
-              : ["Also its usual amount"]),
-          ],
-        };
-      }
-      case "savings":
-        return {
-          title: e.direction === "put_in" ? "Put in savings" : "Take out of savings",
-          detail: [amount, ...(place ? [`${e.direction === "put_in" ? "Into" : "From"} ${place}`] : [])],
-        };
-      case "move":
-        return {
-          title: "Move money",
-          detail: [
-            amount,
-            `From ${place ?? "?"}`,
-            `Into ${nameOf(names.places, e.toPlaceId) ?? "? pick on Where my money is"}`,
-          ],
-        };
-      case "gotBack":
-        return {
-          title: `Got back from ${nameOf(names.people, e.personId) ?? "?"}`,
-          detail: [amount, "Today", ...(place ? [`Into ${place}`] : [])],
-        };
+  const notRight = (
+    <button
+      type="button"
+      className="btn"
+      onClick={() => {
+        setTrouble(null);
+        setBox(true);
+      }}
+    >
+      Not right?
+    </button>
+  );
+  const toForm = (words: string, pri = false) => (
+    <button
+      type="button"
+      className={pri ? "btn pri" : "btn"}
+      onClick={() => onSpendForm({ amountText: amountIn(words) })}
+    >
+      Fill in the form{pri ? "" : " instead"}
+    </button>
+  );
+  const troubled = trouble && (
+    <p className="small" role="alert">
+      {trouble}
+    </p>
+  );
+  const note = (words: string, a?: HelperAsk) => {
+    const last = a?.rounds.at(-1);
+    return (
+      <>
+        <p className="tell-words">{words}</p>
+        {last && <p className="tell-words small">You said: {last.words}</p>}
+      </>
+    );
+  };
+
+  let shown: ReactNode;
+  if (ask) {
+    const names = cardNamesOf(data);
+    const items = ask.cards.map((c) => itemOfCard(c, names));
+    const isSaved = (id: string) => helper.isSaved(ask.id, id);
+    const waiting = isWaiting(ask);
+    const stop = ask.state === "waiting" ? helper.stop : null;
+    const last = ask.rounds.at(-1);
+    // Readings used up: the form is what is left.
+    const formOnly = ask.state === "failed" || (box && !waiting && ask.roundsLeft === 0);
+    const must = ask.cards.flatMap((c) => [c.spendId, c.commitmentId, c.sameAs]);
+    const round = (kind: "answer" | "correction", words: string) =>
+      send(() => helper.round(ask, kind, words, askDataOf(data, today, must)));
+    const remove = async () => {
+      setBusy(true);
+      const gone = await helper.remove(ask.id);
+      setBusy(false);
+      if (gone) setAskId(null);
+      else setTrouble("Couldn't remove it. Check the connection.");
+    };
+    const removeBtn = (
+      <button type="button" className="btn" disabled={busy} onClick={remove}>
+        Remove
+      </button>
+    );
+    const clock = (at: number) => {
+      const day = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(at);
+      return `${day === today ? "" : `${dayName(day, today)}, `}${timeIn(zone, at)}`;
+    };
+    const status =
+      box && !formOnly
+        ? "Nothing is saved yet."
+        : formOnly
+          ? "Read by your laptop."
+          : waiting
+            ? stop
+              ? "until" in stop
+                ? "Your laptop's Claude use is used up for now."
+                : "Your laptop is not answering."
+              : "Asking your laptop. Usually under 15 seconds."
+            : ask.answer?.kind === "cards"
+              ? "Read by your laptop. Check it, then save."
+              : "Read by your laptop.";
+    const anySaved = items.some((i) => isSaved(i.id));
+    const before =
+      ask.state === "answered" && last?.kind === "correction"
+        ? (last.was ?? []).filter((c) => !isSaved(c.id))
+        : null;
+    const changes = before && changesOf(ask.cards, before);
+    shown = (
+      <>
+        <Envelope paper="plum" size="hero" note={note(ask.text, ask)}>
+          <p className="small" role="status">
+            {box && !formOnly && anySaved ? "What you saved stays saved." : status}
+          </p>
+          {ask.state === "answered" && !box && ask.answer?.kind === "cards" && ask.answer.say && (
+            <p className="tiny">{ask.answer.say}</p>
+          )}
+        </Envelope>
+        {box && !formOnly ? (
+          <NotRight
+            helper={helper}
+            draft={ask.id}
+            busy={busy}
+            canRead={!waiting}
+            onRead={async (words) => {
+              const ok = await round("correction", words);
+              if (ok) setBox(false);
+              return ok;
+            }}
+            onFeedback={(words) => sendTellMiss(ask.text, words)}
+            onBack={() => {
+              setTrouble(null);
+              setBox(false);
+            }}
+          />
+        ) : formOnly ? (
+          <div className="card">
+            <p>
+              <b>Your laptop could not get this right.</b>
+            </p>
+            <p className="small">
+              Sent to be fixed.{" "}
+              {items.length
+                ? "The form has what it read; change what is wrong, then save."
+                : "Your words are kept here until you remove them."}
+            </p>
+            {items
+              .filter((i) => !isSaved(i.id))
+              .map((i, _, all) => {
+                const { title, detail } = wordsOf(i, data, today);
+                return (
+                  <ToldForm
+                    key={i.id}
+                    label={
+                      all.length === 1 ? "Open the filled-in form" : `Open the form: ${title}, ${detail[0]}`
+                    }
+                    item={i}
+                    onOpen={(page) => change(i, page, ask)}
+                  />
+                );
+              })}
+            {items.length === 0 && toForm(ask.text, true)}
+            <div className="row">
+              <FeedbackBtn label="Send feedback" send={() => sendTellMiss(ask.text, last?.words ?? "")} />
+              {removeBtn}
+            </div>
+          </div>
+        ) : waiting ? (
+          <div className="card">
+            {stop ? (
+              <>
+                <p>
+                  <b>
+                    {"until" in stop
+                      ? `Kept. It is read after ${clock(stop.until)}.`
+                      : "Kept. It is read when the laptop is back."}
+                  </b>
+                </p>
+                <p className="small">
+                  {"seen" in stop && stop.seen !== null && `Last seen ${clock(stop.seen)}. `}
+                  Nothing is saved until you check it.
+                </p>
+                <div className="row">
+                  {toForm(ask.text, true)}
+                  {removeBtn}
+                </div>
+              </>
+            ) : (
+              <>
+                <p>
+                  <b>Reading it…</b>
+                </p>
+                <p className="small">You can close this. Your phone tells you when it is ready.</p>
+                {toForm(ask.text)}
+              </>
+            )}
+          </div>
+        ) : ask.answer?.kind === "question" ? (
+          <div className="card tell-ask">
+            <p>
+              <b>{ask.answer.question}</b>
+            </p>
+            {ask.answer.options.map((o) => (
+              <button
+                key={o}
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => round("answer", o)}
+              >
+                {o}
+              </button>
+            ))}
+            {!ask.answer.options.some((o) => /^(neither|none|no\b|other|something else)/i.test(o)) && (
+              <button type="button" className="btn ghost" disabled={busy} onClick={() => setBox(true)}>
+                {ask.answer.options.length === 2 ? "Neither" : "None of these"}
+              </button>
+            )}
+          </div>
+        ) : ask.answer?.kind === "cant" ? (
+          <div className="card">
+            <p>
+              <b>{ask.answer.say}</b>
+            </p>
+            <p className="small">
+              Sent to be built: Your feedback shows how it goes. Your words are kept here.
+            </p>
+            <div className="row">
+              <a className="btn link" href="#Settings" onClick={onClose}>
+                See Your feedback
+              </a>
+              {notRight}
+            </div>
+            <div className="row">{removeBtn}</div>
+          </div>
+        ) : (
+          <ToldCards
+            data={data}
+            today={today}
+            items={items}
+            isSaved={isSaved}
+            wasOpened={helper.wasOpened}
+            changed={(item) => {
+              const c = changes?.[items.findIndex((i) => i.id === item.id)];
+              if (c?.state === "new") return "new";
+              return c?.state === "changed" ? itemOfCard(c.was, names) : undefined;
+            }}
+            actions={actions}
+            onSaved={(ids, all) => {
+              void helper.saved(ask.id, ids);
+              if (all) onClose();
+            }}
+            onUndone={helper.unsaved}
+            onSkip={(id, all) => {
+              void helper.saved(ask.id, [id]);
+              if (all) onClose();
+            }}
+            onChange={(item, page) => change(item, page, ask)}
+          >
+            {notRight}
+          </ToldCards>
+        )}
+        {troubled}
+        {!box && !formOnly && (stop || ask.answer?.kind === "question") && (
+          <div className="row">{notRight}</div>
+        )}
+      </>
+    );
+  } else {
+    const done = read.state !== "idle";
+    shown = (
+      <>
+        <Envelope
+          paper="plum"
+          size="hero"
+          note={
+            <label className="field">
+              <span className="sr">What happened</span>
+              <textarea
+                autoFocus
+                rows={3}
+                maxLength={helper.on ? 1000 : 300}
+                value={text}
+                readOnly={busy}
+                placeholder={"lunch 900 from wallet\nfelix paid me 2,000"}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  setRead({ state: "idle" });
+                  setBox(false);
+                  setTrouble(null);
+                }}
+              />
+            </label>
+          }
+        >
+          <p className="tiny">
+            Spends, bill payments, extra income, money lent, borrowed, got back or paid back, pots ("8000 for
+            fuel this month"), moves between your places, savings, a new amount ("change lunch to 950"). Or
+            paste a bank message.
+          </p>
+          {helper.on && !helper.told && (
+            <p className="tiny">
+              What your phone can't read itself, your laptop reads with Claude, on the login it uses. Your
+              words go there with the names you use here, what is still to pay or get back, and your recent
+              entries.
+            </p>
+          )}
+          {read.state !== "cards" && (
+            <button type="button" className="btn pri grow" disabled={!text.trim() || busy} onClick={readIt}>
+              Read it
+            </button>
+          )}
+        </Envelope>
+        {troubled}
+        {trouble && !done && <div className="row">{toForm(text)}</div>}
+        {box && done ? (
+          <>
+            <p className="small">{saved.length ? "What you saved stays saved." : "Nothing is saved yet."}</p>
+            <NotRight
+              helper={helper}
+              draft={`rules|${text}`}
+              busy={busy}
+              canRead={helper.on}
+              onRead={(words) =>
+                read.state === "cards"
+                  ? askLaptop(text.trim(), { items: read.items, words })
+                  : askLaptop(`${text.trim()}\n${words}`)
+              }
+              onFeedback={(words) => sendTellMiss(text, words)}
+              onBack={() => {
+                setTrouble(null);
+                setBox(false);
+              }}
+            />
+          </>
+        ) : (
+          <>
+            {read.state === "cant" && (
+              <div className="card" role="status">
+                <p>
+                  {read.cant !== "payback" && "I can't do that from a sentence yet. "}
+                  {CANT[read.cant].text}
+                </p>
+                {read.cant !== "payback" && <p className="tiny mute">Sent to be fixed: see Your feedback.</p>}
+                <a className="btn link" href={CANT[read.cant].href} onClick={onClose}>
+                  {CANT[read.cant].link}
+                </a>
+                {notRight}
+              </div>
+            )}
+            {read.state === "unread" && (
+              <div className="card" role="status">
+                <p>I couldn't read that. Try one thing a line, or fill in the form.</p>
+                <p className="tiny mute">Sent to be fixed: see Your feedback.</p>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => onSpendForm({ amountText: read.amount ?? undefined })}
+                >
+                  Open the spend form
+                </button>
+                {notRight}
+              </div>
+            )}
+            {read.state === "cards" && (
+              <ToldCards
+                data={data}
+                today={today}
+                items={read.items}
+                isSaved={(id) => saved.includes(id)}
+                actions={actions}
+                onSaved={(ids, all) => {
+                  setSaved((s) => [...s, ...ids]);
+                  // Words with saved cards would add them twice when read again.
+                  helper.keepDraft("", "");
+                  if (all) onClose();
+                }}
+                onUndone={(ids) => setSaved((s) => s.filter((x) => !ids.includes(x)))}
+                onChange={(item, page) => change(item, page)}
+              >
+                {notRight}
+              </ToldCards>
+            )}
+          </>
+        )}
+        {!done && helper.asks.length > 0 && (
+          <section className="asks" aria-labelledby="tell-open-h">
+            <h3 id="tell-open-h">Your laptop has these</h3>
+            {helper.asks.map((a) => (
+              <AskRow key={a.id} ask={a} onOpen={() => setAskId(a.id)} />
+            ))}
+          </section>
+        )}
+      </>
+    );
+  }
+
+  // Saved up or removed on another phone: back to an empty Tell it.
+  const had = useRef(false);
+  useEffect(() => {
+    if (ask) had.current = true;
+    else if (had.current) {
+      had.current = false;
+      setAskId(null);
+      setBox(false);
     }
-  };
-
-  const open = read.state === "cards" ? read.entries.map((_, i) => i).filter((i) => !saved.has(i)) : [];
-  /** A take-out past what is in no goal (SAB-134): which goal it comes from is asked on Take out. */
-  const asksGoal = (e: Told) =>
-    e.kind === "savings" && e.direction === "take_out" && restMinor(data, e.currency, e.amountMinor ?? 0) > 0;
-  // A payment with no amount can only be saved from its own page.
-  const canSave = (e: Told) =>
-    !(e.kind === "payment" && e.amountMinor === null) &&
-    !(e.kind === "move" && (!e.placeId || !e.toPlaceId)) &&
-    !asksGoal(e);
-  const formFor = (amount: string | null) => onSpendForm({ amountText: amount ?? undefined });
+  }, [ask]);
 
   return (
     <div className="sheet-back" onClick={onClose} onKeyDown={(e) => e.key === "Escape" && onClose()}>
@@ -503,123 +592,148 @@ export function TellIt({
             ✕
           </button>
         </div>
-        <Envelope
-          paper="plum"
-          size="hero"
-          note={
-            <label className="field">
-              <span className="sr">What happened</span>
-              <textarea
-                autoFocus
-                rows={3}
-                maxLength={300}
-                value={text}
-                placeholder={"lunch 900 from wallet\nfelix paid me 2,000"}
-                onChange={(e) => {
-                  setText(e.target.value);
-                  setRead({ state: "idle" });
-                }}
-              />
-            </label>
-          }
-        >
-          <p className="tiny">
-            Spends, bill payments, extra income, money lent, borrowed, got back or paid back, pots ("8000 for
-            fuel this month"), moves between your places, savings, a new amount ("change lunch to 950"). Or
-            paste a bank message.
-          </p>
-          {read.state !== "cards" && (
-            <button type="button" className="btn pri grow" disabled={!text.trim()} onClick={readIt}>
-              Read it
-            </button>
-          )}
-        </Envelope>
-
-        {read.state === "cant" && (
-          <div className="card" role="status">
-            <p>
-              {read.cant !== "payback" && "I can't do that from a sentence yet. "}
-              {CANT[read.cant].text}
-            </p>
-            {read.cant !== "payback" && <p className="tiny mute">Sent to be fixed: see Your feedback.</p>}
-            <a className="btn link" href={CANT[read.cant].href} onClick={onClose}>
-              {CANT[read.cant].link}
-            </a>
-          </div>
-        )}
-        {read.state === "unread" && (
-          <div className="card" role="status">
-            <p>I couldn't read that. Try one thing a line, or fill in the form.</p>
-            <p className="tiny mute">Sent to be fixed: see Your feedback.</p>
-            <button type="button" className="btn" onClick={() => formFor(read.amount)}>
-              Open the spend form
-            </button>
-          </div>
-        )}
-
-        {read.state === "cards" && (
-          <div className="told">
-            {read.entries.map((e, i) => {
-              const { title, detail } = lines(e);
-              const [amount, ...rest] = detail;
-              const countedMinor = countedFor(e).reduce((n, x) => n + x.amountMinor, 0);
-              return (
-                <div
-                  key={i}
-                  className={`env-row paper ${paperOf("potId" in e ? (nameOf(names.pots, e.potId) ?? title) : title)}`}
-                  aria-label={title}
-                >
-                  <strong>{title}</strong>
-                  <b className="lg">{amount}</b>
-                  {rest.length > 0 && <p className="small">{rest.join(" · ")}</p>}
-                  {asksGoal(e) && !saved.has(i) && (
-                    <p className="small">Part of this is a goal's money. Tap Change to pick the goal.</p>
-                  )}
-                  {countedMinor > 0 && !saved.has(i) && (
-                    <p className="small">
-                      Is this the {formatMoney(countedMinor, e.currency)} counted already as money not
-                      entered?
-                    </p>
-                  )}
-                  {saved.has(i) ? (
-                    <p className="small">Saved</p>
-                  ) : (
-                    <div className="row">
-                      {canSave(e) && (
-                        <button type="button" className="btn pri" disabled={busy} onClick={() => saveAt([i])}>
-                          {countedMinor > 0 ? "No, new money: save" : "Save"}
-                        </button>
-                      )}
-                      {countedMinor > 0 && (
-                        <button
-                          type="button"
-                          className="btn pri"
-                          disabled={busy}
-                          onClick={() => saveAt([i], true)}
-                        >
-                          Yes, the same: save
-                        </button>
-                      )}
-                      <button type="button" className="btn" disabled={busy} onClick={() => change(e)}>
-                        Change
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-        {read.state === "cards" &&
-          open.length > 1 &&
-          open.every(
-            (i) => canSave(read.entries[i] as Told) && !countedFor(read.entries[i] as Told).length,
-          ) && (
-            <button type="button" className="btn pri grow" disabled={busy} onClick={() => saveAt(open)}>
-              {open.length === 2 ? "Save both" : `Save all ${open.length}`}
-            </button>
-          )}
+        {shown}
       </section>
+    </div>
+  );
+}
+
+/** Opens a card's own form, on the page the card belongs to. */
+function ToldForm({
+  item,
+  label,
+  onOpen,
+}: {
+  item: ToldItem;
+  label: string;
+  onOpen: (page: string) => void;
+}) {
+  return (
+    <button type="button" className="btn pri" onClick={() => onOpen(cardPage(item))}>
+      {label}
+    </button>
+  );
+}
+
+/** Sends feedback on a tap, and says whether it went. */
+function FeedbackBtn({
+  label,
+  send,
+  disabled,
+}: {
+  label: string;
+  send: () => Promise<boolean>;
+  disabled?: boolean;
+}) {
+  const [state, setState] = useState<"idle" | "busy" | "sent" | "failed">("idle");
+  if (state === "sent")
+    return (
+      <p className="small" role="status">
+        Sent: see Your feedback.
+      </p>
+    );
+  return (
+    <>
+      <button
+        type="button"
+        className="btn"
+        disabled={disabled || state === "busy"}
+        onClick={async () => {
+          setState("busy");
+          setState((await send()) ? "sent" : "failed");
+        }}
+      >
+        {label}
+      </button>
+      {state === "failed" && (
+        <p className="small" role="alert">
+          Couldn't send it. Check the connection.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** "Not right?": what is wrong, in his words, read again by the laptop or only sent as feedback. */
+function NotRight({
+  helper,
+  draft,
+  busy,
+  canRead,
+  onRead,
+  onFeedback,
+  onBack,
+}: {
+  helper: HelperAsks;
+  /** Which words these are, so closing keeps them. */
+  draft: string;
+  busy: boolean;
+  /** The account has a helper, and it has something to read again. */
+  canRead: boolean;
+  onRead: (words: string) => Promise<boolean>;
+  onFeedback: (words: string) => Promise<boolean>;
+  onBack: () => void;
+}) {
+  const key = `not-right|${draft}`;
+  const [words, setWords] = useState(helper.draft(key));
+  const type = (w: string) => {
+    setWords(w);
+    helper.keepDraft(key, w);
+  };
+  return (
+    <div className="card tell-ask">
+      <label className="field">
+        <b>What is wrong, or anything else to say?</b>
+        <textarea rows={3} maxLength={500} value={words} onChange={(e) => type(e.target.value)} />
+      </label>
+      {canRead && (
+        <button
+          type="button"
+          className="btn pri"
+          disabled={busy || !words.trim()}
+          onClick={async () => {
+            if (await onRead(words.trim())) helper.keepDraft(key, "");
+          }}
+        >
+          Read it again
+        </button>
+      )}
+      <FeedbackBtn
+        key={words}
+        label="Just send it as feedback"
+        disabled={busy || !words.trim()}
+        send={async () => {
+          const ok = await onFeedback(words.trim());
+          if (ok) helper.keepDraft(key, "");
+          return ok;
+        }}
+      />
+      <button type="button" className="btn ghost" onClick={onBack}>
+        Back
+      </button>
+      <p className="tiny mute">Feedback goes to be fixed, with the numbers hidden.</p>
+    </div>
+  );
+}
+
+const ASK_SAYS = { cards: "Ready to check", question: "Has a question", cant: "Can't do it yet" };
+
+/** One open ask in a list: his words and how it is going. */
+export function AskRow({ ask, onOpen }: { ask: HelperAsk; onOpen: () => void }) {
+  const how = isWaiting(ask)
+    ? "Waiting for your laptop"
+    : ask.state === "failed"
+      ? "Could not read it"
+      : ASK_SAYS[ask.answer?.kind ?? "cards"];
+  return (
+    <div className="env-row paper plum" data-testid="helper-ask">
+      <span className="grow">
+        <b className="tell-line">{ask.text}</b>
+        <span className="tiny mute block">{how}</span>
+      </span>
+      <button type="button" className="btn" onClick={onOpen}>
+        Open
+      </button>
     </div>
   );
 }

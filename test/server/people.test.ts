@@ -156,11 +156,18 @@ describe("I lent money (spec 9)", () => {
     expect((await currentOf(cookie)).people).toEqual([]);
   });
 
-  it("an id already in use is a conflict", async () => {
+  it("sent again it is there once; its id for another amount, or by someone else, is a conflict", async () => {
     const { cookie } = await setUp();
     const b = lend();
     await send("POST", "/api/people", b, cookie);
-    expect((await send("POST", "/api/people", b, cookie)).status).toBe(409);
+    const again = await send("POST", "/api/people", b, cookie);
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual({ ok: true, already: true });
+    expect((await currentOf(cookie)).people).toHaveLength(1);
+    const other = { ...b, amountMinor: b.amountMinor + 100 };
+    expect((await send("POST", "/api/people", other, cookie)).status).toBe(409);
+    const them = await signIn("demo");
+    expect((await send("POST", "/api/people", b, them.cookie)).status).toBeGreaterThanOrEqual(400);
   });
 });
 
@@ -197,6 +204,18 @@ describe("Got it back (spec 9)", () => {
     const again = { ...back, receivedOn: addDays(today(), -5) };
     expect((await send("POST", `/api/people/${b.id}/back`, again, cookie)).status).toBe(201);
     expect((await currentOf(cookie)).people[0]?.backMinor).toBe(300_000);
+  });
+
+  it("all of it sent again is there once; its id for another amount is refused", async () => {
+    const { cookie } = await setUp();
+    const b = lend();
+    await send("POST", "/api/people", b, cookie);
+    const back = { id: id(), amountMinor: b.amountMinor, toSavingsMinor: 0 };
+    const post = (body: object) => send("POST", `/api/people/${b.id}/back`, body, cookie);
+    expect((await post(back)).status).toBe(201);
+    expect(await (await post(back)).json()).toEqual({ ok: true, already: true });
+    expect((await post({ ...back, amountMinor: back.amountMinor - 1 })).status).toBeGreaterThanOrEqual(400);
+    expect((await currentOf(cookie)).people[0]?.backMinor ?? b.amountMinor).toBe(b.amountMinor);
   });
 
   it("only on money lent", async () => {

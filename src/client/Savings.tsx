@@ -183,8 +183,8 @@ export function savingsActions({ done }: Toaster) {
       currency: string,
       placeId: string | null = null,
       fromGoal: FromGoal | null = null,
+      id = newId(),
     ) => {
-      const id = newId();
       return addMove(id, kind, amountMinor, currency, placeId, fromGoal).then((ok) =>
         done(ok, {
           text:
@@ -235,8 +235,8 @@ export function savingsActions({ done }: Toaster) {
       receivedOn?: string,
       /** The money counted already that this income is (SAB-129): that much of it goes. */
       counted: IncomeRow[] = [],
+      id = newId(),
     ) => {
-      const id = newId();
       const taken = takeFromCounted(counted, amountMinor);
       return addIncome(
         id,

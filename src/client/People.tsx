@@ -64,13 +64,13 @@ export interface PersonDraft {
   backBy?: string | null;
 }
 
-const add = (id: string, d: PersonDraft) =>
+const add = (id: string, d: PersonDraft, incomeId = newId()) =>
   ok(
     api.api.people.$post({
       json: {
         id,
         ...d,
-        incomeId: d.direction === "borrowed" ? newId() : undefined,
+        incomeId: d.direction === "borrowed" ? incomeId : undefined,
         payback: d.payback ? { id: newId(), ...d.payback } : null,
       },
     }),
@@ -135,9 +135,9 @@ const settle = (id: string, settled: boolean) =>
 /** Lend, borrow, Got it back, add a payback, Settled and delete; each success shows a toast with Undo. */
 export function peopleActions({ done }: Toaster) {
   return {
-    add: (d: PersonDraft) => {
-      const id = newId();
-      return add(id, d).then((ok) =>
+    /** `id` and `incomeId` made earlier (a Tell it card, SAB-189): saved twice, it is there once. */
+    add: (d: PersonDraft, id = newId(), incomeId = newId()) => {
+      return add(id, d, incomeId).then((ok) =>
         done(ok, {
           text:
             d.direction === "lent"
@@ -176,8 +176,8 @@ export function peopleActions({ done }: Toaster) {
       toSavingsMinor: number,
       placeId: string | null = null,
       keep: (Keep & { name: string }) | null = null,
+      id = newId(),
     ) => {
-      const id = newId();
       const kept = keep ? { commitmentId: keep.commitmentId, minor: keep.minor } : null;
       return addBack(p.id, id, amountMinor, toSavingsMinor, placeId, kept).then((ok) =>
         done(ok, {

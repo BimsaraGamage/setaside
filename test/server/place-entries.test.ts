@@ -269,6 +269,9 @@ describe("place balances follow entries (ticket SAB-51)", () => {
     // Saved once.
     const again = { id: m.id, fromPlaceId: bank, toPlaceId: hand, amountMinor: 1 };
     expect((await send("POST", "/api/places/moves", again, cookie)).status).toBe(409);
+    const same = await send("POST", "/api/places/moves", { ...again, amountMinor: 500_000 }, cookie);
+    expect(await same.json()).toEqual({ ok: true, already: true });
+    expect(await balances()).toEqual({ Bank: 4_300_000, "In hand": 1_700_000 });
 
     expect((await send("DELETE", `/api/places/moves/${m.id}`, undefined, cookie)).status).toBe(200);
     expect(await balances()).toEqual({ Bank: 4_800_000, "In hand": 1_200_000 });

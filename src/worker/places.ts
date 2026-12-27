@@ -6,6 +6,7 @@ import { checkPlace, checkPlaceMove, isAlertBelow, isPlaceBalance, PLACES_MAX } 
 import { current } from "./current";
 import { place, placeCheck, placeMove } from "./db/schema";
 import { json } from "./json";
+import { sentAgain } from "./sent-again";
 import type { SignedIn } from "./user-check";
 
 const name = z.string().transform((n) => n.trim());
@@ -198,7 +199,12 @@ export const places = new Hono<SignedIn>()
       await db.insert(placeMove).values({ ...b, userId });
     } catch {
       // The id is already in use.
-      return c.json({ error: "conflict" as const }, 409);
+      return sentAgain(
+        c,
+        db.query.placeMove.findFirst({ where: and(mine(placeMove), eq(placeMove.id, b.id)) }),
+        (m) =>
+          m.fromPlaceId === b.fromPlaceId && m.toPlaceId === b.toPlaceId && m.amountMinor === b.amountMinor,
+      );
     }
     return c.json({ ok: true as const }, 201);
   })

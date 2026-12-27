@@ -91,11 +91,12 @@ describe("pots (item 7, spec 4)", () => {
     expect(await res.json()).toEqual({ error: "invalid", problems: ["name", "amount"] });
   });
 
-  it("refuses an id already in use", async () => {
+  it("sent again it is there once; its id for another pot is refused", async () => {
     const { cookie } = await setUp();
     const p = newPot();
     await send("POST", "/api/pots", p, cookie);
-    expect((await send("POST", "/api/pots", p, cookie)).status).toBe(409);
+    expect((await send("POST", "/api/pots", p, cookie)).status).toBe(200);
+    expect((await send("POST", "/api/pots", { ...p, name: "Another" }, cookie)).status).toBe(409);
   });
 
   it("renames, changes the usual amount and this cycle's amount", async () => {

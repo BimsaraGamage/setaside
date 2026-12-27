@@ -184,6 +184,10 @@ self.addEventListener("push", (event) => {
   // A bank message to add (SAB-119) gets its own notification with Add and Skip; a tap opens it to
   // change. Phones that show no buttons (iPhone) open it on a tap, where the same three choices are.
   const ask = message.ask;
+  if (message.tag?.startsWith("told-")) {
+    event.waitUntil(showTold(message));
+    return;
+  }
   event.waitUntil(
     self.registration.showNotification(message.title, {
       body: message.body,
@@ -202,6 +206,25 @@ self.addEventListener("push", (event) => {
     }),
   );
 });
+
+/**
+ * The laptop's answer to Tell it (SAB-189). With the app on the screen it shows there by itself: the alert is
+ * then silent and goes at once (a push must always show one).
+ */
+async function showTold({ title, body, url, tag }) {
+  const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const seen = open.some((c) => c.visibilityState === "visible");
+  const icon = "/icon-192.png";
+  await self.registration.showNotification(title, {
+    body,
+    icon,
+    badge: icon,
+    tag,
+    data: { url },
+    silent: seen,
+  });
+  if (seen) for (const n of await self.registration.getNotifications({ tag })) n.close();
+}
 
 /** Add or Skip pressed on a bank message (SAB-119): sent straight from here, with his sign-in cookie. */
 async function answerAsk(action, ask, url) {

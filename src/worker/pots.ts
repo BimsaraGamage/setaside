@@ -5,6 +5,7 @@ import { checkPot } from "../money";
 import { current } from "./current";
 import { pot, potAllocation, spend } from "./db/schema";
 import { json } from "./json";
+import { sentAgain } from "./sent-again";
 import type { SignedIn } from "./user-check";
 
 const name = z.string().transform((n) => n.trim());
@@ -39,7 +40,7 @@ const changePot = z
  */
 export const pots = new Hono<SignedIn>()
   .post("/pots", json(newPot), async (c) => {
-    const { db, userId } = c.var;
+    const { db, mine, userId } = c.var;
     const { allocationId, amountMinor, ...b } = c.req.valid("json");
     const now = await current(c);
     if (!now) return c.json({ error: "not_set_up" as const }, 404);
@@ -55,7 +56,13 @@ export const pots = new Hono<SignedIn>()
       ]);
     } catch {
       // An id is already in use.
-      return c.json({ error: "conflict" as const }, 409);
+      return sentAgain(
+        c,
+        db.query.pot
+          .findFirst({ where: and(mine(pot), eq(pot.id, b.id)) })
+          .then((p) => p && { ...p, amountMinor: p.usualAmountMinor }),
+        (p) => p.name === row.name && p.currency === row.currency && p.amountMinor === row.usualAmountMinor,
+      );
     }
     return c.json({ ok: true as const, cycleId: now.cycle.id }, 201);
   })
