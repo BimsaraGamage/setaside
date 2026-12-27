@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.90](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.89...setaside-v0.1.90) (2026-12-27)
+
+
+### Bug Fixes
+
+* **app:** Tell it no longer takes a request with no amount for a spend ([#315](https://github.com/BimsaraGamage/setaside/issues/315)) ([087a574](https://github.com/BimsaraGamage/setaside/commit/087a5740280cad553d1ffc02870cd8c5f92421fe))
+
 ## [0.1.89](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.88...setaside-v0.1.89) (2026-12-27)
 
 
