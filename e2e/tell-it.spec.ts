@@ -134,3 +134,65 @@ test("tell it a pot: a new one, then add to it this cycle", async ({ page }) => 
     "Rs 5,000 left of Rs 5,000",
   );
 });
+
+// SAB-182/184: two things in one line are a card each; "change ... to ..." finds the spend and changes only
+// its amount, with the amount it was on the card.
+test("tell it two spends in one line, then a new amount for one", async ({ page }) => {
+  await signInFreshToToday(page);
+  const tell = page.getByRole("dialog", { name: "Tell it" });
+  const say = async (text: string) => {
+    await page.getByRole("button", { name: "Add a spend" }).click();
+    await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Tell it" }).click();
+    await tell.getByLabel("What happened").fill(text);
+    await tell.getByRole("button", { name: "Read it" }).click();
+  };
+
+  await say("add bus money 60 for north bus and 680 for hill bus to setaside");
+  await expect(tell.getByText("Rs 60", { exact: true })).toBeVisible();
+  await expect(tell.getByText("Rs 680", { exact: true })).toBeVisible();
+  await tell.getByRole("button", { name: "Save" }).first().click();
+  await expect(tell.getByRole("button", { name: "Save" })).toHaveCount(1);
+  await tell.getByRole("button", { name: "Save" }).click();
+  await expect(tell).toBeHidden();
+
+  await say("change hill bus to 700");
+  const card = tell.getByLabel(/^Change · .*hill bus/i);
+  await expect(card).toContainText("Rs 700");
+  await expect(card).toContainText("Was Rs 680");
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(tell).toBeHidden();
+
+  await page.goto("/#Spends");
+  await expect(page.getByText(/hill bus/i).first()).toBeVisible();
+  await expect(page.locator("main")).toContainText("700");
+  await expect(page.locator("main")).not.toContainText("680");
+});
+
+// SAB-183: borrowed with the day to give it back, then paid back in the same plain words.
+test("tell it money borrowed with a due day, then that it is paid back", async ({ page }) => {
+  await signInFreshToToday(page);
+  const tell = page.getByRole("dialog", { name: "Tell it" });
+  const say = async (text: string) => {
+    await page.getByRole("button", { name: "Add a spend" }).click();
+    await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Tell it" }).click();
+    await tell.getByLabel("What happened").fill(text);
+    await tell.getByRole("button", { name: "Read it" }).click();
+  };
+
+  await say("i borrow 5000 from Felix today is deadline to purse");
+  const borrowed = tell.getByLabel("Borrowed from Felix");
+  await expect(borrowed).toContainText("Rs 5,000");
+  await expect(borrowed).toContainText("Pay back today");
+  await borrowed.getByRole("button", { name: "Save" }).click();
+  await expect(tell).toBeHidden();
+
+  await say("i paid back Felix");
+  const back = tell.getByLabel("Pay back · Felix");
+  await expect(back).toContainText("Rs 5,000 ?");
+  await back.getByRole("button", { name: "Save" }).click();
+  await expect(tell).toBeHidden();
+
+  // Paid: nothing is left to pay back, so the same words now point to People.
+  await say("i paid back Felix");
+  await expect(tell.getByRole("link", { name: "Open People" })).toBeVisible();
+});

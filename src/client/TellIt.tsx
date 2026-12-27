@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import {
+  addDays,
   formatMoney,
   notEnteredIncomes,
   paymentCovers,
@@ -13,7 +14,7 @@ import {
 } from "../money";
 import { api } from "./api";
 import type { CommitmentActions } from "./commitment-actions";
-import type { Ready } from "./data";
+import type { Ready, Spend } from "./data";
 import { restMinor } from "./FromGoal";
 import { newId } from "./id";
 import { lastPlace } from "./last-place";
@@ -23,7 +24,7 @@ import type { PlaceActions } from "./Places";
 import type { PotActions } from "./pot-actions";
 import type { SavingsActions } from "./Savings";
 import { dayName, toText } from "./SpendSheet";
-import type { SpendActions, SpendDraft } from "./spend-actions";
+import { draftOf, type SpendActions, type SpendDraft } from "./spend-actions";
 import { trail } from "./trail";
 
 /**
@@ -65,6 +66,7 @@ export type SpendPrefill = Partial<
 export function namesOf(data: Ready, today: string): TellNames {
   const own = <T extends { id: string; name: string; currency: string; archived: boolean }>(l: T[]) =>
     l.filter((x) => !x.archived).map(({ id, name, currency }) => ({ id, name, currency }));
+  const personOf = (id: string | null) => data.people.find((p) => p.id === id);
   return {
     today,
     cycleStartedOn: data.cycle.startedOn,
@@ -79,8 +81,37 @@ export function namesOf(data: Ready, today: string): TellNames {
     bills: data.commitments
       .filter((c) => c.state === "open" && ["bill", "card_bill", "plan_payment"].includes(c.kind))
       .map((c) => ({ id: c.id, name: c.name, currency: c.currency, cardId: c.cardId })),
+    owed: data.people
+      .filter((p) => p.direction === "borrowed" && p.settledOn === null)
+      .map((p) => ({ id: p.id, name: p.personName, currency: p.currency })),
+    paybacks: data.commitments.flatMap((c) => {
+      const who = c.kind === "person_payback" && c.state === "open" && personOf(c.personDebtId);
+      return who
+        ? [
+            {
+              id: c.id,
+              name: who.personName,
+              currency: c.currency,
+              dueOn: c.dueOn,
+              leftMinor: stillToPayMinor(c),
+            },
+          ]
+        : [];
+    }),
+    spends: [...data.spends]
+      .sort((a, b) => `${b.spentOn} ${b.spentAt ?? ""}`.localeCompare(`${a.spentOn} ${a.spentAt ?? ""}`))
+      .flatMap((s) =>
+        // A split's share changes on its split bill.
+        s.note && !s.splitId
+          ? [{ id: s.id, name: s.note, currency: s.currency, amountMinor: s.amountMinor, on: s.spentOn }]
+          : [],
+      ),
   };
 }
+
+/** "today", "tomorrow", or the date. */
+const dueName = (day: string, today: string) =>
+  day === today ? "today" : day === addDays(today, 1) ? "tomorrow" : dayName(day, today);
 
 /** Things a sentence can't do yet (SAB-120): where each is done instead. */
 const CANT: Record<TellCant, { text: string; href: string; link: string }> = {
@@ -91,7 +122,16 @@ const CANT: Record<TellCant, { text: string; href: string; link: string }> = {
     link: "Open Move savings",
   },
   dollars: { text: "Changing money has its own page.", href: "#ChangeDollars", link: "Open Change money" },
-  edit: { text: "To change or delete an entry, tap it in its list.", href: "#Spends", link: "Open Spends" },
+  edit: {
+    text: "To change or delete an entry, tap it in its list.",
+    href: "#Spends",
+    link: "Open Spends",
+  },
+  payback: {
+    text: "No pay back is set aside for them this cycle. Add it on their page, then pay it.",
+    href: "#People",
+    link: "Open People",
+  },
 };
 
 type Read =
@@ -116,6 +156,7 @@ export function TellIt({
   places,
   pots,
   onSpendForm,
+  onSpend,
   onClose,
 }: {
   data: Ready;
@@ -128,6 +169,8 @@ export function TellIt({
   pots: PotActions;
   /** Opens the spend sheet with these fields (Change, or the form when nothing could be read). */
   onSpendForm: (p: SpendPrefill) => void;
+  /** Opens a spend entered already (Change on a new amount). */
+  onSpend: (s: Spend) => void;
   onClose: () => void;
 }) {
   const [text, setText] = useState("");
@@ -143,6 +186,7 @@ export function TellIt({
     reportTellMiss(text, what);
   };
   const names = namesOf(data, today);
+  const spendOf = (id: string) => data.spends.find((s) => s.id === id);
   const nameOf = (list: { id: string; name: string }[], id: string | null) =>
     list.find((x) => x.id === id)?.name;
 
@@ -154,7 +198,8 @@ export function TellIt({
     const r = readTold(text, names);
     if ("entries" in r) return setRead({ state: "cards", entries: r.entries });
     if ("cant" in r) {
-      report(`couldn't do this from a sentence (${r.cant})`);
+      // A pay back to add first is no gap in the reading.
+      if (r.cant !== "payback") report(`couldn't do this from a sentence (${r.cant})`);
       return setRead({ state: "cant", cant: r.cant });
     }
     report("couldn't read this");
@@ -190,7 +235,7 @@ export function TellIt({
           spendingCurrency: data.settings.spendingCurrency,
           countingRate: data.settings.countingRate,
         });
-        const placeId = e.placeId ?? (c.cardId ? lastPlace(data.places, e.currency) : null);
+        const placeId = e.placeId ?? (c.cardId || c.personDebtId ? lastPlace(data.places, e.currency) : null);
         return commitments.pay(
           c,
           newId(),
@@ -217,7 +262,8 @@ export function TellIt({
           currency: e.currency,
           amountMinor: minor,
           toSavingsMinor: 0,
-          payback: null,
+          payback: e.kind === "borrowed" && e.dueOn ? { plannedMinor: minor, dueOn: e.dueOn } : null,
+          backBy: e.kind === "lent" ? (e.dueOn ?? null) : undefined,
           placeId: e.placeId ?? lastPlace(data.places, e.currency, e.kind === "lent" ? "out" : "in"),
         });
       case "move": {
@@ -249,6 +295,11 @@ export function TellIt({
       }
       case "savings":
         return savings.move(e.direction, minor, e.currency, e.placeId);
+      case "edit": {
+        const old = spendOf(e.spendId);
+        if (!old) return false;
+        return spends.change(old, old.currency, { ...draftOf(old), amountMinor: minor });
+      }
     }
   };
 
@@ -284,6 +335,14 @@ export function TellIt({
         placeId: e.placeId ?? undefined,
         oneOff: e.oneOff,
       });
+    // Which spend was meant: open it, or the list when several fit.
+    if (e.kind === "edit") {
+      const old = spendOf(e.spendId);
+      onClose();
+      if (old && e.more === 0) onSpend(old);
+      else location.hash = "#Spends";
+      return;
+    }
     onClose();
     location.hash =
       e.kind === "pot"
@@ -304,6 +363,13 @@ export function TellIt({
   };
 
   const unsure = (e: Told, field: string) => (e.unsure.includes(field) ? " ?" : "");
+  /** The day to give it back (SAB-183): borrowed, that much is set aside for it; "?" when no day was read. */
+  const giveBack = (e: Extract<Told, { kind: "lent" | "borrowed" }>) =>
+    e.dueOn
+      ? [`${e.kind === "borrowed" ? "Pay back" : "Back by"} ${dueName(e.dueOn, today)}`]
+      : e.unsure.includes("dueOn")
+        ? ["Day to give it back not read ?"]
+        : [];
   const lines = (e: Told): { title: string; detail: string[] } => {
     const amount = e.amountMinor === null ? "No amount yet" : formatMoney(e.amountMinor, e.currency);
     const day = `${dayName(e.on, today)}${unsure(e, "on")}`;
@@ -316,18 +382,41 @@ export function TellIt({
           detail: [
             amount,
             day,
-            card ? `On ${card}${unsure(e, "cardId")}` : place ? `From ${place}` : "From your usual place",
+            card
+              ? `On ${card}${unsure(e, "cardId")}`
+              : place
+                ? `From ${place}${unsure(e, "placeId")}`
+                : `From your usual place${unsure(e, "placeId")}`,
             ...(e.note ? [e.note] : []),
             ...(e.oneOff ? ["One-off"] : []),
             ...(e.amountMinor === null ? ["Saved as a spend to finish"] : []),
           ],
         };
       }
-      case "payment":
+      case "payment": {
+        const back = names.paybacks?.find((p) => p.id === e.commitmentId);
         return {
-          title: `Payment · ${nameOf(names.bills, e.commitmentId) ?? "?"}`,
-          detail: [amount, day, ...(place ? [`From ${place}`] : [])],
+          title: back ? `Pay back · ${back.name}` : `Payment · ${nameOf(names.bills, e.commitmentId) ?? "?"}`,
+          detail: [
+            `${amount}${unsure(e, "amountMinor")}`,
+            day,
+            ...(place ? [`From ${place}`] : back ? ["From your usual place"] : []),
+            ...(back && e.unsure.includes("amountMinor") ? ["All that is left to pay back"] : []),
+          ],
         };
+      }
+      case "edit": {
+        const old = spendOf(e.spendId);
+        return {
+          title: `Change · ${old?.note ?? "?"}${unsure(e, "spendId")}`,
+          detail: [
+            amount,
+            `Was ${formatMoney(old?.amountMinor ?? 0, e.currency)}`,
+            day,
+            ...(e.more ? [`${e.more} more fit${e.more === 1 ? "s" : ""}: this is the newest`] : []),
+          ],
+        };
+      }
       case "income":
         return {
           title: `Extra income${unsure(e, "kind")}`,
@@ -341,12 +430,12 @@ export function TellIt({
       case "lent":
         return {
           title: `Lent to ${e.personName}`,
-          detail: [amount, "Today", ...(place ? [`From ${place}`] : [])],
+          detail: [amount, "Today", ...(place ? [`From ${place}`] : []), ...giveBack(e)],
         };
       case "borrowed":
         return {
           title: `Borrowed from ${e.personName}`,
-          detail: [amount, "Today", ...(place ? [`Into ${place}`] : [])],
+          detail: [amount, "Today", ...(place ? [`Into ${place}`] : []), ...giveBack(e)],
         };
       case "pot": {
         const was = data.pots.find((x) => x.id === e.potId)?.amountMinor ?? null;
@@ -435,8 +524,9 @@ export function TellIt({
           }
         >
           <p className="tiny">
-            One thing a line. Spends, bill payments, extra income, money lent, borrowed or got back, pots
-            ("8000 for fuel this month"), moves between your places, savings. Or paste a bank message.
+            Spends, bill payments, extra income, money lent, borrowed, got back or paid back, pots ("8000 for
+            fuel this month"), moves between your places, savings, a new amount ("change lunch to 950"). Or
+            paste a bank message.
           </p>
           {read.state !== "cards" && (
             <button type="button" className="btn pri grow" disabled={!text.trim()} onClick={readIt}>
@@ -447,8 +537,11 @@ export function TellIt({
 
         {read.state === "cant" && (
           <div className="card" role="status">
-            <p>I can't do that from a sentence yet. {CANT[read.cant].text}</p>
-            <p className="tiny mute">Sent to be fixed: see Your feedback.</p>
+            <p>
+              {read.cant !== "payback" && "I can't do that from a sentence yet. "}
+              {CANT[read.cant].text}
+            </p>
+            {read.cant !== "payback" && <p className="tiny mute">Sent to be fixed: see Your feedback.</p>}
             <a className="btn link" href={CANT[read.cant].href} onClick={onClose}>
               {CANT[read.cant].link}
             </a>

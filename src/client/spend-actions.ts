@@ -10,7 +10,7 @@ const change = async (id: string, d: Partial<SpendDraft>) =>
 const remove = async (id: string) =>
   (await api.api.spends[":id"].$delete({ param: { id } }).catch(() => null))?.ok ?? false;
 
-const draftOf = (s: Spend): SpendDraft => ({
+export const draftOf = (s: Spend): SpendDraft => ({
   spentOn: s.spentOn,
   spentAt: s.spentAt ?? null,
   amountMinor: s.amountMinor,
