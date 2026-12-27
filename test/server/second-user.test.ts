@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { app, buildHeader, PUBLIC_ROUTES } from "../../src/worker";
 import { agentCheck } from "../../src/worker/agent-check";
 import { lentOnly } from "../../src/worker/agent-keys";
+import { hasHelper, helperCheck } from "../../src/worker/helper-check";
 import { userCheck } from "../../src/worker/user-check";
 import { call, ownedTables, seedEveryTable, signIn } from "./helpers";
 
@@ -31,6 +32,19 @@ type Probe = (owner: Owner) => { path: string; init?: RequestInit };
 const OWNER_ENDPOINT = "https://fcm.googleapis.com/fcm/send/owner-device";
 
 const firstRow = (o: Owner, table: string) => o.rows[table]?.[0]?.id ?? "missing";
+
+/** What goes along with an ask for the laptop helper, with no names in it. */
+const NO_NAMES = {
+  today: "2026-11-12",
+  cycle: { startedOn: "2026-10-25", endsOn: "2026-11-25" },
+  spendingCurrency: "LKR",
+  places: [],
+  cards: [],
+  pots: [],
+  people: [],
+  openBills: [],
+  recent: [],
+};
 
 const probes: Record<string, Probe> = {
   "GET /api/me": () => ({ path: "/api/me" }),
@@ -574,6 +588,33 @@ const probes: Record<string, Probe> = {
     path: "/api/bank-share",
     init: { body: JSON.stringify({ text: "Purchase at TEA HUT for LKR 1.00" }) },
   }),
+  // The laptop helper (ADR 0009): the second user has a helper key too (below), so the routes really run.
+  "GET /api/helper-asks": () => ({ path: "/api/helper-asks" }),
+  "POST /api/helper-asks": (o) => ({
+    path: "/api/helper-asks",
+    init: { body: JSON.stringify({ id: firstRow(o, "helper_ask"), text: "x", data: NO_NAMES }) },
+  }),
+  "POST /api/helper-asks/:id/rounds": (o) => ({
+    path: `/api/helper-asks/${firstRow(o, "helper_ask")}/rounds`,
+    init: { body: JSON.stringify({ round: 1, kind: "correction", words: "x", data: NO_NAMES }) },
+  }),
+  "POST /api/helper-asks/:id/saved": (o) => ({
+    path: `/api/helper-asks/${firstRow(o, "helper_ask")}/saved`,
+    init: { body: JSON.stringify({ ids: [firstRow(o, "helper_ask")] }) },
+  }),
+  "DELETE /api/helper-asks/:id": (o) => ({ path: `/api/helper-asks/${firstRow(o, "helper_ask")}` }),
+  // The laptop's part takes only a helper key, never a session. Another account's key: helper-asks.test.ts.
+  "POST /api/helper/take": () => ({ path: "/api/helper/take" }),
+  "POST /api/helper/asks/:id/answer": (o) => ({
+    path: `/api/helper/asks/${firstRow(o, "helper_ask")}/answer`,
+    init: {
+      body: JSON.stringify({ claim: crypto.randomUUID(), round: 0, answer: { kind: "form" } }),
+    },
+  }),
+  "POST /api/helper/seen": () => ({
+    path: "/api/helper/seen",
+    init: { body: JSON.stringify({ waitsUntil: null }) },
+  }),
   // Must stay last: it really deletes the second user's own account (aimed at the
   // first user's id, which the route ignores), and the first user's rows must stay.
   "POST /api/account/delete": (o) => ({
@@ -606,6 +647,8 @@ function appRoutes(): string[] {
         r.handler !== userCheck &&
         r.handler !== agentCheck &&
         r.handler !== lentOnly &&
+        r.handler !== helperCheck &&
+        r.handler !== hasHelper &&
         r.handler !== buildHeader,
     )
     .map((r) => `${r.method} ${r.path}`);
@@ -628,6 +671,11 @@ describe("second user is refused", () => {
     }
     owner = { id: first.id, email: first.email, rows };
     second = await signIn("second");
+    await env.DB.prepare(
+      "insert into helper_key (id, user_id, key_hash, created_at, updated_at) values (?, ?, ?, 0, 0) on conflict (user_id) do nothing",
+    )
+      .bind(crypto.randomUUID(), second.id, crypto.randomUUID())
+      .run();
   });
 
   it("finds the private routes", () => {

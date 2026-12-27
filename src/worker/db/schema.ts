@@ -1002,3 +1002,61 @@ export const dayEvent = sqliteTable(
     index("day_event_user_day_idx").on(t.userId, t.day),
   ],
 );
+
+/**
+ * The laptop helper's key (SAB-187, ADR 0009): one per account, made with `npm run helper-key`, never in the
+ * app. An account without one has no helper: every helper route is 404. Only its SHA-256 is kept.
+ */
+export const helperKey = sqliteTable("helper_key", {
+  id: text("id").primaryKey(),
+  userId: ownerColumn().unique(),
+  /** SHA-256 of the whole key, hex. A secret: never in Download my data. */
+  keyHash: text("key_hash").notNull().unique(),
+  /** When the helper last called, to the minute. */
+  lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }),
+  /** Its Claude usage is used up until then; null when it is reading. */
+  waitsUntil: integer("waits_until", { mode: "timestamp_ms" }),
+  ...appTimestamps,
+});
+
+/**
+ * A sentence for the laptop helper to read (SAB-187, ADR 0009). It can go round again: his answer to a question,
+ * or what was wrong. Once everything is saved, or it is removed, the words and names are cleared; the row stays
+ * at most 7 days, for the daily limit only.
+ */
+export const helperAsk = sqliteTable(
+  "helper_ask",
+  {
+    id: text("id").primaryKey(),
+    userId: ownerColumn(),
+    state: text("state", { enum: ["waiting", "reading", "answered", "failed", "closed"] }).notNull(),
+    /** The user's first words. */
+    text: text("text"),
+    /** JSON: the names, open bills, people and recent entries the reading needs, from the phone. */
+    data: text("data"),
+    /** JSON: the later rounds, `[{kind, question, words, at}]`, at most three. */
+    rounds: text("rounds").notNull().default("[]"),
+    /** JSON: the last answer, readable until the next one comes. Its cards are in `cards`. */
+    answer: text("answer"),
+    /** The round `answer` read; 0 is the first words. */
+    answerRound: integer("answer_round"),
+    /** JSON: the cards last offered, each with the id it is saved under. */
+    cards: text("cards").notNull().default("[]"),
+    /** JSON: the cards saved so far, from any round, so a later reading does not offer them again. */
+    saved: text("saved").notNull().default("[]"),
+    /** JSON: when each reading was asked for (ms), for the daily limit. */
+    reads: text("reads").notNull(),
+    /** Times the helper took this reading; past the limit it counts as failed. */
+    tries: integer("tries").notNull().default(0),
+    /** Who holds it: a new random value each time it is taken. */
+    claim: text("claim"),
+    claimedAt: integer("claimed_at", { mode: "timestamp_ms" }),
+    /** When it was last sent to be read. */
+    askedAt: integer("asked_at", { mode: "timestamp_ms" }).notNull(),
+    ...appTimestamps,
+  },
+  (t) => [
+    index("helper_ask_user_state_idx").on(t.userId, t.state, t.askedAt),
+    index("helper_ask_asked_at_idx").on(t.askedAt),
+  ],
+);

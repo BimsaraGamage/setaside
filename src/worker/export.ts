@@ -14,11 +14,13 @@ const LOGIN_TABLES = new Set(["user", "session", "account", "passkey", "verifica
 
 /**
  * Columns left out of the file besides `userId`: secrets. The push endpoint is a secret URL;
- * an agent key's hash is left out too (ADR 0005).
+ * an agent key's hash is left out too (ADR 0005), and so are the helper's and its claims (ADR 0009).
  */
 const SECRET_COLUMNS: Record<string, string[]> = {
   push_subscription: ["endpoint", "p256dh", "auth"],
   agent_key: ["keyHash"],
+  helper_key: ["keyHash"],
+  helper_ask: ["claim"],
 };
 
 /** Pictures sent with feedback (ticket SAB-55): not in the file, only whether one is kept (`screenshotKept`). */
