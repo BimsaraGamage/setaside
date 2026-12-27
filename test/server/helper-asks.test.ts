@@ -1,7 +1,13 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hashKey } from "../../src/worker/agent-check";
-import { answerMessage, ASK_KEPT_MS, CLAIM_MS, clearOldAsks, MAX_READS_A_DAY } from "../../src/worker/helper-asks";
+import {
+  ASK_KEPT_MS,
+  answerMessage,
+  CLAIM_MS,
+  clearOldAsks,
+  MAX_READS_A_DAY,
+} from "../../src/worker/helper-asks";
 import { call, signIn } from "./helpers";
 import { RFC } from "./push-phone";
 
@@ -358,6 +364,52 @@ describe("round again", () => {
       saved: [second],
     });
     expect((await me.list()).asks[0]?.roundsLeft).toBe(2);
+  });
+});
+
+describe("filed as feedback by itself", () => {
+  const filed = (id: string) =>
+    env.DB.prepare("select user_id as userId, text from feedback where id = ?").bind(id).all<{
+      userId: string;
+      text: string;
+    }>();
+
+  it("what can't be done yet and what could not be read, digits hidden", async () => {
+    const u = await setUp();
+    const id = await u.ask("split my 4,500 internet bill in 3");
+    const t = (await u.take())!;
+    const answer = { kind: "cant", say: "Setaside can't split a bill into 3 parts yet." };
+    expect((await u.laptop(`/asks/${id}/answer`, { claim: t.claim, round: 0, answer })).status).toBe(200);
+    expect((await filed(id)).results).toEqual([
+      {
+        userId: u.id,
+        text: `Tell it: can't do this yet\n"split my 9,999 internet bill in 9"\n"Setaside can't split a bill into 9 parts yet."`,
+      },
+    ]);
+    const form = await u.ask("blah 12");
+    const f = (await u.take())!;
+    await u.laptop(`/asks/${form}/answer`, { claim: f.claim, round: 0, answer: { kind: "form" } });
+    expect((await filed(form)).results[0]?.text).toBe(`Tell it: your laptop couldn't read this\n"blah 99"`);
+  });
+
+  it("a misread once per ask, however often it is corrected; one read right not at all", async () => {
+    const u = await setUp();
+    const id = await u.ask("fuel 1500");
+    const read = async (round: number) => {
+      const t = (await u.take())!;
+      await u.laptop(`/asks/${id}/answer`, { claim: t.claim, round, answer: cardsAnswer });
+    };
+    await read(0);
+    expect((await filed(id)).results).toEqual([]);
+    const wrong = (round: number, words: string) =>
+      u.phone("POST", `/${id}/rounds`, { round, kind: "correction", words, data });
+    expect((await wrong(1, "it was 1200")).status).toBe(200);
+    await read(1);
+    expect((await wrong(2, "no, food")).status).toBe(200);
+    const { results } = await filed(id);
+    expect(results.map((r) => r.text)).toEqual([
+      `Tell it: your laptop read this wrong\n"fuel 9999"\n"it was 9999"`,
+    ]);
   });
 });
 

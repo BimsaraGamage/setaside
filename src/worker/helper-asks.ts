@@ -1,6 +1,8 @@
+import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import * as z from "zod";
+import { feedback } from "./db/schema";
 import { type Helper, hasHelper } from "./helper-check";
 import { json } from "./json";
 import { pushToDevices } from "./push/to-devices";
@@ -198,6 +200,23 @@ export function answerMessage(askId: string, kind: "cards" | "question" | "cant"
   return { title: "Tell it", body, url: `/?told=${askId}`, tag: `told-${askId}` };
 }
 
+/**
+ * What the laptop could not do, or read wrong, goes in as feedback (as Tell it's own misses do), so it is built or
+ * fixed. Once per ask: the feedback has the ask's id. Digits go in as 9. Best effort: the ask never waits on it.
+ */
+async function fileMiss(d1: D1Database, userId: string, askId: string, what: string, words: string[]) {
+  const now = Date.now();
+  const text = [`Tell it: ${what}`, ...words.map((w) => `"${w.slice(0, 1000)}"`)]
+    .join("\n")
+    .replace(/\p{Nd}/gu, "9");
+  const context = JSON.stringify({ from: "tell-it", helper: true, sentAt: new Date(now).toISOString() });
+  await drizzle(d1)
+    .insert(feedback)
+    .values({ id: askId, userId, kind: "problem", text, context, trail: "[]" })
+    .onConflictDoNothing()
+    .catch(() => null);
+}
+
 /** Readings the user ?1 asked for after ?2. */
 const READS = `(select count(*) from helper_ask h, json_each(h.reads) r where h.user_id = ?1 and r.value > ?2)`;
 /** The state as the phone sees it: a reading taken too often, and never answered, has failed. ?3 is now - CLAIM_MS. */
@@ -287,7 +306,10 @@ export const helperAsks = new Hono<SignedIn>()
         now,
       )
       .first();
-    if (made) return c.json({ ok: true as const }, 201);
+    if (made) {
+      if (misread) await fileMiss(d1, userId, askId, "read this wrong", [text, misread.words]);
+      return c.json({ ok: true as const }, 201);
+    }
     const had = await d1
       .prepare("select user_id as userId from helper_ask where id = ?1")
       .bind(askId)
@@ -306,11 +328,11 @@ export const helperAsks = new Hono<SignedIn>()
     const now = Date.now();
     const ask = await d1
       .prepare(
-        `select ${STATE} as state, rounds, answer, cards from helper_ask
+        `select ${STATE} as state, text, rounds, answer, cards from helper_ask
           where user_id = ?1 and id = ?2 and state <> 'closed' and asked_at > ?4`,
       )
       .bind(userId, askId, now - CLAIM_MS, now - ASK_KEPT_MS)
-      .first<Pick<AskRow, "state" | "rounds" | "answer" | "cards">>();
+      .first<Pick<AskRow, "state" | "text" | "rounds" | "answer" | "cards">>();
     if (!ask) return c.json({ error: "not_found" as const }, 404);
     const rounds = list<Round>(ask.rounds);
     const last = rounds.at(-1);
@@ -338,7 +360,11 @@ export const helperAsks = new Hono<SignedIn>()
       )
       .bind(userId, now - DAY, askId, JSON.stringify(next), JSON.stringify(data), now, ask.rounds)
       .first();
-    if (sent) return c.json({ ok: true as const });
+    if (sent) {
+      if (kind === "correction")
+        await fileMiss(d1, userId, askId, "your laptop read this wrong", [ask.text, said]);
+      return c.json({ ok: true as const });
+    }
     const reads = await d1
       .prepare(`select ${READS} as n`)
       .bind(userId, now - DAY)
@@ -460,11 +486,11 @@ export const helperRoutes = new Hono<Helper>()
       const { claim, round, answer } = c.req.valid("json");
       const ask = await d1
         .prepare(
-          `select state, claim, data, rounds from helper_ask
+          `select state, claim, text, data, rounds from helper_ask
             where user_id = ?1 and id = ?2 and state <> 'closed'`,
         )
         .bind(userId, askId)
-        .first<Pick<AskRow, "state" | "claim" | "data" | "rounds">>();
+        .first<Pick<AskRow, "state" | "claim" | "text" | "data" | "rounds">>();
       if (!ask) return c.json({ error: "not_held" as const }, 409);
       const rounds = list<Round>(ask.rounds);
       if (rounds.length !== round) return c.json({ error: "old_round" as const }, 409);
@@ -500,6 +526,10 @@ export const helperRoutes = new Hono<Helper>()
         )
         .first();
       if (!done) return c.json({ error: "not_held" as const }, 409);
+      if (answer.kind === "cant")
+        await fileMiss(d1, userId, askId, "can't do this yet", [ask.text, answer.say]);
+      if (answer.kind === "form")
+        await fileMiss(d1, userId, askId, "your laptop couldn't read this", [ask.text]);
       // The answer is kept already: an alert that fails must not make the laptop send it again.
       await pushToDevices(c.env, d1, userId, answerMessage(askId, answer.kind)).catch(() => 0);
       return c.json({ ok: true as const });
