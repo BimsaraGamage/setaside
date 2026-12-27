@@ -65,6 +65,7 @@ interface Listed {
     answerRound: number | null;
     cards: { id: string; otherId: string; amountMinor: number }[];
     savedIds: string[];
+    filed: { status: string; reply: string | null } | null;
   }[];
   helper: { lastSeenAt: number | null; waitsUntil: number | null };
   readsLeft: number;
@@ -430,6 +431,23 @@ describe("filed as feedback by itself", () => {
     expect(results.map((r) => r.text)).toEqual([
       `Tell it: your laptop read this wrong\n"fuel 9999"\n"it was 9999"`,
     ]);
+  });
+
+  it("the ask says how its feedback is going; one with none says nothing", async () => {
+    const u = await setUp();
+    const id = await u.ask("split my 4,500 internet bill in 3");
+    const filedOf = async () => (await u.list()).asks.find((a) => a.id === id)?.filed;
+    expect(await filedOf()).toBeNull();
+    const t = (await u.take())!;
+    const answer = { kind: "cant", say: "Setaside can't split a bill into parts yet." };
+    await u.laptop(`/asks/${id}/answer`, { claim: t.claim, round: 0, answer });
+    expect(await filedOf()).toEqual({ status: "new", reply: null });
+    await env.DB.prepare(
+      "update feedback set status = 'planned', reply = 'Planned: split a bill' where id = ?",
+    )
+      .bind(id)
+      .run();
+    expect(await filedOf()).toEqual({ status: "planned", reply: "Planned: split a bill" });
   });
 });
 

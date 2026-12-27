@@ -166,6 +166,23 @@ describe("the Claude command lines", () => {
     }
   });
 
+  it("tell triage what each of the laptop helper's misses means and where a fix goes", () => {
+    const prompt = after(triage, "-p") ?? "";
+    // The first lines the server writes (src/worker/helper-asks.ts, fileMiss).
+    const server = readFileSync("src/worker/helper-asks.ts", "utf8");
+    for (const what of [
+      "can't do this yet",
+      "read this wrong",
+      "your laptop read this wrong",
+      "your laptop couldn't read this",
+    ]) {
+      expect(server).toContain(`"${what}"`);
+      expect(prompt).toContain(`"${what}"`);
+    }
+    expect(prompt).toContain('"helper": true');
+    expect(prompt).toContain("scripts/helper-read-core.mjs, which a build here may not change");
+  });
+
   it("give triage only reading tools and a fixed answer shape", () => {
     expect(after(triage, "--tools")).toBe("Read,Grep,Glob");
     expect(list(triage, "--allowedTools")).toEqual(["Read", "Grep", "Glob"]);
