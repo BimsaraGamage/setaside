@@ -7,6 +7,9 @@ import { signInFreshToToday } from "./helpers";
 // Journey: a screen fails while drawing (SAB-143, spec 10). It says so, the tabs still work, nothing waiting
 // to be sent is lost, and it can be reported. When the whole app fails, a plain page with Reload shows.
 
+// A request still on its way through the route when a test ends must not fail the run.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 const CURRENT = "**/api/current";
 
 /** The server's answer with parts of it changed: what a screen draws from is not what it expects. */

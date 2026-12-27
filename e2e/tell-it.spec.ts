@@ -252,3 +252,64 @@ test("tell it a spend that is in already: it says which, skips it, and can still
   await expect(tell.getByRole("button", { name: "Save", exact: true })).toHaveCount(1);
   await expect(tell).not.toContainText("Looks recorded already");
 });
+
+// SAB-194: the same for a loan, money got back and extra income. Made-up people.
+test("tell it a loan or money that came in twice: it says which, skips it, and can still add it", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  const tell = page.getByRole("dialog", { name: "Tell it" });
+  const say = async (text: string) => {
+    await page.getByRole("button", { name: "Add a spend" }).click();
+    await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Tell it" }).click();
+    await tell.getByLabel("What happened").fill(text);
+    await tell.getByRole("button", { name: "Read it" }).click();
+  };
+  const entries = async () => {
+    const now = await (await page.request.get("/api/current")).json();
+    return { people: now.people.length, incomes: now.incomes.length };
+  };
+  const before = await entries();
+
+  // The first time of each: a plain card.
+  await say("i borrow 5000 from Felix\nlent 2000 to Anna\nreceived 3000 for old phone");
+  await expect(tell.getByLabel("Borrowed from Felix")).toBeVisible();
+  await expect(tell).not.toContainText("Looks recorded already");
+  await tell.getByRole("button", { name: "Save all 3" }).click();
+  await expect(tell).toBeHidden();
+  const saved = { people: before.people + 2, incomes: before.incomes + 2 };
+  expect(await entries()).toEqual(saved);
+
+  // The same words again: each is named, and there is no Save all.
+  await say("i borrow 5000 from Felix\nlent 2000 to Anna\nreceived 3000 for old phone");
+  await expect(tell.getByLabel("Borrowed from Felix")).toContainText(
+    "Looks recorded already: Felix, Rs 5,000, today.",
+  );
+  await expect(tell.getByLabel("Lent to Anna")).toContainText(
+    "Looks recorded already: Anna, Rs 2,000, today.",
+  );
+  await expect(tell.getByText("Looks recorded already")).toHaveCount(3);
+  await expect(tell.getByRole("button", { name: "Save all 3" })).toHaveCount(0);
+  if (process.env.SHOTS) {
+    await expect(page.getByText("3 saved")).toBeHidden({ timeout: 20_000 });
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.screenshot({ path: `${process.env.SHOTS}/loan-in-already-${colorScheme}.png` });
+    }
+  }
+  for (let left = 3; left > 0; left--) await tell.getByRole("button", { name: "Skip it" }).first().click();
+  await expect(tell).toBeHidden();
+  expect(await entries()).toEqual(saved);
+
+  // Money got back, then said again; a second one is real, so it can be added.
+  await say("Anna paid me back 500");
+  await tell.getByLabel("Got back from Anna").getByRole("button", { name: "Save" }).click();
+  await expect(tell).toBeHidden();
+  await say("Anna paid me back 500");
+  await expect(tell.getByLabel("Got back from Anna")).toContainText(
+    "Looks recorded already: Anna, Rs 500, today.",
+  );
+  await tell.getByRole("button", { name: "Add it again" }).click();
+  await expect(tell).toBeHidden();
+  expect(await entries()).toEqual({ ...saved, incomes: saved.incomes + 2 });
+});

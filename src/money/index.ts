@@ -28,6 +28,7 @@ export * from "./rate";
 export * from "./reminder-words";
 export * from "./reminders";
 export * from "./salary-day";
+export * from "./same-money";
 export * from "./same-spend";
 export * from "./savings";
 export * from "./savings-goal";
