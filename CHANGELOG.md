@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.80](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.79...setaside-v0.1.80) (2026-12-27)
+
+
+### Bug Fixes
+
+* **app:** "used up" and "tight" not said again for a loan and its payback added today (SAB-180) ([#294](https://github.com/BimsaraGamage/setaside/issues/294)) ([ef63a96](https://github.com/BimsaraGamage/setaside/commit/ef63a96e6c36830d68db43519a2e13a7960cfef0))
+
 ## [0.1.79](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.78...setaside-v0.1.79) (2026-12-25)
 
 
