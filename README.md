@@ -56,6 +56,21 @@ builds it on a pushed `fb/<id>` branch (tests first, all checks green). It never
   What it did: `journalctl --user -u setaside-feedback`; each Claude run's cost:
   `~/.local/state/setaside-feedback/runs.jsonl`.
 
+## Laptop helper
+
+When Tell it can't read a sentence, a service on the owner's own computer can read it with Claude, on the Claude plan
+signed in there ([ADR 0009](docs/adr/0009-laptop-helper-asks.md)). Only an account with a helper key has it; the app
+still never saves without a tap.
+
+1. Make the key: `npm run helper-key -- --email <address> --out ~/.config/setaside/helper-key`.
+2. Run it: `npm run helper`. It uses the app at `APP_URL` in `wrangler.jsonc`; for another one set `SETASIDE_URL`.
+
+- **Always on** (the maintainer's laptop): `~/.config/systemd/user/setaside-helper.service`, from boot, back after a crash.
+  Turn it off: `systemctl --user disable --now setaside-helper`. What it did, never what was said:
+  `journalctl --user -u setaside-helper`.
+- **Try the reading** on 41 made-up messages, on the real Claude: `npm run helper:try`, or some of them:
+  `npm run helper:try -- "two in one"`.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Security problems: [SECURITY.md](SECURITY.md), reported privately.

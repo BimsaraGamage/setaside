@@ -209,6 +209,26 @@ describe("an ask", () => {
     );
   });
 
+  it("says which way for a pot and savings, and only for those", async () => {
+    const id = await me.ask();
+    const t = (await me.take())!;
+    const send = (over: object) =>
+      me.laptop(`/asks/${id}/answer`, {
+        claim: t.claim,
+        round: 0,
+        answer: { ...cardsAnswer, entries: [{ ...entry, ...over }] },
+      });
+    for (const bad of [
+      { kind: "pot" },
+      { kind: "pot", way: "putIn" },
+      { kind: "savings", way: "add" },
+      { way: "set" },
+    ])
+      expect((await send(bad)).status, JSON.stringify(bad)).toBe(400);
+    expect((await send({ kind: "pot", way: "add" })).status).toBe(200);
+    expect((await me.list()).asks[0]?.cards[0]).toMatchObject({ kind: "pot", way: "add" });
+  });
+
   it("can be taken again when the hold runs out, and fails after three", async () => {
     const id = await me.ask();
     const t = (await me.take())!;
