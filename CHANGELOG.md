@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.84](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.83...setaside-v0.1.84) (2026-12-27)
+
+
+### Features
+
+* **app:** Tell it asks your laptop what the phone can't read ([#302](https://github.com/BimsaraGamage/setaside/issues/302)) ([18b6bfc](https://github.com/BimsaraGamage/setaside/commit/18b6bfcb70873faceb185a72aa1091a10e23ba22))
+
 ## [0.1.83](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.82...setaside-v0.1.83) (2026-12-27)
 
 
