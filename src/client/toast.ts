@@ -13,6 +13,7 @@ export interface Toast {
 export function useToast(reload: () => Promise<void>) {
   const [toast, setToast] = useState<Toast | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const group = useRef<Toast[] | null>(null);
 
   const show = useCallback((t: Toast | null) => {
     clearTimeout(timer.current);
@@ -23,6 +24,10 @@ export function useToast(reload: () => Promise<void>) {
   /** After a write: reload, and show the toast if it worked. Returns whether it worked. */
   const done = useCallback(
     async (ok: boolean, t: Toast) => {
+      if (group.current) {
+        if (ok) group.current.push(t);
+        return ok;
+      }
       await reload();
       if (ok) show(t);
       return ok;
@@ -33,6 +38,31 @@ export function useToast(reload: () => Promise<void>) {
   return {
     toast,
     done,
+    /**
+     * Several writes as one (Save all, SAB-189): one reload and one toast at the end, whose Undo takes them back,
+     * the last one first. `onUndone` hears that it did.
+     */
+    async together(write: () => Promise<void>, text: (n: number) => string, onUndone: () => void) {
+      const made: Toast[] = [];
+      group.current = made;
+      try {
+        await write();
+      } finally {
+        group.current = null;
+      }
+      const undo = async () => {
+        let ok = true;
+        for (const t of [...made].reverse()) {
+          const r = t.undo ? await unlessKept(t.undo) : true;
+          if (r === "kept") return ok;
+          ok = r && ok;
+        }
+        if (ok) onUndone();
+        return ok;
+      };
+      const [first] = made;
+      await done(!!first, { text: made.length === 1 ? (first?.text ?? "") : text(made.length), undo });
+    },
     /** A toast with only text. */
     say: (text: string) => show({ text }),
     dismiss: () => show(null),

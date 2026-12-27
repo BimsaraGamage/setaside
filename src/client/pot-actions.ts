@@ -1,6 +1,6 @@
 import { api } from "./api";
 import type { Pot } from "./data";
-import { newId } from "./id";
+import { newId, savedOnce } from "./id";
 import type { Toaster } from "./toast";
 
 export interface PotDraft {
@@ -15,7 +15,7 @@ export interface PotDraft {
 const ok = async (res: Promise<Response | { ok: boolean }>) => (await res.catch(() => null))?.ok ?? false;
 
 const add = (id: string, d: PotDraft) =>
-  ok(api.api.pots.$post({ json: { id, allocationId: newId(), ...d } }));
+  savedOnce(api.api.pots.$post({ json: { id, allocationId: newId(), ...d } }));
 const change = (id: string, d: Partial<PotDraft> & { archived?: boolean }) =>
   ok(api.api.pots[":id"].$patch({ param: { id }, json: { ...d, allocationId: newId() } }));
 const remove = (id: string) => ok(api.api.pots[":id"].$delete({ param: { id } }));

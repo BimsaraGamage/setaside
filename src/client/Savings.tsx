@@ -34,7 +34,7 @@ import { canSend } from "./FreeMoney";
 import { useGoalPick, WhichGoal } from "./FromGoal";
 import { type GoalActions, GoalsList, goalEntry, Percent } from "./Goals";
 import { type KeepAsk, keepGoals, raise, unlessKept } from "./GoalsKept";
-import { newId } from "./id";
+import { newId, savedOnce } from "./id";
 import { BackLink, moveOn } from "./nav";
 import { Envelope, Money, paperOf } from "./Paper";
 import type { PeopleActions } from "./People";
@@ -53,7 +53,7 @@ const addMove = (
   placeId: string | null,
   fromGoal: FromGoal | null,
 ) =>
-  ok(
+  savedOnce(
     api.api["savings-movements"].$post({
       json: { id, kind, amountMinor, currency, placeId, ...(fromGoal ? { fromGoal } : {}) },
     }),
@@ -76,7 +76,7 @@ const addIncome = (
   receivedOn?: string,
   counted?: boolean,
 ) =>
-  ok(
+  savedOnce(
     api.api.incomes.$post({
       json: { id, kind, amountMinor, toSavingsMinor, currency, placeId, note, receivedOn, counted },
     }),
@@ -183,8 +183,8 @@ export function savingsActions({ done }: Toaster) {
       currency: string,
       placeId: string | null = null,
       fromGoal: FromGoal | null = null,
+      id = newId(),
     ) => {
-      const id = newId();
       return addMove(id, kind, amountMinor, currency, placeId, fromGoal).then((ok) =>
         done(ok, {
           text:
@@ -235,8 +235,8 @@ export function savingsActions({ done }: Toaster) {
       receivedOn?: string,
       /** The money counted already that this income is (SAB-129): that much of it goes. */
       counted: IncomeRow[] = [],
+      id = newId(),
     ) => {
-      const id = newId();
       const taken = takeFromCounted(counted, amountMinor);
       return addIncome(
         id,

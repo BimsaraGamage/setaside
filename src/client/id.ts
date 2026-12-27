@@ -1,3 +1,12 @@
+/**
+ * Saved, or saved before: with an id made earlier (a Tell it card, SAB-189) "already in use" is this very entry,
+ * sent again after its answer was lost.
+ */
+export async function savedOnce(res: Promise<Response | { ok: boolean; status: number }>): Promise<boolean> {
+  const r = await res.catch(() => null);
+  return !!r && (r.ok || r.status === 409);
+}
+
 /** UUIDv7 ids, made on the phone (data-model.md): time-ordered, random tail. */
 export function newId(): string {
   const b = new Uint8Array(16);
