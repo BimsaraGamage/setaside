@@ -6,8 +6,8 @@ import { addDays, type Day } from "./days";
  *
  * Events are payments seen outside the app (a bank message, a purse spend), sent by an agent
  * (`POST /api/agent/events`). One is recorded when a spend or money lent of the same amount and
- * currency is in Setaside that day; each entry answers one event, the one closest in time. His
- * own mark wins. Entries no event names are listed too, as recorded: they are events of the day
+ * currency is in Setaside that day; each entry answers one event: the one whose Add made it, else
+ * the one closest in time. His own mark wins. Entries no event names are listed too, as recorded: they are events of the day
  * that are in Setaside.
  */
 
@@ -26,6 +26,8 @@ export interface DayEvent {
   currency: string;
   /** His own mark in the app. */
   mark: EventMark | null;
+  /** The spend a bank message's Add makes (SAB-119): once in, it answers this event before any other. */
+  spendId?: string | null;
 }
 
 /** A Setaside entry of the day that an event can be matched to. */
@@ -84,7 +86,7 @@ export function dayCheck(events: readonly DayEvent[], entries: readonly DayEntry
   open.forEach((ev, e) => {
     entries.forEach((en, s) => {
       if (en.amountMinor === ev.amountMinor && en.currency === ev.currency)
-        pairs.push({ e, s, d: apart(ev.at, en.at) });
+        pairs.push({ e, s, d: en.id === ev.spendId ? -1 : apart(ev.at, en.at) });
     });
   });
   pairs.sort((a, b) => a.d - b.d || a.e - b.e || a.s - b.s);

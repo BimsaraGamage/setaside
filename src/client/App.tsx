@@ -375,7 +375,12 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             {shared !== null && (
               <SharedMessageCard text={shared} onRead={readSharedNow} onIgnore={() => setShared(null)} />
             )}
-            <BankAsksCard asks={bank.asks} actions={askActions} />
+            <BankAsksCard
+              asks={bank.asks}
+              actions={askActions}
+              data={ready}
+              today={todayIn(zoneOf(), Date.now())}
+            />
             {toCheck.length > 0 && (
               <section className="asks" aria-labelledby="laptop-asks-h">
                 <h3 id="laptop-asks-h">From your laptop</h3>

@@ -68,6 +68,18 @@ describe("dayCheck", () => {
     ]);
   });
 
+  it("the spend a message's own Add made answers that message, not another of the same minute (SAB-192)", () => {
+    const at = "09:00";
+    const out = dayCheck(
+      [ev({ id: "e1", at, spendId: "s1" }), ev({ id: "e2", at, spendId: "s2" })],
+      [spend({ id: "s2", at })],
+    );
+    expect(out.rows.map((r) => [r.eventId, r.state])).toEqual([
+      ["e1", "missing"],
+      ["e2", "recorded"],
+    ]);
+  });
+
   it("matches currency too, and money lent counts as recorded", () => {
     const out = dayCheck(
       [
