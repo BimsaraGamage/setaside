@@ -206,6 +206,18 @@ describe("Got it back (spec 9)", () => {
     expect((await currentOf(cookie)).people[0]?.backMinor).toBe(300_000);
   });
 
+  it("all of it sent again is there once; its id for another amount is refused", async () => {
+    const { cookie } = await setUp();
+    const b = lend();
+    await send("POST", "/api/people", b, cookie);
+    const back = { id: id(), amountMinor: b.amountMinor, toSavingsMinor: 0 };
+    const post = (body: object) => send("POST", `/api/people/${b.id}/back`, body, cookie);
+    expect((await post(back)).status).toBe(201);
+    expect(await (await post(back)).json()).toEqual({ ok: true, already: true });
+    expect((await post({ ...back, amountMinor: back.amountMinor - 1 })).status).toBeGreaterThanOrEqual(400);
+    expect((await currentOf(cookie)).people[0]?.backMinor ?? b.amountMinor).toBe(b.amountMinor);
+  });
+
   it("only on money lent", async () => {
     const { cookie } = await setUp();
     const b = borrow();

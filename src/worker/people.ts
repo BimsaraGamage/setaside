@@ -477,7 +477,17 @@ export const people = new Hono<SignedIn>()
       problems.push("received_on");
     }
     if (!(await placesUsable(c, [{ placeId: b.placeId, currency: d.currency }]))) problems.push("place");
-    if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
+    const again = () =>
+      sentAgain(
+        c,
+        db.query.income.findFirst({ where: and(mine(income), eq(income.id, b.id)) }),
+        (i) => i.personDebtId === id && i.amountMinor === b.amountMinor,
+      );
+    if (problems.length) {
+      // All of it, sent again: the first one counts already, so it now looks like too much.
+      const sent = await again();
+      return sent.status === 200 ? sent : c.json({ error: "invalid" as const, problems }, 400);
+    }
     const keptForId = b.keep && keepMinor > 0 ? b.keep.commitmentId : null;
     try {
       await db.batch([
@@ -505,11 +515,7 @@ export const people = new Hono<SignedIn>()
           : []),
       ]);
     } catch {
-      return sentAgain(
-        c,
-        db.query.income.findFirst({ where: and(mine(income), eq(income.id, b.id)) }),
-        (i) => i.personDebtId === id && i.amountMinor === b.amountMinor,
-      );
+      return again();
     }
     return c.json({ ok: true as const }, 201);
   })

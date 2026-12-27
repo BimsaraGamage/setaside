@@ -67,6 +67,25 @@ async function currentOf(cookie: string) {
 const move = (kind: string, amountMinor: number) => ({ id: crypto.randomUUID(), kind, amountMinor });
 
 describe("savings (item 10, spec 5)", () => {
+  it("sent again it is there once, all of it taken out too; its id for another amount is refused", async () => {
+    const { cookie } = await setUp();
+    const extra = { id: crypto.randomUUID(), kind: "extra", amountMinor: 700, toSavingsMinor: 0 };
+    for (const [path, body] of [
+      ["/api/savings-movements", move("put_in", 5_000)],
+      ["/api/savings-movements", move("take_out", 5_000)],
+      ["/api/incomes", extra],
+    ] as const) {
+      expect((await send("POST", path, body, cookie)).status).toBe(201);
+      const again = await send("POST", path, body, cookie);
+      expect(await again.json()).toEqual({ ok: true, already: true });
+      const other = { ...body, amountMinor: body.amountMinor + 1 };
+      expect((await send("POST", path, other, cookie)).status).toBeGreaterThanOrEqual(400);
+    }
+    const cur = await currentOf(cookie);
+    expect(cur.savings.map((s) => s.amountMinor).sort()).toEqual([-5_000, 5_000]);
+    expect(cur.incomes.filter((i) => i.id === extra.id)).toHaveLength(1);
+  });
+
   it("Put in and Take out are dated today and listed newest first, take-outs below zero", async () => {
     const { cookie, cycleId } = await setUp();
     const a = move("put_in", 5_000_000);

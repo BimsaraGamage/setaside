@@ -62,6 +62,7 @@ const spend = (t: Taken, note: string, amount: number, more: object = {}) => ({
   personName: null,
   spendId: null,
   commitmentId: null,
+  way: null,
   sameAs: null,
   unsure: [],
   ...more,
@@ -198,14 +199,14 @@ test("a question, one recorded already, one it can't do, and one it could not re
 
   // It can't do that yet.
   tell = await openTell(page);
-  await say("the light bill comes in parts, so part it in three for the months ahead");
+  await say("split bill for the lights in 3 parts, 2 of them for later");
   await laptop.answers(() => ({ kind: "cant", say: "Setaside can't split a bill into parts yet." }));
   await expect(tell).toContainText("Setaside can't split a bill into parts yet.");
   await shot(page, "5-cant");
   await tell.getByRole("button", { name: "Remove" }).click();
 
   // Not read: the filled-in form, and removing it.
-  await say("that thing with the other thing, you know, twelve or so");
+  await say("gave the shop something, twelve or so, for the thing we talked about");
   await laptop.answers(() => ({ kind: "form" }));
   await expect(tell).toContainText("Your laptop could not get this right.");
   await tell.getByRole("button", { name: "Remove" }).click();
@@ -268,4 +269,29 @@ test("an account with no helper sees nothing of it, and can say what is not righ
   await expect(tell).toContainText("Sent: see Your feedback.");
   await tell.getByRole("button", { name: "Back" }).click();
   await expect(tell.getByLabel("Spend · Free money")).toBeVisible();
+});
+
+test("the alert opens its answer; a pot the phone read is put right", async ({ page, request }) => {
+  await signInFreshToToday(page);
+  const laptop = await laptopOf(page, request);
+  await laptop.seen(null);
+  await page.reload();
+  const tell = await openTell(page);
+  await tell.getByLabel("What happened").fill("set aside 8000 for fuel");
+  await tell.getByRole("button", { name: "Read it" }).click();
+  await tell.getByRole("button", { name: "Not right?" }).click();
+  await tell.getByLabel("What is wrong").fill("it is for the bike, 9000");
+  await tell.getByRole("button", { name: "Read it again" }).click();
+  await expect(tell).toContainText("Reading it…");
+  const { id } = await laptop.answers((t) =>
+    cards("A new pot.", [spend(t, "Bike", 9000, { kind: "pot", way: "set" })]),
+  );
+  await page.goto(`/?told=${id}`);
+  await expect(tell).toContainText("You said: it is for the bike, 9000");
+  await expect(tell).toContainText("Rs 9,000");
+  await expect(page).not.toHaveURL(/told/);
+  await tell.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(tell).toBeHidden();
+  await expect(page.getByText("Bike", { exact: true }).first()).toBeVisible();
+  await expect(page.getByTestId("helper-ask")).toHaveCount(0);
 });

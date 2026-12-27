@@ -13,6 +13,11 @@ Decided 2026-12-27 (SAB-185, built in SAB-187). Tell it reads with rules only (A
 - **Words and names are cleared** as soon as every card is saved or the user removes the ask. The empty row stays until its 7 days are over, so removing asks doesn't get round the daily limit. Closing the app removes nothing.
 - **Looking costs little.** The laptop looks every 8 seconds, about 11,000 requests a day of the free 100,000. A look that finds nothing writes nothing but "last seen", once a minute.
 
+- **The phone is told** (SAB-189) when an answer or a failure comes in: an alert naming no amounts, which opens that ask. No alert set up: Today shows it.
+- **A round keeps what the cards said before it**, so a card the correction changed can say what it was.
+- **An ask it can't do, or could not get right, is filed as feedback by the server**, digits hidden, with the ask's id as the feedback's id: once per ask, whichever phone looks.
+- **A card saved again is answered as saved** only when the user's own row with that id says the same thing. The same id with anything else is refused, so a card is never called saved when it is not.
+
 The laptop's service (SAB-188, `npm run helper`):
 
 - **Claude gets no tools and nothing it could reach**: an empty folder, no settings, no servers, no saved chat, no API key (so it can only use the plan), one fixed answer shape. The user's words and names go in on standard input, never on the command line, where other programs could see them. The words are marked off as data, not instructions.

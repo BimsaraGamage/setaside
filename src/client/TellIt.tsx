@@ -394,7 +394,7 @@ export function TellIt({
               Sent to be built: Your feedback shows how it goes. Your words are kept here.
             </p>
             <div className="row">
-              <a className="btn" href="#Settings" onClick={onClose}>
+              <a className="btn link" href="#Settings" onClick={onClose}>
                 See Your feedback
               </a>
               {notRight}

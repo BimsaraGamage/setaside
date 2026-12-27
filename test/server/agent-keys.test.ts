@@ -216,8 +216,12 @@ describe("agent keys (ADR 0005, spec 13)", () => {
       made_on: today(),
     });
 
-    // Sent again: the id is taken, nothing doubles.
-    expect((await withKey(key, "POST", "/api/agent/people", lent)).status).toBe(409);
+    // Sent again: it is there already, nothing doubles. Its id for another amount is refused.
+    const again = await withKey(key, "POST", "/api/agent/people", lent);
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual({ ok: true, already: true });
+    const other = { ...lent, amountMinor: 40_000 };
+    expect((await withKey(key, "POST", "/api/agent/people", other)).status).toBe(409);
 
     const borrowed = await withKey(key, "POST", "/api/agent/people", {
       id: crypto.randomUUID(),

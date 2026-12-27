@@ -28,6 +28,7 @@ const card = (c: Partial<HelperCard> = {}): HelperCard => ({
   personId: null,
   personName: null,
   spendId: null,
+  way: null,
   commitmentId: null,
   sameAs: null,
   unsure: [],

@@ -37,7 +37,7 @@ export interface HelperCard {
   sameAs: string | null;
   unsure: string[];
   /** A pot: set its amount or add to it. Savings: put in or take out. */
-  way?: "set" | "add" | "putIn" | "takeOut" | null;
+  way: "set" | "add" | "putIn" | "takeOut" | null;
 }
 
 /** Names, and which pay back is planned for a person's borrowed money. */
@@ -114,6 +114,7 @@ export function cardOfTold(e: Told, ids: { id: string; otherId: string }, names:
     spendId: null,
     commitmentId: null,
     sameAs: null,
+    way: null,
     unsure: e.unsure.slice(0, 12),
   };
   switch (e.kind) {
