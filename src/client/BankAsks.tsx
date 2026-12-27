@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { dayLabel, formatMoney } from "../money";
+import { dayLabel, formatMoney, sameSpend, type Told } from "../money";
 import type { BankAsk } from "../worker/bank-messages";
 import { api } from "./api";
+import type { Ready } from "./data";
 import { Envelope, Money, paperOf } from "./Paper";
 import { toText } from "./SpendSheet";
-import type { SpendPrefill } from "./ToldCards";
+import { type SpendPrefill, sameEntry } from "./ToldCards";
 
 export type { BankAsk } from "../worker/bank-messages";
 
@@ -47,6 +48,21 @@ export function useBankAsks(changed: unknown) {
   return { asks, reload };
 }
 
+/** The ask as the entry Add saves, for the rule that finds it in already. */
+const toldOf = ({ spend: s, currency }: BankAsk): Told => ({
+  kind: "spend",
+  amountMinor: s.amountMinor,
+  currency,
+  on: s.spentOn,
+  at: s.spentAt,
+  note: s.note,
+  placeId: s.placeId,
+  cardId: s.cardId,
+  potId: null,
+  oneOff: false,
+  unsure: [],
+});
+
 export interface AskActions {
   add: (ask: BankAsk) => Promise<void>;
   change: (ask: BankAsk) => void;
@@ -56,8 +72,20 @@ export interface AskActions {
 /**
  * "2 bank messages to add" (SAB-119) on Today: each bank message the phone forwarded that is not in
  * Setaside yet, with Add (as it is), Change (opens the spend sheet filled in) and Skip. Hidden when none.
+ * The server leaves out one whose spend is in; one that still looks the same as a spend here (the bank wrote
+ * twice about one payment, or a typed spend not sent yet) names it, Skip first, as Tell it does (SAB-192).
  */
-export function BankAsksCard({ asks, actions }: { asks: BankAsk[]; actions: AskActions }) {
+export function BankAsksCard({
+  asks,
+  actions,
+  data,
+  today,
+}: {
+  asks: BankAsk[];
+  actions: AskActions;
+  data: Ready;
+  today: string;
+}) {
   const [busy, setBusy] = useState<string | null>(null);
   if (asks.length === 0) return null;
   const run = async (id: string, job: () => Promise<void>) => {
@@ -65,51 +93,82 @@ export function BankAsksCard({ asks, actions }: { asks: BankAsk[]; actions: AskA
     await job();
     setBusy(null);
   };
+  // Not its own spend: just added, it is here a moment before the ask goes.
+  const same = (a: BankAsk) =>
+    sameEntry(
+      data,
+      today,
+      sameSpend(
+        toldOf(a),
+        data.spends.filter((s) => s.id !== a.spend.id),
+      )?.id ?? null,
+    );
   return (
     <section className="asks" aria-labelledby="bank-asks-h" data-testid="bank-asks">
       <h3 id="bank-asks-h">{asksLabel(asks.length)}</h3>
-      {asks.map((a) => (
-        <div key={a.eventId} className={`env-row paper ${paperOf(a.title)}`} data-testid="bank-ask">
-          <span className="grow">
-            <b>{a.title}</b>
-            <span className="tiny mute block">
-              {dayLabel(a.day)}
-              {a.at ? ` · ${a.at}` : ""}
+      {asks.map((a) => {
+        const like = same(a);
+        const add = a.canAdd && (
+          <button
+            type="button"
+            className={like ? "btn ghost" : "btn pri"}
+            disabled={busy !== null}
+            onClick={() => run(a.eventId, () => actions.add(a))}
+          >
+            {like ? "Add it again" : "Add"}
+          </button>
+        );
+        const skip = (
+          <button
+            type="button"
+            className={like ? "btn pri" : "btn ghost"}
+            disabled={busy !== null}
+            onClick={() => run(a.eventId, () => actions.skip(a))}
+          >
+            {like ? "Skip it" : "Skip"}
+          </button>
+        );
+        return (
+          <div key={a.eventId} className={`env-row paper ${paperOf(a.title)}`} data-testid="bank-ask">
+            <span className="grow">
+              <b>{a.title}</b>
+              <span className="tiny mute block">
+                {dayLabel(a.day)}
+                {a.at ? ` · ${a.at}` : ""}
+              </span>
             </span>
-          </span>
-          <b>
-            <Money>{formatMoney(a.amountMinor, a.currency)}</Money>
-          </b>
-          <span className="row wrap ask-do">
-            {a.canAdd && (
-              <button
-                type="button"
-                className="btn pri"
-                disabled={busy !== null}
-                onClick={() => run(a.eventId, () => actions.add(a))}
-              >
-                Add
-              </button>
+            <b>
+              <Money>{formatMoney(a.amountMinor, a.currency)}</Money>
+            </b>
+            {like && (
+              <p className="small ask-do">
+                <b>Looks recorded already:</b> {like}.
+              </p>
             )}
-            <button
-              type="button"
-              className="btn ghost"
-              disabled={busy !== null}
-              onClick={() => actions.change(a)}
-            >
-              Change
-            </button>
-            <button
-              type="button"
-              className="btn ghost"
-              disabled={busy !== null}
-              onClick={() => run(a.eventId, () => actions.skip(a))}
-            >
-              Skip
-            </button>
-          </span>
-        </div>
-      ))}
+            <span className="row wrap ask-do">
+              {like ? (
+                <>
+                  {skip}
+                  {add}
+                </>
+              ) : (
+                <>
+                  {add}
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    disabled={busy !== null}
+                    onClick={() => actions.change(a)}
+                  >
+                    Change
+                  </button>
+                  {skip}
+                </>
+              )}
+            </span>
+          </div>
+        );
+      })}
     </section>
   );
 }

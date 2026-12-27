@@ -126,4 +126,72 @@ test("bank messages: add as it is, change, skip, and the notification's buttons"
   );
   const { asks: left } = await (await page.request.get("/api/bank-asks")).json();
   expect(left).toEqual([]);
+
+  // Typed in by hand after the notification came: its Add saves nothing more, and says so (SAB-192).
+  await sms("Purchase at JUICE BAR for LKR 260.00 approved");
+  const { asks: late } = await (await page.request.get("/api/bank-asks")).json();
+  const { spend } = late[0];
+  await page.request.post("/api/spends", {
+    data: { id: crypto.randomUUID(), spentOn: spend.spentOn, amountMinor: 26000, note: "Juice" },
+  });
+  await worker.evaluate(
+    (a) =>
+      (globalThis as unknown as { answerAsk: (x: string, y: unknown, u: string) => Promise<void> }).answerAsk(
+        "add",
+        a,
+        "/",
+      ),
+    late[0],
+  );
+  const { spends } = await (await page.request.get("/api/current")).json();
+  expect(spends.filter((s: { amountMinor: number }) => s.amountMinor === 26000)).toHaveLength(1);
+  const titles = await worker.evaluate(() =>
+    (globalThis as unknown as { shown: Shown[] }).shown.map((n) => n.title),
+  );
+  expect(titles.at(-1)).toBe("Not added again");
+});
+
+test("a bank message that looks recorded already names that entry, with Skip first (SAB-192)", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  const made = await page.request.post("/api/agent-keys", { data: { name: "Phone" } });
+  const { key } = await made.json();
+  const sms = (text: string) =>
+    page.request.post("/api/agent/sms", {
+      headers: { authorization: `Bearer ${key}` },
+      data: { from: "LOTUSBANK", text, sentStamp: Date.now(), receivedStamp: Date.now(), sim: "sim1" },
+    });
+  const card = page.getByTestId("bank-asks");
+  const row = card.getByTestId("bank-ask");
+
+  // The bank writes twice about one payment. Nothing is in yet: both are plain.
+  await sms("Purchase at TEA HUT for LKR 450.00 on card ending #4321");
+  await sms("LKR 450.00 debited from A/C xx12 at TEA HUT");
+  await page.reload();
+  await expect(row).toHaveCount(2);
+  await expect(card.getByText("Looks recorded already:")).toHaveCount(0);
+
+  // One is added: the other names it, Skip first; Change is not offered.
+  await row.nth(0).getByRole("button", { name: "Add" }).click();
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(/Looks recorded already: Tea Hut, Rs 450, today \d\d:\d\d\./);
+  await expect(row.getByRole("button")).toHaveText(["Skip it", "Add it again"]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/bank-ask-again.png` });
+  await row.getByRole("button", { name: "Skip it" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByTestId("spent-today")).toContainText("Spent Rs 450");
+
+  // A second real one: Add it again saves it.
+  await sms("Purchase at TEA HUT for LKR 450.00 approved");
+  await page.reload();
+  await row.getByRole("button", { name: "Add it again" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByTestId("spent-today")).toContainText("Spent Rs 900");
+
+  // Another shop's payment says nothing.
+  await sms("Purchase at BOOK NOOK for LKR 990.00 approved");
+  await page.reload();
+  await expect(row).toContainText("Book Nook");
+  await expect(row.getByRole("button")).toHaveText(["Add", "Change", "Skip"]);
 });

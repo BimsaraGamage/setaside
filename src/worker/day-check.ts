@@ -78,6 +78,7 @@ export const dayCheckRoutes = new Hono<SignedIn>()
           amountMinor: dayEvent.amountMinor,
           currency: dayEvent.currency,
           mark: dayEvent.mark,
+          spendId: dayEvent.spendId,
         })
         .from(dayEvent)
         .where(and(mine(dayEvent), gte(dayEvent.day, from), lte(dayEvent.day, to)))
