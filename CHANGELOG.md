@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.86](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.85...setaside-v0.1.86) (2026-12-27)
+
+
+### Features
+
+* **app:** bank messages to add say when they are in already ([#306](https://github.com/BimsaraGamage/setaside/issues/306)) ([f7c03d4](https://github.com/BimsaraGamage/setaside/commit/f7c03d4600ab15d0f7a93908fb849752d8f6aad5))
+
 ## [0.1.85](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.84...setaside-v0.1.85) (2026-12-27)
 
 
