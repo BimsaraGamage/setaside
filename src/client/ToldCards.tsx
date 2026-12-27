@@ -5,7 +5,7 @@ import {
   formatMoney,
   notEnteredIncomes,
   paymentCovers,
-  sameSpend,
+  sameMoney,
   stillToPayMinor,
   type TellNames,
   type Told,
@@ -497,7 +497,13 @@ export function sameEntry(data: Ready, today: string, id: string | null): string
   const d = data.people.find((x) => x.id === id);
   if (d) return say(d.personName, d.amountMinor, d.currency, d.madeOn);
   const i = data.incomes.find((x) => x.id === id);
-  return i ? say(i.note, i.amountMinor, i.currency, i.receivedOn) : null;
+  if (i) {
+    const who = i.note ?? data.people.find((x) => x.id === i.personDebtId)?.personName;
+    return say(who ?? (i.kind === "salary" ? "Salary" : null), i.amountMinor, i.currency, i.receivedOn);
+  }
+  const l = data.savings.find((x) => x.id === id);
+  const way = l?.kind === "take_out" ? "Take out of savings" : "Put in savings";
+  return l ? say(way, Math.abs(l.amountMinor), l.currency, l.on) : null;
 }
 
 /** What a correction did to a card: "New", or what it said before. */
@@ -578,12 +584,12 @@ export function ToldCards({
       );
   };
 
-  // What the laptop says it is the same as, else what this phone finds (SAB-191). Cards of one reading are
-  // never each other's double: "bus 50" said twice is two fares.
-  const others = data.spends.filter((s) => !items.some((i) => i.id === s.id));
+  // What the laptop says it is the same as, else what this phone finds (SAB-191, SAB-194). Cards of one
+  // reading are never each other's double: "bus 50" said twice is two fares.
+  const mine = new Set(items.flatMap((i) => [i.id, i.otherId]));
   const same = (i: ToldItem) =>
     sameEntry(data, today, i.card?.sameAs ?? null) ??
-    sameEntry(data, today, (i.told && sameSpend(i.told, others)?.id) ?? null);
+    sameEntry(data, today, i.told && sameMoney(i.told, data, today, mine));
   const all =
     open.length > 1 &&
     open.every(
@@ -664,7 +670,7 @@ export function ToldCards({
                   {savable && counted > 0 && (
                     <button
                       type="button"
-                      className="btn pri"
+                      className={like ? "btn" : "btn pri"}
                       disabled={busy}
                       onClick={() => save([item], true)}
                     >

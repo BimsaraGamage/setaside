@@ -226,6 +226,32 @@ test("a question, one recorded already, one it can't do, and one it could not re
   await expect(tell.getByLabel("What happened")).toBeVisible();
 });
 
+// SAB-194: the laptop does not notice it is in already; the phone does.
+test("a loan said twice: the phone says it is in already", async ({ page, request }) => {
+  await signInFreshToToday(page);
+  const laptop = await laptopOf(page, request);
+  await laptop.seen(null);
+  await page.reload();
+  const say = async (words: string) => {
+    await tell.getByLabel("What happened").fill(words);
+    await tell.getByRole("button", { name: "Read it" }).click();
+    await expect(tell).toContainText("Reading it…");
+  };
+  const loan = (t: Taken) =>
+    cards("Money borrowed.", [spend(t, "", 5000, { kind: "borrowed", note: null, personName: "Felix" })]);
+  let tell = await openTell(page);
+  await say("borrowed five thousand or so from Felix for the thing");
+  await laptop.answers(loan);
+  await tell.getByLabel("Borrowed from Felix").getByRole("button", { name: "Save" }).click();
+  await expect(tell).toBeHidden();
+  tell = await openTell(page);
+  await say("borrowed five thousand or so from Felix, as I said");
+  await laptop.answers(loan);
+  await expect(tell).toContainText("Looks recorded already: Felix, Rs 5,000, today");
+  await tell.getByRole("button", { name: "Skip it" }).click();
+  await expect(tell).toBeHidden();
+});
+
 test("the laptop is off, then its Claude use is used up; three readings, then the filled-in form", async ({
   page,
   request,
