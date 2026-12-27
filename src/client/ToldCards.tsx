@@ -5,6 +5,7 @@ import {
   formatMoney,
   notEnteredIncomes,
   paymentCovers,
+  sameSpend,
   stillToPayMinor,
   type TellNames,
   type Told,
@@ -536,7 +537,8 @@ export function ToldCards({
   /** These are in, `all` when no card is left. */
   onSaved: (ids: string[], all: boolean) => void;
   onUndone: (ids: string[]) => void;
-  onSkip?: (id: string, all: boolean) => void;
+  /** Skip tapped: it is in already, so the card is done. */
+  onSkip: (id: string, all: boolean) => void;
   /** Change tapped: with a page to go to, or null when a sheet opens instead. */
   onChange: (item: ToldItem, page: string) => void;
   /** Beside Save all: "Not right?". */
@@ -576,7 +578,12 @@ export function ToldCards({
       );
   };
 
-  const same = (i: ToldItem) => sameEntry(data, today, i.card?.sameAs ?? null);
+  // What the laptop says it is the same as, else what this phone finds (SAB-191). Cards of one reading are
+  // never each other's double: "bus 50" said twice is two fares.
+  const others = data.spends.filter((s) => !items.some((i) => i.id === s.id));
+  const same = (i: ToldItem) =>
+    sameEntry(data, today, i.card?.sameAs ?? null) ??
+    sameEntry(data, today, (i.told && sameSpend(i.told, others)?.id) ?? null);
   const all =
     open.length > 1 &&
     open.every(
@@ -600,7 +607,7 @@ export function ToldCards({
           const note = changeNote(item, changed?.(item), data, today);
           const paper = e && "potId" in e ? (nameOf(data.pots, e.potId) ?? title) : title;
           const skipAll = open.every((o) => o.id === item.id);
-          const skip = onSkip && (like || wasOpened(item.id)) && (
+          const skip = (like || wasOpened(item.id)) && (
             <button
               type="button"
               className={like ? "btn pri" : "btn"}

@@ -544,6 +544,11 @@ export function TellIt({
                   if (all) onClose();
                 }}
                 onUndone={(ids) => setSaved((s) => s.filter((x) => !ids.includes(x)))}
+                onSkip={(id, all) => {
+                  setSaved((s) => [...s, id]);
+                  helper.keepDraft("", "");
+                  if (all) onClose();
+                }}
                 onChange={(item, page) => change(item, page)}
               >
                 {notRight}

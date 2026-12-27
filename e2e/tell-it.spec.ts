@@ -196,3 +196,58 @@ test("tell it money borrowed with a due day, then that it is paid back", async (
   await say("i paid back Felix");
   await expect(tell.getByRole("link", { name: "Open People" })).toBeVisible();
 });
+
+// SAB-191: a spend that is in already is said before Save, so it is not counted twice. Made-up shop and card.
+test("tell it a spend that is in already: it says which, skips it, and can still add it", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  const tell = page.getByRole("dialog", { name: "Tell it" });
+  const say = async (text: string) => {
+    await page.getByRole("button", { name: "Add a spend" }).click();
+    await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Tell it" }).click();
+    await tell.getByLabel("What happened").fill(text);
+    await tell.getByRole("button", { name: "Read it" }).click();
+  };
+  const onToday = page.getByRole("button", { name: "Tea Hut Rs 450" });
+  const day = new Date().toLocaleDateString("en-GB");
+  const message = `Purchase at TEA HUT for LKR 450.00 on ${day} 10:15 approved on card ending #1234`;
+
+  await say(message);
+  await expect(tell.getByLabel("Spend · Free money")).toContainText("Rs 450");
+  await expect(tell).not.toContainText("Looks recorded already");
+  await tell.getByRole("button", { name: "Save" }).click();
+  await expect(tell).toBeHidden();
+  await expect(onToday).toHaveCount(1);
+
+  // The same message pasted again: named, and Skip it saves nothing.
+  await say(message);
+  await expect(tell).toContainText("Looks recorded already: Tea Hut, Rs 450, today 10:15.");
+  // Pictures for the pull request, only when asked for: without the toast of the first save over the card.
+  if (process.env.SHOTS) {
+    await expect(page.getByText("Spend saved")).toBeHidden({ timeout: 20_000 });
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.screenshot({ path: `${process.env.SHOTS}/in-already-${colorScheme}.png` });
+    }
+  }
+  await tell.getByRole("button", { name: "Skip it" }).click();
+  await expect(tell).toBeHidden();
+  await expect(onToday).toHaveCount(1);
+
+  // Said in his own words, beside a new one: no Save both. A second tea is real, so it can be added.
+  await say("tea hut 450\nbread 180");
+  await expect(tell.getByText("Looks recorded already")).toHaveCount(1);
+  await expect(tell.getByRole("button", { name: "Save both" })).toHaveCount(0);
+  await tell.getByRole("button", { name: "Save", exact: true }).click();
+  await tell.getByRole("button", { name: "Add it again" }).click();
+  await expect(tell).toBeHidden();
+  await expect(onToday).toHaveCount(2);
+
+  // Two equal fares said at once are two fares, also after the first one is saved.
+  await say("bus 50\nbus 50");
+  await expect(tell.getByRole("button", { name: "Save both" })).toBeVisible();
+  await tell.getByRole("button", { name: "Save", exact: true }).first().click();
+  await expect(tell.getByRole("button", { name: "Save", exact: true })).toHaveCount(1);
+  await expect(tell).not.toContainText("Looks recorded already");
+});
