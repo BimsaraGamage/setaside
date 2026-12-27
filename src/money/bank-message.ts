@@ -9,7 +9,7 @@
  */
 import { minorDigits } from "./amount";
 import type { Day } from "./days";
-import { readAmounts, type TellName, type TellNames, type Told } from "./plain-words";
+import { isBankText, readAmounts, type TellName, type TellNames, type Told } from "./plain-words";
 
 /** What the reader knows of the user: his places and cards in use. */
 export interface BankNames {
@@ -61,6 +61,8 @@ function tidyShop(raw: string): string | null {
     .replace(/[*#]/g, " ")
     .split(/\s+/)
     .filter((w) => w && !/\d/.test(w));
+  // Card networks end the shop with the country: "GREEN LEAF COLOMBO LK" (SAB-181).
+  if (words.length > 1 && /^lka?$/i.test(words.at(-1) ?? "")) words.pop();
   const name = words
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
     .join(" ")
@@ -86,6 +88,9 @@ function named(list: TellName[], from: string, text: string, currency: string): 
   return hits.length === 1 ? (hits[0]?.id ?? null) : null;
 }
 
+/** Paid with a credit card, not money moved to one ("payment to your credit card"). */
+const ON_CREDIT = /(?<!\bto\s(?:\w+\s){0,3})\bcredit\s*card\b/i;
+
 /** Minor units of a said amount; the messages carry plain decimals ("1,250.00"). */
 function minorOf(digits: string, currency: string): number | null {
   const [whole = "", frac = ""] = digits.split(".");
@@ -110,8 +115,14 @@ export function readBankMessage(message: string, from: string, names: BankNames)
 
   const shopRaw = SHOP.exec(text)?.[1];
   const shop = shopRaw ? tidyShop(shopRaw) : null;
-  const cardId = named(names.cards, from, text, currency);
-  const placeId = cardId ? null : named(names.places, from, text, currency);
+  let cardId = named(names.cards, from, text, currency);
+  // A credit card his names don't tell (SAB-181): his only one, else none; never money from a place.
+  const onCredit = ON_CREDIT.test(text);
+  if (!cardId && onCredit) {
+    const mine = names.cards.filter((k) => k.currency === currency);
+    cardId = mine.length === 1 ? (mine[0]?.id ?? null) : null;
+  }
+  const placeId = cardId || onCredit ? null : named(names.places, from, text, currency);
   return { amountMinor, currency, shop, title: shop ?? "Bank payment", placeId, cardId };
 }
 
@@ -132,9 +143,6 @@ const CASH_OUT = /\b(?:atm|cash\s*withdraw(?:n|al)?|withdraw(?:n|al))\b/i;
 /** Not money gone after all, or not a withdrawal. */
 const NOT_CASH_OUT =
   /\b(?:otp|one[- ]time|verification|passcode|declined|failed|unsuccessful|insufficient|rejected|refund(?:ed)?|revers(?:ed|al)|purchase|pos)\b/i;
-/** A bank message rather than plain words: an account or card, and a bank's verb. */
-const BANK_WORDS = /\b(?:a\/c|acc(?:oun)?t|card)\b/i;
-const BANK_VERBS = /\b(?:debited|credited|withdraw(?:n|al)?|atm|purchase|approved|transaction|txn)\b/i;
 /** Names a place that holds cash. */
 const CASH_PLACE = /\b(?:cash|purse|wallet)\b/i;
 
@@ -148,9 +156,15 @@ function dayIn(text: string): Day | null {
   return date.toISOString().slice(0, 10);
 }
 
+/** "14:15", "14:15:30", "02:15 PM" → "14:15". */
 function timeIn(text: string): string | null {
-  const m = /(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/.exec(text);
-  return m ? `${m[1]!.padStart(2, "0")}:${m[2]}` : null;
+  const m = /(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?(?![\d:])(?:\s?([ap])\.?m\b)?/i.exec(text);
+  if (!m) return null;
+  let hour = Number(m[1]);
+  const half = m[3]?.toLowerCase();
+  if (half === "p" && hour < 12) hour += 12;
+  if (half === "a" && hour === 12) hour = 0;
+  return `${String(hour).padStart(2, "0")}:${m[2]}`;
 }
 
 /** The amount the message moves: the first with a currency that is not a balance or limit. */
@@ -186,7 +200,7 @@ const NOTES_OF: Record<string, number> = { LKR: 100 };
  * bank message that is neither, so the plain-words reader goes on.
  */
 export function readToldBank(text: string, names: TellNames): Told[] | null {
-  if (!BANK_WORDS.test(text) || !BANK_VERBS.test(text)) return null;
+  if (!isBankText(text)) return null;
   const mine = [names.spendingCurrency, ...(names.salaryCurrency ? [names.salaryCurrency] : [])];
   const dayOf = (on: Day | null, unsure: string[]): Day => {
     if (on && on >= names.cycleStartedOn && on <= names.today) return on;
@@ -244,6 +258,12 @@ export function readToldBank(text: string, names: TellNames): Told[] | null {
   const said = dayIn(plain);
   const unsure: string[] = [];
   const on = dayOf(said, unsure);
+  let { cardId } = spend;
+  if (!cardId && ON_CREDIT.test(plain)) {
+    // Several cards, none named: the first, to check. None: where it came from is to check.
+    cardId = names.cards.find((k) => k.currency === spend.currency)?.id ?? null;
+    unsure.push(cardId ? "cardId" : "placeId");
+  }
   return [
     {
       kind: "spend",
@@ -253,7 +273,7 @@ export function readToldBank(text: string, names: TellNames): Told[] | null {
       at: on === said ? timeIn(plain) : null,
       placeId: spend.placeId,
       potId: null,
-      cardId: spend.cardId,
+      cardId,
       note: spend.shop,
       oneOff: false,
       unsure,

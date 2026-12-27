@@ -16,6 +16,18 @@ export interface TellName {
   currency: string;
 }
 
+/** A pay back planned on money borrowed: `name` is the person. */
+export interface TellPayback extends TellName {
+  dueOn: Day;
+  leftMinor: number;
+}
+
+/** A spend of this cycle; `name` is its note. */
+export interface TellSpend extends TellName {
+  amountMinor: number;
+  on: Day;
+}
+
 /** What the rules (and the fallback's check) know of the user. */
 export interface TellNames {
   today: Day;
@@ -30,6 +42,12 @@ export interface TellNames {
   people: TellName[];
   /** Open commitments of this cycle; a card bill names its card. */
   bills: (TellName & { cardId: string | null })[];
+  /** Money borrowed and not settled yet: who can be paid back (SAB-183). */
+  owed?: TellName[];
+  /** Their open pay backs of this cycle. */
+  paybacks?: TellPayback[];
+  /** This cycle's spends that have a note, newest first (SAB-184). */
+  spends?: TellSpend[];
 }
 
 /** The kinds a sentence may make (SAB-120 v1). */
@@ -42,6 +60,7 @@ export const TOLD_KINDS = [
   "gotBack",
   "pot",
   "savings",
+  "edit",
 ] as const;
 
 interface Base {
@@ -67,7 +86,8 @@ export type Told =
     })
   | (Base & { kind: "payment"; commitmentId: string })
   | (Base & { kind: "income"; note: string | null })
-  | (Base & { kind: "lent" | "borrowed"; personName: string })
+  /** `dueOn`: the day it is to be given back, when said (SAB-183). */
+  | (Base & { kind: "lent" | "borrowed"; personName: string; dueOn?: Day })
   | (Base & { kind: "gotBack"; personId: string })
   /** Move money (SAB-123, from a pasted ATM message): out of `placeId` into `toPlaceId`, same currency. */
   | (Base & { kind: "move"; toPlaceId: string | null })
@@ -77,10 +97,12 @@ export type Told =
    */
   | (Base & { kind: "pot"; potId: string | null; potName: string; mode: "set" | "add" })
   /** Put in or take out of savings (SAB-127); `placeId` is where the money went into or came from. */
-  | (Base & { kind: "savings"; direction: "put_in" | "take_out" });
+  | (Base & { kind: "savings"; direction: "put_in" | "take_out" })
+  /** A spend's amount changed (SAB-184); `more`: how many other spends the words fit too. */
+  | (Base & { kind: "edit"; spendId: string; more: number });
 
 /** Things a sentence can't do yet (SAB-120): each has its own guided page. */
-export type TellCant = "salary" | "savings" | "dollars" | "edit";
+export type TellCant = "salary" | "savings" | "dollars" | "edit" | "payback";
 
 export type TellReading =
   | { entries: Told[] }
@@ -161,6 +183,13 @@ export function toldMinor(a: Pick<SaidAmount, "digits" | "power">, currency: str
   return minor > 0 && Number.isSafeInteger(minor) && minor < 1e15 ? minor : null;
 }
 
+/** A bank message rather than plain words: an account or card, and a bank's verb. */
+const BANK_WORDS = /\b(?:a\/c|acc(?:oun)?t|card)\b/i;
+const BANK_VERBS = /\b(?:debited|credited|withdraw(?:n|al)?|atm|purchase|approved|transaction|txn)\b/i;
+export const isBankText = (text: string) => BANK_WORDS.test(text) && BANK_VERBS.test(text);
+/** Money that did not move, or a code: never an entry (SAB-181). */
+const NOT_DONE = /\b(?:otp|passcode|declined|unsuccessful|insufficient)\b/i;
+
 // ── Words ─────────────────────────────────────────────────────────────────
 
 const norm = (s: string) =>
@@ -213,7 +242,7 @@ const FILLER = new Set(
   `paid pay paying spent spend spending bought buy buying got get received receive earned earn
   for by on at in into to from with the a an my of via using some and was were is it this that
   card credit debit cash bill today yesterday tonight morning day days ago before last
-  one off oneoff rs lkr usd dollar dollars rupee rupees bucks k thousand lakh lakhs mn million
+  one off oneoff add added please record rs lkr usd dollar dollars rupee rupees bucks k thousand lakh lakhs mn million
   sunday monday tuesday wednesday thursday friday saturday sun mon tue wed thu fri sat`.split(/\s+/),
 );
 
@@ -221,10 +250,17 @@ const RE = {
   salary: / salary | pay ?check | payday /,
   savings: / (put|moved?|saved?|added?) .*(in|to|into) savings | (from|out of) savings | savings /,
   dollars: / (changed?|converted?|exchanged?|swapped?) /,
-  edit: / (delete|remove|undo|edit|cancel|change|fix) /,
+  edit: / (delete|remove|undo|edit|cancel|change|fix|correct) /,
+  /** Changing the amount of a spend entered already (SAB-184). */
+  newAmount: / (change|changed|fix|correct|edit|update|make) | should (be|have been) /,
+  notNewAmount: / (delete|remove|undo|cancel|pot|budget|this month|this cycle|set ?aside) /,
+  /** I gave back money I borrowed (SAB-183); "paid me back" is the other way round. */
+  repaid:
+    / (?:(?:paid|pay|gave|give|sent) (?:(?!for |on |at |the |me )[^ ]+ ){0,3}back|repaid|repay|returned) /,
   borrowed: / borrow(ed)? /,
   lent: / (lent|lend|loaned|loan to|gave) /,
-  gotBack: / (paid me|pay me|gave me|returned|got [^ ]+ ?(back)?(?= from | back )| back from | paid back )/,
+  gotBack:
+    / (paid me|pay me|gave me|returned|got [^ ]+ ?(back)?(?= from | back )| back from |paid back(?= ))/,
   income: / (received|earned|income|bonus|refund|sold) /,
   got: / got /,
   pay: / (paid|pay|settled) /,
@@ -253,12 +289,326 @@ export function readTold(text: string, names: TellNames): TellReading {
   if (!lines.length) return { unread: true, amount: first };
   const entries: Told[] = [];
   for (const line of lines) {
-    const r = readLine(line, names);
+    const r = readWhole(line, names);
     if ("cant" in r) return r;
-    if (!("entry" in r)) return { unread: true, amount: first };
-    entries.push(r.entry);
+    if (!("entries" in r)) return { unread: true, amount: first };
+    entries.push(...r.entries);
   }
   return { entries };
+}
+
+type LineRead = { entry: Told } | { cant: TellCant } | { unread: true };
+
+/** "... to setaside" at the end is the app itself, not a place or a pot (SAB-182). */
+const TO_APP = /\s+(?:to|in|into|on)\s+(?:the\s+|my\s+)?set\s?aside(?:\s+app)?[\s.!]*$/i;
+
+/** One line: an amount changed, one entry, or several said together (SAB-182). */
+function readWhole(
+  typed: string,
+  names: TellNames,
+): { entries: Told[] } | { cant: TellCant } | { unread: true } {
+  if (NOT_DONE.test(typed)) return { unread: true };
+  const wrap = (r: LineRead) => ("entry" in r ? { entries: [r.entry] } : r);
+  let line = typed.replace(TO_APP, "");
+  if (line !== typed) {
+    // Told to the app, "add" is "write down", unless a pot is what it is added to.
+    const pot = named(norm(line), names.pots);
+    if (!pot || !has(norm(line), new RegExp(` to (?:the |my )?${pot.form} `)))
+      line = line.replace(/^\s*(?:please\s+)?(?:add|record|put|note)\s+/i, "");
+  }
+
+  const edit = readNewAmount(line, names);
+  if (edit) return wrap(edit);
+
+  // The day money is given back is read first, so its digits are not an amount.
+  const t = norm(line);
+  const loan = has(t, RE.borrowed) || (has(t, RE.lent) && !has(t, RE.repaid));
+  const due = loan ? takeDue(line, names.today) : null;
+  if (due) line = due.rest;
+
+  const n = readAmounts(line).length;
+  if (n <= 1) {
+    const r = readLine(line, names);
+    if (due && "entry" in r && (r.entry.kind === "lent" || r.entry.kind === "borrowed")) {
+      if (due.dueOn) r.entry.dueOn = due.dueOn;
+      else r.entry.unsure.push("dueOn");
+    }
+    return wrap(r);
+  }
+  // Several amounts: a bank's text (a balance) or a day to give back is not split.
+  if (due || isBankText(line)) return { unread: true };
+  return readSeveral(line, n, names);
+}
+
+/** Between two things said in one line. */
+const JOIN = /\s*(?:[,&+]|\.(?=\s)|\b(?:and|then|plus)\b)\s*/gi;
+/** Words that say what kind of thing a part is. */
+const ownKind = (t: string) =>
+  [
+    RE.savings,
+    RE.move,
+    RE.gotBack,
+    RE.repaid,
+    RE.borrowed,
+    RE.lent,
+    RE.income,
+    RE.got,
+    RE.pay,
+    RE.spendVerb,
+  ].some((re) => has(t, re));
+
+/** The line in parts of one amount each; null when it can't be cut so. */
+function partsOf(line: string, n: number): string[] | null {
+  // Amounts are blanked, so the comma in "2,000" does not cut.
+  let masked = line;
+  for (const a of readAmounts(line))
+    masked = masked.slice(0, a.start) + "#".repeat(a.end - a.start) + masked.slice(a.end);
+  const cut: string[] = [];
+  let from = 0;
+  for (const m of masked.matchAll(JOIN)) {
+    cut.push(line.slice(from, m.index));
+    from = m.index + m[0].length;
+  }
+  cut.push(line.slice(from));
+
+  // Words without an amount belong to the next part when the one before is closed by its amount
+  // ("lunch 900, tea and cake 300"), else to the one before ("60 for bread and butter").
+  const parts: string[] = [];
+  let held = "";
+  for (const [i, c] of cut.map((x) => x.trim()).entries()) {
+    if (!c) continue;
+    const amount = readAmounts(c)[0];
+    const before = parts.at(-1);
+    if (amount) {
+      parts.push(`${held} ${c}`.trim());
+      held = "";
+    } else if (
+      before !== undefined &&
+      (!endsInAmount(before) || !cut.slice(i + 1).some((x) => readAmounts(x)[0]))
+    )
+      parts[parts.length - 1] = `${before} ${c}`;
+    else held = `${held} ${c}`.trim();
+  }
+  return parts.length === n && parts.every((p) => readAmounts(p).length === 1) ? parts : null;
+}
+
+/** A part of one amount, and the words on each side of it. */
+function sides(part: string) {
+  const a = readAmounts(part)[0]!;
+  return { a, head: part.slice(0, a.start).trim(), tail: part.slice(a.end).trim() };
+}
+const endsInAmount = (part: string) => !sides(part).tail;
+
+/** Several things in one line (SAB-182): all of them read, or none. */
+function readSeveral(
+  line: string,
+  n: number,
+  names: TellNames,
+): { entries: Told[] } | { cant: TellCant } | { unread: true } {
+  const parts = partsOf(line, n);
+  if (!parts) return { unread: true };
+
+  // "2 buns and tea 300": a number that counts things is no amount.
+  const counts = parts.map((p) => {
+    const { a, head, tail } = sides(p);
+    return (
+      !head && !a.said && !a.power && /^\p{L}/u.test(tail) && !/^(?:for|on|to|from|at|in|by)\b/i.test(tail)
+    );
+  });
+  if (counts.some((c, i) => c && (counts.includes(false) || Number(sides(parts[i]!).a.digits) < 10)))
+    return { unread: true };
+
+  const out: { entry: Told; day: boolean }[] = [];
+  // The words before an amount that has its own words after it also lead the next ones:
+  // "bus money 60 for north bus and 680 for hill bus".
+  let lead = "";
+  let leadKind: Told["kind"] | null = null;
+  for (const [i, part] of parts.entries()) {
+    const { head, tail } = sides(part);
+    if (!norm(head + tail).trim()) return { unread: true };
+    const follows = i > 0 && !head && lead !== "";
+    if (head) lead = tail ? head : "";
+    const nextFollows = !!head && !!tail && i + 1 < parts.length && !sides(parts[i + 1]!).head;
+    const r = readLine(follows ? `${lead} ${part}` : part, names, follows || nextFollows ? tail : undefined);
+    if (!("entry" in r)) return r;
+    const { kind } = r.entry;
+    if (follows ? kind !== leadKind : i > 0 && !ownKind(norm(part)) && !afterSpend(out.at(-1)!.entry))
+      return { unread: true };
+    if (!follows) leadKind = kind;
+    out.push({ entry: r.entry, day: saidDay(norm(part), names.today) !== null });
+  }
+  shareSaid(out);
+  return { entries: out.map((x) => x.entry) };
+}
+
+/** After one of these, words with no verb are a spend of their own. */
+const afterSpend = (e: Told) => e.kind === "spend" || e.kind === "payment";
+
+/** A day, place or card said once in the line goes to the others of its kind, to check. */
+function shareSaid(all: { entry: Told; day: boolean }[]): void {
+  const days = all.filter((x) => x.day);
+  const paidFrom = all.filter((x) => x.entry.placeId || ("cardId" in x.entry && x.entry.cardId));
+  for (const { entry: e, day } of all) {
+    const from = days.length === 1 ? days[0]!.entry : null;
+    if (from && !day && from.kind === e.kind) {
+      e.on = from.on;
+      e.unsure.push("on");
+    }
+    const src = paidFrom.length === 1 ? paidFrom[0]!.entry : null;
+    if (!src || src === e || src.kind !== e.kind || src.currency !== e.currency) continue;
+    if (src.kind === "spend" && e.kind === "spend" && src.cardId) {
+      e.cardId = src.cardId;
+      e.unsure.push("cardId");
+    } else if (src.placeId) {
+      e.placeId = src.placeId;
+      e.unsure.push("placeId");
+    }
+  }
+}
+
+// ── The day to give money back (SAB-183) ────────────────────────────────────────
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const MONTH = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
+const WEEKDAY = String.raw`(?:sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs(?:day)?)?|fri(?:day)?|sat(?:urday)?)`;
+const DAY_SAID = [
+  String.raw`today|tonight|day after tomorrow|tomorrow`,
+  String.raw`(?:next\s+|this\s+|coming\s+)?${WEEKDAY}`,
+  String.raw`(?:\d{1,3}|a|one|two|three)\s+(?:days?|weeks?)`,
+  String.raw`\d{4}-\d{2}-\d{2}`,
+  String.raw`\d{1,2}[/.-]\d{1,2}(?:[/.-](?:\d{4}|\d{2}))?`,
+  String.raw`\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?${MONTH}(?:\s+\d{4})?`,
+  String.raw`${MONTH}\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?`,
+  String.raw`\d{1,2}(?:st|nd|rd|th)`,
+].join("|");
+/** Sure words of giving back; "back", "by" and "before" only count with a day after them. */
+const GIVE_BACK = String.raw`(?:deadline|due|pay\s?(?:it\s+|him\s+|her\s+|them\s+)?back|give\s+(?:it\s+)?back|return)`;
+const LEAD_IN = String.raw`(?:\b(?:to|and|will|i|must|should|have|need|be)\s+)*`;
+const DUE_THEN_DAY = new RegExp(
+  String.raw`[,\s]*${LEAD_IN}\b(?:${GIVE_BACK}|back|by|before|until|till)\b(?:[\s:,-]+(?:is|date|day|it|to|him|her|them|on|by|before|in|within|the|at)\b)*[\s:,-]+(${DAY_SAID})(?![\w/])`,
+  "i",
+);
+const DAY_THEN_DUE = new RegExp(
+  String.raw`[,\s]*\b(${DAY_SAID})\s+(?:is\s+|as\s+)?(?:the\s+|my\s+|its\s+)?(?:deadline|due(?:\s+(?:date|day))?)\b`,
+  "i",
+);
+const DUE_ONLY = new RegExp(
+  String.raw`[,\s]*${LEAD_IN}\b${GIVE_BACK}\b(?:\s+(?!from\b|to\b|into\b)[\p{L}]+)?`,
+  "iu",
+);
+
+/** Takes the day to give back out of the line; `dueOn` null when the words name no real day to come. */
+function takeDue(line: string, today: Day): { rest: string; dueOn: Day | null } | null {
+  const m = DAY_THEN_DUE.exec(line) ?? DUE_THEN_DAY.exec(line);
+  const hit = m ?? DUE_ONLY.exec(line);
+  if (!hit) return null;
+  const rest = `${line.slice(0, hit.index)} ${line.slice(hit.index + hit[0].length)}`.trim();
+  return { rest, dueOn: m?.[1] ? dayToCome(m[1].toLowerCase(), today) : null };
+}
+
+/** A real day on the calendar, or null ("31 feb"). */
+function realDay(y: number, month: number, d: number): Day | null {
+  const date = new Date(Date.UTC(y, month - 1, d));
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === d ? date.toISOString().slice(0, 10) : null;
+}
+
+/** The next day the words name, today or later; null when there is none. */
+function dayToCome(said: string, today: Day): Day | null {
+  if (said === "today" || said === "tonight") return today;
+  if (said === "tomorrow") return addDays(today, 1);
+  if (said === "day after tomorrow") return addDays(today, 2);
+  const [year = 0, month = 0] = today.split("-").map(Number);
+  const later = (day: Day | null) => (day && day >= today ? day : null);
+
+  const span = /^(\d+|a|one|two|three)\s+(day|week)/.exec(said);
+  if (span) {
+    const n = { a: 1, one: 1, two: 2, three: 3 }[span[1]!] ?? Number(span[1]);
+    return addDays(today, span[2] === "week" ? n * 7 : n);
+  }
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(said);
+  if (iso) return later(realDay(Number(iso[1]), Number(iso[2]), Number(iso[3])));
+
+  const inYear = (mo: number, d: number, y: string | undefined) =>
+    y
+      ? later(realDay(Number(y.length === 2 ? `20${y}` : y), mo, d))
+      : (later(realDay(year, mo, d)) ?? later(realDay(year + 1, mo, d)));
+  const digits = /^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{4}|\d{2}))?$/.exec(said);
+  if (digits) return inYear(Number(digits[2]), Number(digits[1]), digits[3]);
+  const mo = MONTHS.findIndex((x) => new RegExp(`(?:^|[\\s\\d])${x}`).test(said)) + 1;
+  const d = Number(/\d{1,2}(?!\d)/.exec(said)?.[0] ?? 0);
+  if (mo) return inYear(mo, d, /\b\d{4}\b/.exec(said)?.[0]);
+  if (d) {
+    // "the 5th": this month's, else the next month that has it.
+    for (let i = 0; i < 3; i++) {
+      const at = month - 1 + i;
+      const day = later(realDay(year + Math.floor(at / 12), (at % 12) + 1, d));
+      if (day) return day;
+    }
+    return null;
+  }
+  const dow = WEEKDAYS.findIndex((w) =>
+    said.replace(/^(?:next|this|coming)\s+/, "").startsWith(w.slice(0, 3)),
+  );
+  const now = new Date(`${today}T00:00:00Z`).getUTCDay();
+  return dow < 0 ? null : addDays(today, (dow - now + 7) % 7 || 7);
+}
+
+// ── A new amount for a spend entered already (SAB-184) ──────────────────────────
+
+const EDIT_WORDS = new Set(
+  "change changed fix correct edit update make should be have been to amount price cost entry it its i".split(
+    " ",
+  ),
+);
+
+/** "change north bus to 70": the spend its words fit; null when this is not that. */
+function readNewAmount(line: string, names: TellNames): LineRead | null {
+  const amounts = readAmounts(line);
+  if (!amounts.length || amounts.length > 2) return null;
+  const [old, next] = amounts.length === 2 ? amounts : [null, amounts[0]];
+  let rest = line;
+  for (const a of [...amounts].reverse()) rest = `${rest.slice(0, a.start)} ${rest.slice(a.end)}`;
+  const t = norm(rest);
+  if (!has(t, RE.newAmount) || has(t, RE.notNewAmount)) return null;
+  const words = t
+    .trim()
+    .split(" ")
+    .filter((w) => w && !EDIT_WORDS.has(w) && !FILLER.has(w));
+  const target = words.join(" ");
+  if (!target && !old) return null;
+  // A pot named and nothing more is the pot's own amount.
+  if (names.pots.some((p) => forms(p.name).includes(target))) return null;
+
+  const day = saidDay(t, names.today);
+  const fits = (names.spends ?? []).filter((s) => {
+    const note = norm(s.name);
+    const cur = userCurrency(next!.said, names);
+    return (
+      (cur === null || cur === s.currency) &&
+      (!day || s.on === day) &&
+      (!old || toldMinor(old, s.currency) === s.amountMinor) &&
+      words.every((w) => note.includes(` ${w} `))
+    );
+  });
+  const spend = fits[0];
+  if (!spend) {
+    // Not a pot's amount by a word of the spend's name ("hill bus" is not the Bus pot).
+    return has(t, RE.edit) && (old || named(t, names.pots)) ? { cant: "edit" } : null;
+  }
+  const amountMinor = toldMinor(next!, spend.currency);
+  if (amountMinor === null) return { unread: true };
+  return {
+    entry: {
+      kind: "edit",
+      spendId: spend.id,
+      amountMinor,
+      currency: spend.currency,
+      on: spend.on,
+      placeId: null,
+      more: fits.length - 1,
+      unsure: fits.length > 1 ? ["spendId"] : [],
+    },
+  };
 }
 
 function userCurrency(said: string | null, names: TellNames): string | null | undefined {
@@ -274,7 +624,8 @@ const symbol = (c: string) =>
     .formatToParts(0)
     .find((p) => p.type === "currency")?.value ?? c;
 
-function readLine(line: string, names: TellNames): { entry: Told } | { cant: TellCant } | { unread: true } {
+/** One thing with at most one amount. `noteFrom`: the words its note comes from, when not all of the line. */
+function readLine(line: string, names: TellNames, noteFrom?: string): LineRead {
   const amounts = readAmounts(line);
   if (amounts.length > 1) return { unread: true };
   const amount = amounts[0] ?? null;
@@ -350,8 +701,24 @@ function readLine(line: string, names: TellNames): { entry: Told } | { cant: Tel
 
   if (has(t, RE.edit)) return { cant: "edit" };
 
-  // People: borrowed, lent, got back.
+  // I paid back money I borrowed (SAB-183): a payment on the pay back planned for it, never a spend.
   const person = named(t, names.people);
+  if (has(t, RE.repaid) && !has(t, RE.borrowed) && !named(t, names.bills) && !theyPaid(t, names)) {
+    const who = named(t, names.owed ?? []);
+    if (!who) return { unread: true };
+    const due = (names.paybacks ?? [])
+      .filter((p) => p.name === who.item.name && (!said || said === p.currency))
+      .sort((a, b) => (a.dueOn < b.dueOn ? -1 : a.dueOn > b.dueOn ? 1 : 0))[0];
+    if (!due) return { cant: "payback" };
+    const amountMinor = amount ? minorIn(due.currency) : due.leftMinor;
+    if (amountMinor === null) return { unread: true };
+    if (!amount) unsure.push("amountMinor");
+    return {
+      entry: { kind: "payment", commitmentId: due.id, amountMinor, ...base(due.currency) },
+    };
+  }
+
+  // People: borrowed, lent, got back.
   if (has(t, RE.gotBack) && !has(t, RE.borrowed)) {
     if (!person || !amount) return { unread: true };
     const cur = person.item.currency;
@@ -416,10 +783,24 @@ function readLine(line: string, names: TellNames): { entry: Told } | { cant: Tel
       placeId: cardId ? null : (place?.item.id ?? null),
       potId,
       cardId,
-      note: noteOf(t, [pot?.form, place?.form, card?.form]),
+      note:
+        noteFrom === undefined
+          ? noteOf(t, [pot?.form, place?.form, card?.form])
+          : noteOfPart(norm(noteFrom), pot?.form, [place?.form, card?.form]),
       oneOff: has(t, RE.oneOff),
     },
   };
+}
+
+/** Someone else paid back ("felix paid back 1000"): their name comes before the verb. */
+function theyPaid(t: string, names: TellNames): boolean {
+  const before = t.slice(0, (RE.repaid.exec(t)?.index ?? 0) + 1);
+  return !!named(before, [...names.people, ...(names.owed ?? [])]);
+}
+
+/** A part's note: the pot's word stays when it is part of more ("North bus" from the Bus pot). */
+function noteOfPart(t: string, pot: string | undefined, forms: (string | undefined)[]): string | null {
+  return noteOf(t, [pot, ...forms]) && noteOf(t, forms);
 }
 
 /** A new pot's name: the words after "for" or "pot", up to a little word ("for gym this month" → "Gym"). */
@@ -463,7 +844,9 @@ function nameAfter(text: string, lead: RegExp): string | null {
   }
   const first = m[1];
   if (FILLER.has(first.toLowerCase()) || /^(me|him|her|them)$/i.test(first)) return null;
-  const nm = [first, m[2]].filter(Boolean).join(" ");
+  // The "i" flag lets a small letter through: "mother to purse" is Mother.
+  const second = m[2] && /^\p{Lu}/u.test(m[2]) && !FILLER.has(m[2].toLowerCase()) ? m[2] : null;
+  const nm = [first, second].filter(Boolean).join(" ");
   return nm.charAt(0).toUpperCase() + nm.slice(1);
 }
 
@@ -503,9 +886,17 @@ export function checkTold(e: Told, names: TellNames): string[] {
     if (!known(names.pots, e.potId)) out.push("potId");
     if (!known(names.cards, e.cardId)) out.push("cardId");
   }
-  if (e.kind === "payment" && !names.bills.some((b) => b.id === e.commitmentId)) out.push("commitmentId");
+  if (
+    e.kind === "payment" &&
+    ![...names.bills, ...(names.paybacks ?? [])].some((b) => b.id === e.commitmentId)
+  )
+    out.push("commitmentId");
   if (e.kind === "gotBack" && !names.people.some((p) => p.id === e.personId)) out.push("personId");
   if ((e.kind === "lent" || e.kind === "borrowed") && !e.personName.trim()) out.push("personName");
+  if ((e.kind === "lent" || e.kind === "borrowed") && e.dueOn !== undefined)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(e.dueOn) || e.dueOn < names.cycleStartedOn) out.push("dueOn");
+  if (e.kind === "edit" && !names.spends?.some((s) => s.id === e.spendId && s.currency === e.currency))
+    out.push("spendId");
   if (e.kind === "pot") {
     if (
       e.potId === null
