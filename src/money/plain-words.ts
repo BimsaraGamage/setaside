@@ -275,6 +275,12 @@ const RE = {
   potAdd: / (add|added|top ?up|topped up|more|extra|increase|increased|raise|another) /,
   move: / (moved?|transfer|transferred|withdrew|withdraw) /,
   savingsOut: / (out of|from) savings | (took|take|taken|withdrew|withdraw) /,
+  /**
+   * Asks the app to do something (SAB-195): short on purpose, so "show tickets" stays a spend.
+   * "can you add lunch" writes a spend down, so it is no such request.
+   */
+  request:
+    /^ (?:please )?(?:(?:turn|draw|make) (?:me|us|my|the|this|it|a) |(?:show|send) (?:me|us|my|the|this|it) |(?:i want|can you|could you) (?!(?:please |to |you to )*(?:add|record|note|put|log|save) ))/,
 };
 
 // ── Reading ──────────────────────────────────────────────────────────────
@@ -775,6 +781,7 @@ function readLine(line: string, names: TellNames, noteFrom?: string): LineRead {
   }
   const amountMinor = minorIn(cur);
   if (amount && amountMinor === null) return { unread: true };
+  if (!amount && !spendOrPay && !pot && !place && !card && has(t, RE.request)) return { unread: true };
   return {
     entry: {
       kind: "spend",

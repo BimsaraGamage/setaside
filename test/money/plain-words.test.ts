@@ -621,3 +621,39 @@ describe("change the amount of a spend entered already (SAB-184)", () => {
     expect(checkTold({ ...e, spendId: "x" } as typeof e, n)).toEqual(["spendId"]);
   });
 });
+
+describe("a request with no amount is not a spend (SAB-195)", () => {
+  it.each([
+    "please turn my budget into a song every monday",
+    "show me last month as a chart",
+    "Can you draw a picture of my week",
+    "could you please send me a summary on fridays",
+    "I want a darker screen at night",
+    "make the buttons bigger",
+  ])("unread: %s", (text) => {
+    expect(readTold(text, names)).toEqual({ unread: true, amount: null });
+  });
+
+  it.each([
+    ["groceries at the market", "Market"],
+    ["coffee with a friend", "Coffee friend"],
+    ["please add lunch", "Lunch"],
+    ["can you add lunch", null],
+    ["show tickets with a friend", null],
+    ["send flowers home", null],
+    ["i want to buy lunch", null],
+    ["show my groceries", null],
+    ["make up from the wallet", null],
+    ["can you put lunch on visa", null],
+  ])("still a spend to finish: %s", (text, note) => {
+    const e = one(text);
+    expect(e).toMatchObject({ kind: "spend", amountMinor: null });
+    if (note) expect(e).toMatchObject({ note });
+  });
+
+  it("a bill with no amount and a request with an amount stay as they were", () => {
+    expect(one("paid rent")).toMatchObject({ kind: "payment", commitmentId: "c-rent", amountMinor: null });
+    expect(one("can you add lunch 900")).toMatchObject({ kind: "spend", amountMinor: 90000 });
+    expect(one("make the cake 1500")).toMatchObject({ kind: "spend", amountMinor: 150000 });
+  });
+});

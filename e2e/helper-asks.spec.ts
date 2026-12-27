@@ -337,3 +337,17 @@ test("what it can't do shows how the fix is going, then can be tried again", asy
     "split bill for the lights in 3 parts, 2 of them for later",
   );
 });
+
+test("a request with no amount goes to the laptop, not to a spend card", async ({ page, request }) => {
+  await signInFreshToToday(page);
+  const laptop = await laptopOf(page, request);
+  await laptop.seen(null);
+  await page.reload();
+  const tell = await openTell(page);
+  await tell.getByLabel("What happened").fill("please turn my budget into a song every monday");
+  await tell.getByRole("button", { name: "Read it" }).click();
+  await expect(tell.getByText(/Asking your laptop|Spend · /).first()).toBeVisible();
+  await shot(page, "request");
+  await expect(tell).toContainText("Asking your laptop");
+  await expect(tell.getByLabel("Spend · Free money")).toHaveCount(0);
+});
