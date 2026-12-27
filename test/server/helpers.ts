@@ -151,6 +151,13 @@ export async function seedEveryTable(ownerId: string, endpoint: string) {
       // An event for the Day check (SAB-115), sent by an agent.
       "insert into day_event (id, user_id, ref, kind, day, title, amount_minor, currency, created_at, updated_at) values (?, ?, 'seed-event', 'Bank message', '2026-11-12', 'Card used', 1000, 'LKR', ?, ?)",
     ).bind(crypto.randomUUID(), ownerId, now, now),
+    env.DB.prepare(
+      // The laptop helper's key (ADR 0009): only its hash is stored, one per account.
+      "insert into helper_key (id, user_id, key_hash, created_at, updated_at) values (?, ?, ?, ?, ?)",
+    ).bind(crypto.randomUUID(), ownerId, crypto.randomUUID(), now, now),
+    env.DB.prepare(
+      "insert into helper_ask (id, user_id, state, text, data, reads, asked_at, created_at, updated_at) values (?, ?, 'waiting', 'lunch and fuel', '{}', json_array(?), ?, ?, ?)",
+    ).bind(crypto.randomUUID(), ownerId, now, now, now, now),
   ]);
 }
 

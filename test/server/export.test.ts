@@ -155,6 +155,27 @@ describe("download my data: JSON (spec 14)", () => {
     ]);
   });
 
+  it("holds no helper key hash and no claim (ADR 0009)", async () => {
+    const u = await setUp();
+    await env.DB.batch(
+      ["helper_key", "helper_ask"].map((t) =>
+        env.DB.prepare(`delete from "${t}" where user_id = ?`).bind(u.id),
+      ),
+    );
+    await env.DB.batch([
+      env.DB.prepare(
+        "insert into helper_key (id, user_id, key_hash, created_at, updated_at) values (?, ?, 'secret-hash', 0, 0)",
+      ).bind(crypto.randomUUID(), u.id),
+      env.DB.prepare(
+        "insert into helper_ask (id, user_id, state, text, reads, claim, asked_at, created_at, updated_at) values (?, ?, 'reading', 'lunch and fuel', '[]', 'secret-claim', 0, 0, 0)",
+      ).bind(crypto.randomUUID(), u.id),
+    ]);
+    const text = await (await call("/api/export", {}, u.cookie)).text();
+    expect(text).toContain("lunch and fuel");
+    expect(text).not.toContain("secret-hash");
+    expect(text).not.toContain("secret-claim");
+  });
+
   it("works before first use: the account and empty lists", async () => {
     const u = await signIn("second");
     for (const t of [

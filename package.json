@@ -25,7 +25,8 @@
     "deploy": "wrangler deploy",
     "feedback": "node scripts/feedback.mjs",
     "feedback:auto": "node scripts/feedback-auto.mjs",
-    "safe-copy": "node scripts/safe-copy.mjs"
+    "safe-copy": "node scripts/safe-copy.mjs",
+    "helper-key": "node scripts/helper-key.mjs"
   },
   "dependencies": {
     "@better-auth/passkey": "^1.7.31",

@@ -15,6 +15,8 @@ import { dataExport } from "./export";
 import { feedbackRoutes } from "./feedback";
 import { firstUse } from "./first-use";
 import { freeMoneyRoutes } from "./free-money";
+import { clearOldAsks, helperAsks, helperRoutes } from "./helper-asks";
+import { type Helper, helperCheck } from "./helper-check";
 import { past } from "./past";
 import { payments } from "./payments";
 import { people } from "./people";
@@ -77,7 +79,8 @@ const signedIn = new Hono<SignedIn>()
   .route("/", agentKeys)
   .route("/", dayCheckRoutes)
   .route("/", bankAsks)
-  .route("/", bankShare);
+  .route("/", bankShare)
+  .route("/", helperAsks);
 
 /**
  * Agent API (ADR 0005): every route here runs behind the agent check, which takes an
@@ -85,6 +88,9 @@ const signedIn = new Hono<SignedIn>()
  * check never runs for it; the user check takes no key, so a key opens nothing else.
  */
 const agent = new Hono<SignedIn>().use(agentCheck).route("/", agentRoutes);
+
+/** The laptop helper's API (ADR 0009): behind the helper check, which takes only a helper key. */
+const helper = new Hono<Helper>().use(helperCheck).route("/", helperRoutes);
 
 const app = new Hono<{ Bindings: Bindings }>()
   .basePath("/api")
@@ -97,6 +103,7 @@ const app = new Hono<{ Bindings: Bindings }>()
   .get("/sign-in-options", (c) => c.json({ google: googleConfigured(c.env), demo: import.meta.env.DEV }))
   .on(["GET", "POST"], "/auth/*", (c) => getAuth(c.env, c.req.raw).handler(c.req.raw))
   .route("/agent", agent)
+  .route("/helper", helper)
   .route("/", shareTarget)
   .route("/", signedIn);
 
@@ -110,5 +117,6 @@ export default {
     ctx.waitUntil(
       sendReminders(env, controller.scheduledTime).then((r) => console.log(JSON.stringify({ reminders: r }))),
     );
+    ctx.waitUntil(clearOldAsks(env.DB, controller.scheduledTime));
   },
 } satisfies ExportedHandler<Bindings>;

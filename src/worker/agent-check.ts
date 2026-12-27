@@ -23,11 +23,11 @@ export function newKey(): string {
   return `${KEY_START}${b64}`;
 }
 
-/** The `Authorization: Bearer sa_agent_…` key, or null. */
-function keyOf(header: string | undefined): string | null {
+/** The key in `Authorization: Bearer <start>…`, or null when it is of another kind. */
+export function bearerKey(header: string | undefined, start: string): string | null {
   const m = /^Bearer\s+(\S+)$/i.exec(header ?? "");
   const key = m?.[1];
-  return key?.startsWith(KEY_START) ? key : null;
+  return key?.startsWith(start) ? key : null;
 }
 
 /**
@@ -38,7 +38,7 @@ function keyOf(header: string | undefined): string | null {
  * write stays scoped to them. One D1 call: it finds the key and marks it used.
  */
 export const agentCheck = createMiddleware<SignedIn>(async (c, next) => {
-  const key = keyOf(c.req.header("authorization"));
+  const key = bearerKey(c.req.header("authorization"), KEY_START);
   if (!key) return c.json({ error: "no_key" }, 401);
   const found = await c.env.DB.prepare(
     "update agent_key set last_used_at = ?2 where key_hash = ?1 returning user_id as userId",

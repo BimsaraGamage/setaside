@@ -1,0 +1,22 @@
+# Laptop helper: a sentence the app can't read is kept, and the user's own laptop answers it
+
+Decided 2026-12-27 (SAB-185, built in SAB-187). Tell it reads with rules only (ADR 0007), so some sentences are beyond it. A service on the user's laptop, which already has a language model on a plan paid for, can read those. The laptop can't be reached from outside and may be off, so the app keeps the sentence and the laptop comes to fetch it.
+
+- **An ask is a row in the database the app already has** (`helper_ask`): the user's words, and the names, open bills, people and recent entries needed to read them, sent by the phone. The body check is strict, so a balance or anything else not on the list is refused. No new Cloudflare service.
+- **The answer only fills in cards. The user taps Save**, and each card goes through the same route as its own form. The server gives each card its id when the answer comes in, so a card saved twice is one entry.
+- **The helper has a key of its own kind** (`sa_helper_…`), one per account, kept as a SHA-256. It opens three routes: take one ask, answer it, say it is there. Those routes get the account's id and nothing that reads another table, so the key can't read the user's data beyond an ask, or change money. An agent key doesn't open them, and this key opens nothing else.
+- **No key, no feature.** An account without a helper key gets 404 on every route, as for an address that doesn't exist (signed out: 401, as everywhere). Only the owner makes one, with `npm run helper-key`; there is nothing in Settings for others to find.
+- **One claim per ask.** Taking an ask holds it for 5 minutes under a new random claim, in one database statement, so two takers never get the same one. A hold that runs out lets it be taken again, three times per reading; after that it has failed and the form opens. An answer under an old claim is refused. When the laptop's usage is used up it gives the ask back and says until when: a wait, not a failed try.
+- **Round again.** On an answered ask the user can answer the helper's question or say what was wrong. Each is a **round**, at most 3 per ask, both kinds together. The first words, every round and the last cards go to the next reading, and the last answer stays readable until the new one comes. An answer names the round it read; one for an older round is refused. Cards the phone's own rules read can start an ask too, with the correction as its first round.
+- **Saved cards are told to the next reading**, so they are not offered again. A card saved while a reading is under way ends that reading's claim: it is taken afresh, knowing of the card. The phone marks a card saved before it sends a correction.
+- **Limits.** 40 readings in any 24 hours, rounds counted, checked inside the write itself. Kept 7 days from when it was last sent, then removed by the 15-minute cron.
+- **Words and names are cleared** as soon as every card is saved or the user removes the ask. The empty row stays until its 7 days are over, so removing asks doesn't get round the daily limit. Closing the app removes nothing.
+- **Looking costs little.** The laptop looks every 8 seconds, about 11,000 requests a day of the free 100,000. A look that finds nothing writes nothing but "last seen", once a minute.
+
+Rejected: a tunnel or push to the laptop (a way in from outside; lost when it is off), a queue or a second store (a new service that can bill), an agent key for the helper (it can save spends), letting the helper save (the user checks first), a paid model from the Worker (cost; ADR 0007).
+
+## Consequences
+
+- Anyone with the helper key can read the asks waiting and answer them with wrong cards. They can't save one. A new key, or `--remove`, stops the old one at once.
+- The laptop's service checks amounts and days against the words. The app checks the shape, and that every id in an answer is one its ask carried.
+- Download my data holds the asks still kept, without the key's hash or a claim. Delete account removes both tables' rows.
