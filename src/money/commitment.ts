@@ -34,6 +34,8 @@ export interface CommitmentEntry {
    * the payback it is owed on. A coming-up one sets this much aside now.
    */
   keptMinor?: Minor;
+  /** A payback to a person: the person entry it pays back. */
+  personDebtId?: string | null;
 }
 
 /** A card bill (spec 9): its card spends already came out of free money. */
