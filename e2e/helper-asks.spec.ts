@@ -8,6 +8,9 @@ import { signInFreshToToday } from "./helpers";
 // Journey: Tell it with the laptop helper (SAB-189, ADR 0009). The laptop is a stand-in here: it takes the ask
 // and answers it as the test says. Made-up data; a demo user of its own, given a helper key like his is.
 
+// A request still on its way through the route when a test ends must not fail the run.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
 type Taken = {
   id: string;
   claim: string;
