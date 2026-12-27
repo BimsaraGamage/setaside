@@ -1,0 +1,271 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { signInFreshToToday } from "./helpers";
+
+// Journey: Tell it with the laptop helper (SAB-189, ADR 0009). The laptop is a stand-in here: it takes the ask
+// and answers it as the test says. Made-up data; a demo user of its own, given a helper key like his is.
+
+type Taken = {
+  id: string;
+  claim: string;
+  round: number;
+  text: string;
+  data: { today: string; recent: { id: string; note?: string }[] };
+  rounds: { words: string }[];
+  saved: { note: string | null }[];
+};
+
+/** Gives the signed-in demo user a helper, and returns its laptop. */
+async function laptopOf(page: Page, request: APIRequestContext) {
+  const session = (await (await page.request.get("/api/auth/get-session")).json()) as {
+    user: { email: string };
+  };
+  const file = join(tmpdir(), `helper-key-${crypto.randomUUID()}`);
+  execFileSync("node", ["scripts/helper-key.mjs", "--email", session.user.email, "--out", file, "--local"]);
+  const headers = { authorization: `Bearer ${readFileSync(file, "utf8").trim()}` };
+  rmSync(file);
+  const post = (path: string, data: object) => request.post(`/api/helper/${path}`, { headers, data });
+  return {
+    seen: (waitsUntil: number | null) => post("seen", { waitsUntil }),
+    /** Takes the one waiting ask and answers it. */
+    async answers(make: (t: Taken) => object): Promise<Taken> {
+      let ask: Taken | null = null;
+      await expect
+        .poll(async () => {
+          ask = ((await (await post("take", {})).json()) as { ask: Taken | null }).ask;
+          return ask !== null;
+        })
+        .toBe(true);
+      const t = ask as unknown as Taken;
+      const res = await post(`asks/${t.id}/answer`, { claim: t.claim, round: t.round, answer: make(t) });
+      expect(await res.text()).toBe('{"ok":true}');
+      return t;
+    },
+  };
+}
+
+const spend = (t: Taken, note: string, amount: number, more: object = {}) => ({
+  kind: "spend",
+  amountMinor: amount * 100,
+  currency: "LKR",
+  on: t.data.today,
+  dueOn: null,
+  note,
+  potId: null,
+  placeId: null,
+  toPlaceId: null,
+  cardId: null,
+  personId: null,
+  personName: null,
+  spendId: null,
+  commitmentId: null,
+  sameAs: null,
+  unsure: [],
+  ...more,
+});
+const cards = (say: string, entries: object[]) => ({ kind: "cards", say, entries });
+
+const openTell = async (page: Page) => {
+  await page.getByRole("button", { name: "Add a spend" }).click();
+  await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Tell it" }).click();
+  return page.getByRole("dialog", { name: "Tell it" });
+};
+/** Pictures for the pull request: only when asked for. */
+const shot = async (page: Page, name: string) => {
+  const dir = process.env.SHOTS;
+  if (!dir) return;
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.screenshot({ path: `${dir}/${name}-${colorScheme}.png` });
+  }
+};
+
+test("what the phone can't read: the laptop's cards, a correction, one save and one undo", async ({
+  page,
+  request,
+}) => {
+  await signInFreshToToday(page);
+  const laptop = await laptopOf(page, request);
+  await laptop.seen(null);
+  await page.reload();
+  const tell = await openTell(page);
+  await expect(tell).toContainText("your laptop reads with Claude");
+  await shot(page, "0-first");
+  const words = "got back from the trip, fuel was fifteen hundred and we ate for 900 then paid 200 parking";
+  await tell.getByLabel("What happened").fill(words);
+  await tell.getByRole("button", { name: "Read it" }).click();
+  await expect(tell).toContainText("Reading it…");
+  await expect(tell).toContainText("Asking your laptop");
+  await shot(page, "1-asked");
+
+  // Closed and opened again: it goes on.
+  await tell.getByRole("button", { name: "Close" }).click();
+  await laptop.answers((t) =>
+    cards("Three spends.", [spend(t, "Fuel", 1500), spend(t, "Food", 900), spend(t, "Parking", 200)]),
+  );
+  await expect(page.getByTestId("helper-ask")).toContainText("Ready to check");
+  await shot(page, "today-ready");
+  await page.getByTestId("helper-ask").getByRole("button", { name: "Open" }).click();
+  await expect(tell).toContainText("Read by your laptop. Check it, then save.");
+  await expect(tell.getByLabel("Spend · Free money")).toHaveCount(3);
+  await shot(page, "2-cards");
+
+  // One saved, then what is wrong: the saved one is not offered again, the changed one says what it was.
+  await tell
+    .getByLabel("Spend · Free money")
+    .filter({ hasText: "Parking" })
+    .getByRole("button", { name: "Save" })
+    .click();
+  await expect(page.getByRole("status").filter({ hasText: "Spend saved" })).toBeVisible();
+  await tell.getByRole("button", { name: "Not right?" }).click();
+  await tell.getByLabel("What is wrong").fill("fuel was 1,200, not 1,500");
+  await shot(page, "7-not-right");
+  // Closing never loses his words.
+  await tell.getByRole("button", { name: "Close" }).click();
+  await page.getByTestId("helper-ask").getByRole("button", { name: "Open" }).click();
+  await tell.getByRole("button", { name: "Not right?" }).click();
+  await expect(tell.getByLabel("What is wrong")).toHaveValue("fuel was 1,200, not 1,500");
+  await tell.getByRole("button", { name: "Read it again" }).click();
+  const again = await laptop.answers((t) =>
+    cards("Fuel is 1,200 now.", [spend(t, "Fuel", 1200), spend(t, "Food", 900)]),
+  );
+  expect(again.rounds.map((r) => r.words)).toEqual(["fuel was 1,200, not 1,500"]);
+  expect(again.saved.map((s) => s.note)).toEqual(["Parking"]);
+  await expect(tell).toContainText("You said: fuel was 1,200, not 1,500");
+  await expect(tell.getByLabel("Spend · Free money").filter({ hasText: "Fuel" })).toContainText(
+    "Changed, was Rs 1,500",
+  );
+  await shot(page, "8-changed");
+
+  await tell.getByRole("button", { name: "Save both" }).click();
+  await expect(tell).toBeHidden();
+  await expect(page.getByRole("status").filter({ hasText: "2 saved" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Fuel Rs 1,200" })).toBeVisible();
+  await expect(page.getByTestId("helper-ask")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("button", { name: "Fuel Rs 1,200" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Food Rs 900" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Parking Rs 200" })).toBeVisible();
+});
+
+test("a question, one recorded already, one it can't do, and one it could not read", async ({
+  page,
+  request,
+}) => {
+  await signInFreshToToday(page);
+  const laptop = await laptopOf(page, request);
+  await laptop.seen(null);
+  await page.reload();
+  let tell = await openTell(page);
+  const say = async (words: string) => {
+    await tell.getByLabel("What happened").fill(words);
+    await tell.getByRole("button", { name: "Read it" }).click();
+    await expect(tell).toContainText("Reading it…");
+  };
+
+  await say("gave the shop five hundred or so for the thing we talked about");
+  await laptop.answers(() => ({
+    kind: "question",
+    question: "Was the Rs 500 a spend or money lent?",
+    options: ["A spend", "Money lent"],
+  }));
+  await expect(tell.getByRole("button", { name: "Neither" })).toBeVisible();
+  await shot(page, "3-question");
+  await tell.getByRole("button", { name: "A spend" }).click();
+  await laptop.answers((t) => cards("A spend.", [spend(t, "Shop", 500)]));
+  await tell.getByLabel("Spend · Free money").getByRole("button", { name: "Save" }).click();
+  await expect(tell).toBeHidden();
+  await expect(page.getByRole("button", { name: "Shop Rs 500" })).toBeVisible();
+
+  // The same again: he is told, and skips it.
+  tell = await openTell(page);
+  await say("gave the shop five hundred or so for the thing, as I said");
+  await laptop.answers((t) =>
+    cards("One spend.", [
+      spend(t, "Shop", 500, { sameAs: t.data.recent.find((r) => r.note === "Shop")?.id }),
+    ]),
+  );
+  await expect(tell).toContainText("Looks recorded already: Shop, Rs 500, today");
+  await expect(tell.getByRole("button", { name: "Add it again" })).toBeVisible();
+  await shot(page, "4-same");
+  await tell.getByRole("button", { name: "Skip it" }).click();
+  await expect(tell).toBeHidden();
+  await expect(page.getByRole("button", { name: "Shop Rs 500" })).toHaveCount(1);
+  await expect(page.getByTestId("helper-ask")).toHaveCount(0);
+
+  // It can't do that yet.
+  tell = await openTell(page);
+  await say("the light bill comes in parts, so part it in three for the months ahead");
+  await laptop.answers(() => ({ kind: "cant", say: "Setaside can't split a bill into parts yet." }));
+  await expect(tell).toContainText("Setaside can't split a bill into parts yet.");
+  await shot(page, "5-cant");
+  await tell.getByRole("button", { name: "Remove" }).click();
+
+  // Not read: the filled-in form, and removing it.
+  await say("that thing with the other thing, you know, twelve or so");
+  await laptop.answers(() => ({ kind: "form" }));
+  await expect(tell).toContainText("Your laptop could not get this right.");
+  await tell.getByRole("button", { name: "Remove" }).click();
+  await expect(tell.getByLabel("What happened")).toBeVisible();
+});
+
+test("the laptop is off, then its Claude use is used up; three readings, then the filled-in form", async ({
+  page,
+  request,
+}) => {
+  await signInFreshToToday(page);
+  const laptop = await laptopOf(page, request);
+  await page.reload();
+  const tell = await openTell(page);
+  // The phone's own rules read this one; what is wrong goes to the laptop with its cards.
+  await tell.getByLabel("What happened").fill("lunch 900");
+  await tell.getByRole("button", { name: "Read it" }).click();
+  await expect(tell.getByLabel("Spend · Free money")).toContainText("Rs 900");
+  await tell.getByRole("button", { name: "Not right?" }).click();
+  await tell.getByLabel("What is wrong").fill("it was dinner");
+  await tell.getByRole("button", { name: "Read it again" }).click();
+  await expect(tell).toContainText("Your laptop is not answering.");
+  await expect(tell).toContainText("Kept. It is read when the laptop is back.");
+  await shot(page, "6-off");
+  await laptop.seen(Date.now() + 3_600_000);
+  await expect(tell).toContainText("Your laptop's Claude use is used up for now.", { timeout: 15_000 });
+  await shot(page, "6-used-up");
+
+  for (const words of ["dinner was 950", "make it 960"]) {
+    await laptop.answers((t) => cards("A spend.", [spend(t, "Dinner", 940)]));
+    await tell.getByRole("button", { name: "Not right?" }).click();
+    await tell.getByLabel("What is wrong").fill(words);
+    await tell.getByRole("button", { name: "Read it again" }).click();
+    await expect(tell).toContainText(`You said: ${words}`);
+  }
+  await laptop.answers((t) => cards("A spend.", [spend(t, "Dinner", 950)]));
+  await tell.getByRole("button", { name: "Not right?" }).click();
+  await expect(tell).toContainText("Your laptop could not get this right.");
+  await shot(page, "9-form");
+  await tell.getByRole("button", { name: "Open the filled-in form" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add a spend" });
+  await expect(sheet.getByTestId("sheet-amount")).toHaveText("Rs 950");
+  await sheet.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Dinner Rs 950" })).toBeVisible();
+  await expect(page.getByTestId("helper-ask")).toHaveCount(0);
+});
+
+test("an account with no helper sees nothing of it, and can say what is not right", async ({ page }) => {
+  await signInFreshToToday(page);
+  const tell = await openTell(page);
+  await expect(tell).not.toContainText("laptop");
+  await tell.getByLabel("What happened").fill("lunch 900");
+  await tell.getByRole("button", { name: "Read it" }).click();
+  await tell.getByRole("button", { name: "Not right?" }).click();
+  await expect(tell.getByRole("button", { name: "Read it again" })).toHaveCount(0);
+  await tell.getByLabel("What is wrong").fill("it was dinner for 950");
+  const sent = page.waitForRequest((r) => r.url().endsWith("/api/feedback") && r.method() === "POST");
+  await tell.getByRole("button", { name: "Just send it as feedback" }).click();
+  expect((await sent).postDataJSON().text).toBe('Tell it: it was dinner for 999\n"lunch 999"');
+  await expect(tell).toContainText("Sent: see Your feedback.");
+  await tell.getByRole("button", { name: "Back" }).click();
+  await expect(tell.getByLabel("Spend · Free money")).toBeVisible();
+});

@@ -114,15 +114,15 @@ export const entryIds = (data: Ready): Set<string> =>
 
 // Kept on this phone, ids only: cards saved that the server may not have heard of, cards whose own page was
 // opened, and whether he has been told where his words go.
-const KEY = "setaside.helper";
+const keyOf = (userId: string) => `setaside.helper.${userId}`;
 interface Kept {
   told: boolean;
   saved: Record<string, string[]>;
   opened: string[];
 }
-function kept(): Kept {
+function kept(userId: string): Kept {
   try {
-    const k = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Kept> | null;
+    const k = JSON.parse(localStorage.getItem(keyOf(userId)) ?? "{}") as Partial<Kept> | null;
     return {
       told: k?.told === true,
       saved: { ...k?.saved },
@@ -132,9 +132,9 @@ function kept(): Kept {
     return { told: false, saved: {}, opened: [] };
   }
 }
-function keep(change: (k: Kept) => Kept) {
+function keepFor(userId: string, change: (k: Kept) => Kept) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(change(kept())));
+    localStorage.setItem(keyOf(userId), JSON.stringify(change(kept(userId))));
   } catch {
     // Blocked storage: the server's own list still holds.
   }
@@ -160,10 +160,12 @@ export const isWaiting = (a: HelperAsk) => a.state === "waiting" || a.state === 
  * again while the app is open, and sees nothing of this. While one waits it looks every 2 seconds, later every
  * 8 and then 30, only with the app on screen.
  */
-export function useHelperAsks(ready: boolean) {
+export function useHelperAsks(userId: string, ready: boolean) {
   const [list, setList] = useState<Listed | null>(null);
   const [off, setOff] = useState(false);
-  const [local, setLocal] = useState(kept);
+  const [local, setLocal] = useState(() => kept(userId));
+  /** Words not sent yet: they last while this account is signed in with the app open, on this phone only. */
+  const drafts = useRef(new Map<string, string>());
   const [undone, setUndone] = useState<Set<string>>(new Set());
 
   const reload = useCallback(async () => {
@@ -173,14 +175,14 @@ export function useHelperAsks(ready: boolean) {
     if (!res.ok) return;
     const got = (await res.json()) as Listed;
     // Cards of asks that are gone need no remembering.
-    keep((k) => ({
+    keepFor(userId, (k) => ({
       ...k,
       saved: Object.fromEntries(Object.entries(k.saved).filter(([a]) => got.asks.some((x) => x.id === a))),
       opened: k.opened.filter((o) => got.asks.some((a) => a.cards.some((c) => c.id === o))),
     }));
-    setLocal(kept());
+    setLocal(kept(userId));
     setList(got);
-  }, []);
+  }, [userId]);
 
   const on = ready && !off;
   useEffect(() => {
@@ -218,7 +220,7 @@ export function useHelperAsks(ready: boolean) {
     /** Tells the server which cards are saved; true when nothing is left untold. */
     const tellSaved = async (askId: string): Promise<boolean> => {
       const known = list?.asks.find((a) => a.id === askId);
-      const ids = (kept().saved[askId] ?? []).filter((x) => !known?.savedIds.includes(x));
+      const ids = (kept(userId).saved[askId] ?? []).filter((x) => !known?.savedIds.includes(x));
       if (!known || ids.length === 0) return true;
       const r = await resultOf(
         api.api["helper-asks"][":id"].saved.$post({ param: { id: askId }, json: { ids: ids.slice(0, 10) } }),
@@ -233,6 +235,11 @@ export function useHelperAsks(ready: boolean) {
       /** This account has a helper. */
       on: on && list !== null,
       asks: list?.asks ?? [],
+      draft: (key: string) => drafts.current.get(key) ?? "",
+      keepDraft: (key: string, words: string) => {
+        if (words.trim()) drafts.current.set(key, words);
+        else drafts.current.delete(key);
+      },
       /** Whether he was told already that his words go to Claude. */
       told: local.told,
       /** When the usage is used up, until when; when the laptop is quiet, since when (null: never seen). */
@@ -253,7 +260,7 @@ export function useHelperAsks(ready: boolean) {
           api.api["helper-asks"].$post({ json: { id, text, data, ...(misread ? { misread } : {}) } }),
         );
         if (r === "ok") {
-          keep((k) => ({ ...k, told: true }));
+          keepFor(userId, (k) => ({ ...k, told: true }));
           restart();
           await reload();
         }
@@ -280,29 +287,29 @@ export function useHelperAsks(ready: boolean) {
       isSaved,
       /** Cards saved or skipped: kept here at once, then told to the server (again later if that fails). */
       async saved(askId: string, ids: string[]) {
-        keep((k) => ({
+        keepFor(userId, (k) => ({
           ...k,
           saved: { ...k.saved, [askId]: [...new Set([...(k.saved[askId] ?? []), ...ids])] },
         }));
-        setLocal(kept());
+        setLocal(kept(userId));
         setUndone((u) => new Set([...u].filter((x) => !ids.includes(x))));
         if (await tellSaved(askId)) await reload();
       },
       /** Undo took these entries out again: the cards can be saved. */
       unsaved: (ids: string[]) => {
-        keep((k) => ({
+        keepFor(userId, (k) => ({
           ...k,
           saved: Object.fromEntries(
             Object.entries(k.saved).map(([a, l]) => [a, l.filter((x) => !ids.includes(x))]),
           ),
         }));
-        setLocal(kept());
+        setLocal(kept(userId));
         setUndone((u) => new Set([...u, ...ids]));
       },
       /** The card's own page was opened, so it may be entered by hand. */
       opened: (id: string) => {
-        keep((k) => ({ ...k, opened: [...k.opened.filter((x) => x !== id), id] }));
-        setLocal(kept());
+        keepFor(userId, (k) => ({ ...k, opened: [...k.opened.filter((x) => x !== id), id] }));
+        setLocal(kept(userId));
       },
       wasOpened: (id: string) => local.opened.includes(id),
       async remove(askId: string): Promise<boolean> {
@@ -312,7 +319,7 @@ export function useHelperAsks(ready: boolean) {
         return gone;
       },
     };
-  }, [list, local, undone, on, reload, restart]);
+  }, [userId, list, local, undone, on, reload, restart]);
 }
 
 export type HelperAsks = ReturnType<typeof useHelperAsks>;

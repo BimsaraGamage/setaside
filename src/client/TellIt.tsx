@@ -48,11 +48,6 @@ type Read =
   | { state: "cant"; cant: TellCant }
   | { state: "unread"; amount: string | null };
 
-/** Words not sent yet, kept while the app is open: closing Tell it never loses them. */
-const drafts = new Map<string, string>();
-const keepDraft = (key: string, words: string) =>
-  words.trim() ? drafts.set(key, words) : void drafts.delete(key);
-
 const NOT_SENT: Record<Exclude<SendResult, "ok">, string> = {
   day_used: "Your laptop has read enough for today. Try again tomorrow, or fill in the form.",
   changed: "This changed in the meantime. Look again.",
@@ -87,7 +82,7 @@ export function TellIt({
   onSpend: (s: Spend) => void;
   onClose: () => void;
 }) {
-  const [text, setWords] = useState(() => (helper.on && !openAt ? (drafts.get("") ?? "") : ""));
+  const [text, setWords] = useState(() => (helper.on && !openAt ? helper.draft("") : ""));
   const [read, setRead] = useState<Read>({ state: "idle" });
   const [saved, setSaved] = useState<string[]>([]);
   const [askId, setAskId] = useState(openAt ?? null);
@@ -101,7 +96,7 @@ export function TellIt({
 
   const setText = (words: string) => {
     setWords(words);
-    if (helper.on) keepDraft("", words);
+    if (helper.on) helper.keepDraft("", words);
   };
   // Each text is reported once, however often it is read again.
   const reported = useRef(new Set<string>());
@@ -134,7 +129,9 @@ export function TellIt({
     );
     const cardNames = cardNamesOf(data);
     const misread = about && {
-      cards: about.items.flatMap((i) => (i.told ? [cardOfTold(i.told, i, cardNames)] : [])),
+      cards: about.items.flatMap((i) =>
+        i.told ? [cardOfTold(i.told, { id: i.id, otherId: i.otherId }, cardNames)] : [],
+      ),
       saved,
       words: about.words,
     };
@@ -181,7 +178,7 @@ export function TellIt({
     if (of) void sendTellMiss(of.text, what, of.id);
     else {
       report(what);
-      if (read.state === "cards" && read.items.length === 1) keepDraft("", "");
+      if (read.state === "cards" && read.items.length === 1) helper.keepDraft("", "");
     }
     if (e?.kind === "spend") return onSpendForm(spendPrefill(e, of ? { id: item.id, askId: of.id } : {}));
     if (of) helper.opened(item.id);
@@ -289,6 +286,7 @@ export function TellIt({
         </Envelope>
         {box && !formOnly ? (
           <NotRight
+            helper={helper}
             draft={ask.id}
             busy={busy}
             canRead={!waiting}
@@ -487,6 +485,7 @@ export function TellIt({
           <>
             <p className="small">{saved.length ? "What you saved stays saved." : "Nothing is saved yet."}</p>
             <NotRight
+              helper={helper}
               draft={`rules|${text}`}
               busy={busy}
               canRead={helper.on}
@@ -541,7 +540,7 @@ export function TellIt({
                 onSaved={(ids, all) => {
                   setSaved((s) => [...s, ...ids]);
                   // Words with saved cards would add them twice when read again.
-                  keepDraft("", "");
+                  helper.keepDraft("", "");
                   if (all) onClose();
                 }}
                 onUndone={(ids) => setSaved((s) => s.filter((x) => !ids.includes(x)))}
@@ -657,6 +656,7 @@ function FeedbackBtn({
 
 /** "Not right?": what is wrong, in his words, read again by the laptop or only sent as feedback. */
 function NotRight({
+  helper,
   draft,
   busy,
   canRead,
@@ -664,6 +664,7 @@ function NotRight({
   onFeedback,
   onBack,
 }: {
+  helper: HelperAsks;
   /** Which words these are, so closing keeps them. */
   draft: string;
   busy: boolean;
@@ -674,10 +675,10 @@ function NotRight({
   onBack: () => void;
 }) {
   const key = `not-right|${draft}`;
-  const [words, setWords] = useState(drafts.get(key) ?? "");
+  const [words, setWords] = useState(helper.draft(key));
   const type = (w: string) => {
     setWords(w);
-    keepDraft(key, w);
+    helper.keepDraft(key, w);
   };
   return (
     <div className="card tell-ask">
@@ -691,7 +692,7 @@ function NotRight({
           className="btn pri"
           disabled={busy || !words.trim()}
           onClick={async () => {
-            if (await onRead(words.trim())) keepDraft(key, "");
+            if (await onRead(words.trim())) helper.keepDraft(key, "");
           }}
         >
           Read it again
@@ -703,7 +704,7 @@ function NotRight({
         disabled={busy || !words.trim()}
         send={async () => {
           const ok = await onFeedback(words.trim());
-          if (ok) keepDraft(key, "");
+          if (ok) helper.keepDraft(key, "");
           return ok;
         }}
       />

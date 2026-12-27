@@ -115,7 +115,7 @@ export function App() {
 
   const signedIn = (userId: string) => (
     <Guard fallback={(retry) => <BrokenApp userId={userId} retry={retry} />}>
-      <SignedIn userId={userId} onSignedOut={signedOut} />
+      <SignedIn key={userId} userId={userId} onSignedOut={signedOut} />
     </Guard>
   );
 
@@ -233,7 +233,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
   /** Tell it (SAB-121): a sentence in plain words, opened from the spend sheet. */
   const [tell, setTell] = useState<{ today: string; ask?: string } | null>(null);
   /** The laptop helper's open asks (SAB-189); nothing for an account without one. */
-  const helper = useHelperAsks(!!data?.settings && !!data.cycle);
+  const helper = useHelperAsks(userId, !!data?.settings && !!data.cycle);
   /** Bank messages to add (SAB-119): read again whenever Today's data changes. */
   const bank = useBankAsks(data);
   const zoneOf = () => data?.settings?.homeTimeZone ?? "UTC";
