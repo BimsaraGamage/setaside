@@ -631,6 +631,10 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
               setSheet({ today: tell.today, prefill });
               setTell(null);
             }}
+            onSpend={(editing) => {
+              setSheet({ today: tell.today, editing });
+              setTell(null);
+            }}
             onClose={() => setTell(null)}
           />
         </Guard>

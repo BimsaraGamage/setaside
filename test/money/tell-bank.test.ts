@@ -127,3 +127,74 @@ describe("checkTold: a move", () => {
     expect(checkTold({ ...move, placeId: null }, names)).toEqual(["placeId"]);
   });
 });
+
+describe("a pasted card purchase (SAB-181)", () => {
+  const msg = (card: string, when = "27/12/26 02:15 PM") =>
+    `Purchase at GREEN LEAF BAKERS for LKR 820.00 on ${when} has been authorised on your ${card} ending #4321.`;
+  const on27: TellNames = { ...names, today: "2026-12-27" };
+  const two: TellNames = {
+    ...on27,
+    cards: [...names.cards, { id: "card-amex", name: "Amex", currency: "LKR" }],
+  };
+
+  it("a credit card not named is the user's one card, never cash from a place", () => {
+    expect(readToldBank(msg("credit card"), on27)).toEqual([
+      expect.objectContaining({
+        kind: "spend",
+        amountMinor: 82_000,
+        on: "2026-12-27",
+        note: "Green Leaf Bakers",
+        cardId: "card-visa",
+        placeId: null,
+        unsure: [],
+      }),
+    ]);
+    // The bank's name beside it is not the account the money left.
+    expect(readToldBank(msg("Lotus Bank credit card"), on27)?.[0]).toMatchObject({
+      cardId: "card-visa",
+      placeId: null,
+    });
+  });
+
+  it("several cards: the first, to check; the one named when there is one; none: the place is to check", () => {
+    expect(readToldBank(msg("credit card"), two)?.[0]).toMatchObject({
+      cardId: "card-visa",
+      unsure: ["cardId"],
+    });
+    expect(readToldBank(msg("Amex credit card"), two)?.[0]).toMatchObject({
+      cardId: "card-amex",
+      unsure: [],
+    });
+    expect(readToldBank(msg("credit card"), { ...on27, cards: [] })?.[0]).toMatchObject({
+      cardId: null,
+      placeId: null,
+      unsure: ["placeId"],
+    });
+  });
+
+  it("the country at the end is not the shop's name; paying the card off is not a card spend", () => {
+    const at = (shop: string) => msg("credit card").replace("GREEN LEAF BAKERS", shop);
+    expect(readToldBank(at("GREEN LEAF COLOMBO LK"), on27)?.[0]).toMatchObject({
+      note: "Green Leaf Colombo",
+    });
+    expect(
+      readToldBank("Transaction: LKR 5,000.00 paid to your credit card from Lotus Bank A/C ***01", on27)?.[0],
+    ).toMatchObject({ cardId: null, placeId: "pl-bank" });
+  });
+
+  it("a debit card stays money from the place", () => {
+    expect(readToldBank(msg("Lotus Bank debit card"), on27)?.[0]).toMatchObject({
+      cardId: null,
+      placeId: "pl-bank",
+    });
+  });
+
+  it.each([
+    ["27/12/26 02:15 PM", "14:15"],
+    ["27/12/26 12:05 am", "00:05"],
+    ["27/12/26 12:05PM", "12:05"],
+    ["27/12/2026 14:15:30", "14:15"],
+  ])("the time in %s is %s", (when, at) => {
+    expect(readToldBank(msg("credit card", when), on27)?.[0]).toMatchObject({ at });
+  });
+});
