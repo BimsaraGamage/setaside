@@ -399,7 +399,7 @@ export function buildCommand({ id, work, checker, ticketCode, ticketTitle, quest
 export function classify(code, out, stderr) {
   const said = `${String(out?.result ?? "")}\n${stderr ?? ""}`;
   const low = said.toLowerCase();
-  if (/usage limit|limit reached|rate limit|out of extra usage/.test(low))
+  if (/usage limit|limit reached|rate limit|hit your .{0,40}limit|out of extra usage/.test(low))
     return ["limit", "Stopped by the usage limit."];
   if (/\/login|not logged in|invalid api key|oauth token/.test(low))
     return ["login", "The Claude login has run out (claude /login)."];
@@ -413,7 +413,10 @@ export function classify(code, out, stderr) {
   return ["", ""];
 }
 
-/** The quota gate of `pr-review ahead` (quota.py), read from the `cqm` cache: skip when little is left. */
+/**
+ * The quota gate of `pr-review ahead` (quota.py), read from the `cqm` cache: skip when little is left. When it
+ * says no, the third value is when that window starts again (ms), or null when the cache doesn't say.
+ */
 export function quotaGate({ claudeJson, cacheDir, now, sha256 }) {
   const FIVE_HOUR_MAX = 70;
   const WEEKLY_MAX = 90;
@@ -431,6 +434,7 @@ export function quotaGate({ claudeJson, cacheDir, now, sha256 }) {
         return [
           false,
           `Skipped: the ${w.key === "5h" ? "5-hour" : "weekly"} quota is ${used.toFixed(0)}% used.`,
+          Number(w.resets_at) > 0 ? Number(w.resets_at) * 1000 : null,
         ];
     }
   } catch {
