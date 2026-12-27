@@ -15,7 +15,7 @@ Decided 2026-12-27 (SAB-185, built in SAB-187). Tell it reads with rules only (A
 
 - **The phone is told** (SAB-189) when an answer or a failure comes in: an alert naming no amounts, which opens that ask. No alert set up: Today shows it.
 - **A round keeps what the cards said before it**, so a card the correction changed can say what it was.
-- **An ask it can't do, or could not get right, is filed as feedback by the server**, digits hidden, with the ask's id as the feedback's id: once per ask, whichever phone looks.
+- **An ask it can't do, or could not get right, is filed as feedback by the server**, digits hidden, with the ask's id as the feedback's id: once per ask, whichever phone looks. The ask says where that feedback is. The feedback job sets Done from the laptop, straight in the database, so the 15-minute cron looks for a Tell it feedback newly Done and sends the alert (SAB-190); `reminder_sent` keeps it to once.
 - **A card saved again is answered as saved** only when the user's own row with that id says the same thing. The same id with anything else is refused, so a card is never called saved when it is not.
 
 The laptop's service (SAB-188, `npm run helper`):
