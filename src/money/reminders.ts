@@ -192,6 +192,26 @@ const byDue = (a: Named, b: Named) =>
   a.dueOn === b.dueOn ? a.name.localeCompare(b.name) : a.dueOn < b.dueOn ? -1 : 1;
 
 /**
+ * The entries as `day` knew them, for "is this new today": money borrowed after it is left
+ * out together with its paybacks. Commitments count at once whatever day they were added, so
+ * the payback alone would make that day look short (SAB-180).
+ */
+function knownOn(entries: CycleEntries, day: Day): CycleEntries {
+  const later = new Set<string>();
+  for (const i of entries.incomes) {
+    if (i.personDebtId && i.kind === "borrowed" && i.receivedOn !== undefined && i.receivedOn > day)
+      later.add(i.personDebtId);
+  }
+  if (later.size === 0) return entries;
+  const kept = (x: { personDebtId?: string | null }) => !x.personDebtId || !later.has(x.personDebtId);
+  return {
+    ...entries,
+    incomes: entries.incomes.filter(kept),
+    commitments: entries.commitments?.filter(kept),
+  };
+}
+
+/**
  * Today's reminders (spec 12), in the morning summary's order (2, 1, 3, 4, 5, 7), then the
  * spend nudge.
  */
@@ -265,10 +285,11 @@ export function reminders(input: ReminderInput): Reminder[] {
   const firstDay = entries.startedOn === undefined || yesterday < entries.startedOn;
   if (on.runningOut) {
     const v = view.verdict;
-    const tightIsNew = () => firstDay || todayView(entries, yesterday).verdict.kind !== "tight";
+    const before = knownOn(entries, yesterday);
+    const tightIsNew = () => firstDay || todayView(before, yesterday).verdict.kind !== "tight";
     // Used up is said once, not every morning: it was not at zero yet as yesterday began,
     // so a day that ends at zero is in the next morning's summary and no later one.
-    const usedUpIsNew = () => firstDay || freeMoney(entries, yesterday) !== 0;
+    const usedUpIsNew = () => firstDay || freeMoney(before, yesterday) !== 0;
     if (
       v.kind === "runs_out" ||
       v.kind === "over" ||

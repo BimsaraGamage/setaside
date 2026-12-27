@@ -20,6 +20,8 @@ export interface IncomeEntry {
   toSavingsMinor: Minor;
   /** Counts in free money from this day on; none: from the cycle's start. */
   receivedOn?: Day;
+  /** Borrowed money: the person entry it came with. */
+  personDebtId?: string | null;
 }
 
 /** The stored entries of the current cycle that the numbers are worked out from. */
