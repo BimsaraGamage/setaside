@@ -1,6 +1,6 @@
 {
   "name": "setaside",
-  "version": "0.1.81",
+  "version": "0.1.83",
   "private": true,
   "description": "Set aside the commitments of each pay cycle and see the free money and daily allowance left.",
   "license": "MIT",
@@ -26,7 +26,9 @@
     "feedback": "node scripts/feedback.mjs",
     "feedback:auto": "node scripts/feedback-auto.mjs",
     "safe-copy": "node scripts/safe-copy.mjs",
-    "helper-key": "node scripts/helper-key.mjs"
+    "helper-key": "node scripts/helper-key.mjs",
+    "helper": "node scripts/helper.mjs",
+    "helper:try": "node scripts/helper.mjs try"
   },
   "dependencies": {
     "@better-auth/passkey": "^1.7.31",
