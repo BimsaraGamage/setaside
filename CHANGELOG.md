@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.94](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.93...setaside-v0.1.94) (2026-12-28)
+
+
+### Bug Fixes
+
+* **app:** Tell it leaves the town and country letters out of a shop's name ([#324](https://github.com/BimsaraGamage/setaside/issues/324)) ([2741756](https://github.com/BimsaraGamage/setaside/commit/2741756f2847c84c2b4494efc52caa59e6662124))
+
 ## [0.1.93](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.92...setaside-v0.1.93) (2026-12-28)
 
 
