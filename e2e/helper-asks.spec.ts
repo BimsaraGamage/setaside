@@ -464,6 +464,21 @@ test("a request with no amount goes to the laptop, not to a spend card", async (
   await expect(tell.getByLabel("Spend · Free money")).toHaveCount(0);
 });
 
+// SAB-199: a made-up question about an entry. A card here would enter money never told as a spend.
+test("a question about an entry goes to the laptop, not to a spend card", async ({ page, request }) => {
+  await signInFreshToToday(page);
+  const laptop = await laptopOf(page, request);
+  await laptop.seen(null);
+  await page.reload();
+  const tell = await openTell(page);
+  await tell.getByLabel("What happened").fill("i think you haven't counted the 40 bank charge right?");
+  await tell.getByRole("button", { name: "Read it" }).click();
+  await expect(tell.getByText(/Asking your laptop|Spend · /).first()).toBeVisible();
+  await shot(page, "question");
+  await expect(tell).toContainText("Asking your laptop");
+  await expect(tell.getByLabel("Spend · Free money")).toHaveCount(0);
+});
+
 // SAB-196: made-up messages. A part of a paste is never saved alone.
 test("several bank messages pasted together go to the laptop whole; one alone is still a spend", async ({
   page,
