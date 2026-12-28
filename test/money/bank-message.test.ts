@@ -69,6 +69,21 @@ describe("readBankMessage: spends", () => {
     expect(r?.title).not.toMatch(/\d/);
   });
 
+  it.each([
+    ["TEA HUT COLOMBO COLOMBO 05 COLK", "Tea Hut Colombo"],
+    ["TEA HUT COLOMBO COLOMBO LK", "Tea Hut Colombo"],
+    ["TEA HUT KANDY KANLK", "Tea Hut Kandy"],
+    ["GREEN LEAF COLOMBO LK", "Green Leaf Colombo"],
+    // Real names stay whole, also when an earlier word starts the same.
+    ["LOTUS SILK", "Lotus Silk"],
+    ["SILVER SILK", "Silver Silk"],
+    ["MINT MILK", "Mint Milk"],
+    ["TEA TEA HUT", "Tea Tea Hut"],
+    ["GREEN LEAF COLK", "Green Leaf Colk"],
+  ])("tidies the shop %s to %s (SAB-200)", (said, shop) => {
+    expect(read(`Purchase at ${said} for LKR 100.00`)?.shop).toBe(shop);
+  });
+
   it("reads a dollar purchase as dollars", () => {
     const r = read("Purchase at WEB HOSTING CO for USD 12.99 on card ending 4321 approved");
     expect(r).toMatchObject({ amountMinor: 1299, currency: "USD" });

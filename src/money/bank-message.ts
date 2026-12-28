@@ -55,6 +55,17 @@ const SHOP =
 
 const CURRENCY_OF: Record<string, string> = { rupee: "LKR", dollar: "USD" };
 
+/** Real words ending in "lk", kept even after a word that starts the same: "SILVER SILK". */
+const LK_WORD = /^(?:silk|milk|walk|talk|folk|bulk|chalk|stalk|yolk|elk)$/i;
+
+/** The last word is the start of an earlier one glued to the country: "COLOMBO 05 COLK" (SAB-200). */
+function isCutTown(words: string[]): boolean {
+  const last = words.at(-1)?.toLowerCase() ?? "";
+  if (!/.lk$/.test(last) || LK_WORD.test(last)) return false;
+  const start = last.slice(0, -2);
+  return words.slice(0, -1).some((w) => w.toLowerCase().startsWith(start));
+}
+
 /** The tidied shop name: words with digits (card numbers, branch codes) dropped, Title Case. */
 function tidyShop(raw: string): string | null {
   const words = raw
@@ -63,6 +74,9 @@ function tidyShop(raw: string): string | null {
     .filter((w) => w && !/\d/.test(w));
   // Card networks end the shop with the country: "GREEN LEAF COLOMBO LK" (SAB-181).
   if (words.length > 1 && /^lka?$/i.test(words.at(-1) ?? "")) words.pop();
+  else if (isCutTown(words)) words.pop();
+  // The shop's own town, then the network's: "COLOMBO COLOMBO" (SAB-200).
+  if (words.length > 1 && words.at(-1)?.toLowerCase() === words.at(-2)?.toLowerCase()) words.pop();
   const name = words
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
     .join(" ")

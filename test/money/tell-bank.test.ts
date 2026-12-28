@@ -271,6 +271,31 @@ describe("a pasted card purchase (SAB-181)", () => {
     ).toMatchObject({ cardId: null, placeId: "pl-bank" });
   });
 
+  it("the card network's town and country letters are not the shop's name (SAB-200)", () => {
+    const text =
+      "Dear Cardholder, Purchase at TEA HUT COLOMBO COLOMBO 05 COLK for LKR 820.00 on 27/12/26 02:15 PM has been authorised on your credit card #4321 Card AVL BAL 90,000.00";
+    expect(readToldBank(text, on27)).toEqual([
+      {
+        kind: "spend",
+        amountMinor: 82_000,
+        currency: "LKR",
+        on: "2026-12-27",
+        at: "14:15",
+        placeId: null,
+        potId: null,
+        cardId: "card-visa",
+        note: "Tea Hut Colombo",
+        oneOff: false,
+        unsure: [],
+      },
+    ]);
+    expect(readToldBank(text, two)?.[0]).toMatchObject({
+      note: "Tea Hut Colombo",
+      cardId: "card-visa",
+      unsure: ["cardId"],
+    });
+  });
+
   it("a debit card stays money from the place", () => {
     expect(readToldBank(msg("Lotus Bank debit card"), on27)?.[0]).toMatchObject({
       cardId: null,
