@@ -573,7 +573,7 @@ export function ToldCards({
   onSkip: (id: string, all: boolean) => void;
   /** Change tapped: with a page to go to, or null when a sheet opens instead. */
   onChange: (item: ToldItem, page: string) => void;
-  /** Beside Save all: "Not right?". */
+  /** Beside Save all: "Not right?" and Remove. */
   children?: React.ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
@@ -727,7 +727,7 @@ export function ToldCards({
           );
         })}
       </div>
-      <div className="row">
+      <div className="row wrap">
         {all && (
           <button type="button" className="btn pri grow" disabled={busy} onClick={() => save(open)}>
             {open.length === 2 ? "Save both" : `Save all ${open.length}`}

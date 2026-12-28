@@ -230,6 +230,88 @@ test("a question, one recorded already, one it can't do, and one it could not re
   await expect(tell.getByLabel("What happened")).toBeVisible();
 });
 
+// SAB-198: cards he no longer wants.
+test("cards or a question he no longer wants: removed in one tap, what he saved stays", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await signInFreshToToday(page);
+  const laptop = await laptopOf(page, request);
+  await laptop.seen(null);
+  await page.reload();
+  const feedback: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().includes("/api/feedback")) feedback.push(r.url());
+  });
+  let tell = await openTell(page);
+  const say = async (words: string) => {
+    await tell.getByLabel("What happened").fill(words);
+    await tell.getByRole("button", { name: "Read it" }).click();
+    await expect(tell).toContainText("Reading it…");
+  };
+  const today = page.getByTestId("helper-ask");
+
+  // None of them wanted: gone from Tell it and from Today, nothing entered.
+  await say("got back from the trip, fuel was fifteen hundred and we ate for 900 then paid 200 parking");
+  await laptop.answers((t) =>
+    cards("Three spends.", [spend(t, "Fuel", 1500), spend(t, "Food", 900), spend(t, "Parking", 200)]),
+  );
+  await expect(tell.getByRole("button", { name: "Save all 3" })).toBeVisible();
+  await tell.getByRole("button", { name: "Remove" }).scrollIntoViewIfNeeded();
+  expect(await tell.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // Every label on one line, on the smallest phone too.
+  for (const name of ["Save all 3", "Not right?", "Remove"])
+    expect((await tell.getByRole("button", { name }).boundingBox())?.height).toBeLessThan(52);
+  await shot(page, "198-cards");
+  await tell.getByRole("button", { name: "Close" }).click();
+  await expect(today).toContainText("Ready to check");
+  await today.getByRole("button", { name: "Open" }).click();
+  await tell.getByRole("button", { name: "Remove" }).click();
+  await expect(tell.getByLabel("What happened")).toHaveValue("");
+  await tell.getByRole("button", { name: "Close" }).click();
+  await expect(today).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Add a spend" })).toBeVisible();
+  await expect(today).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Fuel|Food|Parking) Rs/ })).toHaveCount(0);
+
+  // One saved first: it stays, the rest goes.
+  tell = await openTell(page);
+  await say("got back from town, the bus was sixty and we had tea for 100 then went home");
+  await laptop.answers((t) => cards("Two spends.", [spend(t, "Bus", 60), spend(t, "Tea", 100)]));
+  await tell
+    .getByLabel("Spend · Free money")
+    .filter({ hasText: "Bus" })
+    .getByRole("button", { name: "Save" })
+    .click();
+  const rest = tell.getByRole("button", { name: "Remove the rest" });
+  await expect(rest).toBeVisible();
+  await rest.scrollIntoViewIfNeeded();
+  await shot(page, "198-rest");
+  await rest.click();
+  await expect(tell.getByLabel("What happened")).toHaveValue("");
+
+  // A question he won't answer.
+  await say("gave the shop five hundred or so for the thing we talked about");
+  await laptop.answers(() => ({
+    kind: "question",
+    question: "Was the Rs 500 a spend or money lent?",
+    options: ["A spend", "Money lent"],
+  }));
+  await expect(tell.getByRole("button", { name: "Neither" })).toBeVisible();
+  await shot(page, "198-question");
+  await tell.getByRole("button", { name: "Remove" }).click();
+  await expect(tell.getByLabel("What happened")).toHaveValue("");
+  await tell.getByRole("button", { name: "Close" }).click();
+  await expect(today).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Bus Rs 60" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tea Rs 100" })).toHaveCount(0);
+  await expect(today).toHaveCount(0);
+  expect(feedback).toEqual([]);
+});
+
 // SAB-194: the laptop does not notice it is in already; the phone does.
 test("a loan said twice: the phone says it is in already", async ({ page, request }) => {
   await signInFreshToToday(page);

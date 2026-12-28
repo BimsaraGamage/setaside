@@ -255,9 +255,11 @@ export function TellIt({
       askIds.current.clear();
       setText(words);
     };
+    const anySaved = items.some((i) => isSaved(i.id));
+    // What is saved stays saved: only the cards left go.
     const removeBtn = (
       <button type="button" className="btn" disabled={busy} onClick={remove}>
-        Remove
+        {anySaved ? "Remove the rest" : "Remove"}
       </button>
     );
     const clock = (at: number) => {
@@ -278,7 +280,6 @@ export function TellIt({
             : ask.answer?.kind === "cards"
               ? "Read by your laptop. Check it, then save."
               : "Read by your laptop.";
-    const anySaved = items.some((i) => isSaved(i.id));
     const before =
       ask.state === "answered" && last?.kind === "correction"
         ? (last.was ?? []).filter((c) => !isSaved(c.id))
@@ -453,11 +454,15 @@ export function TellIt({
             onChange={(item, page) => change(item, page, ask)}
           >
             {notRight}
+            {removeBtn}
           </ToldCards>
         )}
         {troubled}
         {!box && !formOnly && (stop || ask.answer?.kind === "question") && (
-          <div className="row">{notRight}</div>
+          <div className="row">
+            {notRight}
+            {!stop && removeBtn}
+          </div>
         )}
       </>
     );
