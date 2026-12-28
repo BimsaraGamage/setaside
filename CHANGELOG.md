@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.92](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.91...setaside-v0.1.92) (2026-12-28)
+
+
+### Bug Fixes
+
+* **app:** Tell it can remove an ask that already has its cards ([#320](https://github.com/BimsaraGamage/setaside/issues/320)) ([32b4201](https://github.com/BimsaraGamage/setaside/commit/32b42014f5e097d76c67202310f59bf32d6ed046))
+
 ## [0.1.91](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.90...setaside-v0.1.91) (2026-12-28)
 
 
