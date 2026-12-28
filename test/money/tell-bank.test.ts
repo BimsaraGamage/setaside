@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkTold, readCashOut, readToldBank, type TellNames } from "../../src/money";
+import { checkTold, readCashOut, readTold, readToldBank, type TellNames } from "../../src/money";
 
 // Made-up banks, places, account numbers and amounts only: the repo is public.
 const names: TellNames = {
@@ -107,6 +107,95 @@ describe("readToldBank: a bank message pasted into Tell it", () => {
   it("a day outside this cycle falls back to today, marked unsure", () => {
     const r = readToldBank(ATM.replace("20/12/2026", "02/11/2026"), names);
     expect(r?.[0]).toMatchObject({ on: "2026-12-20", unsure: ["on"] });
+  });
+});
+
+describe("several bank messages, or his own words beside one (SAB-196)", () => {
+  const CREDIT = "Yr A/C **1234 Credited Rs. 5,000.00:[EZ/FT/100000000001/FROM SAM] on 05-12 10:15:00";
+  const DOLLARS = "Yr A/C **5678 Debited USD20.00:[EZ/FT/100000000002/FROM SAM] on 05-12 10:15:00";
+  const DEBIT =
+    "Yr A/C **1234 Debited Rs. 3,000.00:[CEFTOUT/1234/100000000003/from Sam/CFT] on 05-12 10:20:00";
+  const BUS = "LKR 300.00 debited from A/C xx12 for BUS PASS";
+  const TEA = "LKR 450.00 debited from A/C xx12 at TEA HUT";
+  const CARD = "Purchase at TEA HUT for LKR 450.00 on card ending #4321";
+  const paste = [
+    CREDIT,
+    "As of available bal :Rs. 20,000.00 -0110000000",
+    DOLLARS,
+    "As of available bal :USD100.00 -0110000000",
+    DEBIT,
+    "As of available bal :Rs. 17,000.00 -0110000000",
+    "nimal 3000 settled with this",
+  ];
+
+  it.each([
+    ["the whole paste", paste],
+    ["the paste without his line", paste.slice(0, -1)],
+    ["two debits", [BUS, TEA]],
+    ["two debits with a blank line", [BUS, "", TEA]],
+    ["two equal debits", [TEA, TEA]],
+    ["two card purchases", [CARD, CARD.replace("450.00", "990.00")]],
+    ["a debit, then its charge in a message of its own", [BUS, "A/C xx12 debited for charges LKR 30.00"]],
+    ["a credit then a debit", ["Your A/C xx12 has been credited with LKR 9,000.00", BUS]],
+    ["a debit then a credit", [BUS, "Your A/C xx12 has been credited with LKR 9,000.00"]],
+    ["two withdrawals", [ATM, ATM]],
+    ["a debit and his line", [DEBIT, "nimal 3000 settled with this"]],
+    ["a debit, its balance and his line", [BUS, "Avl Bal LKR 9,000.00", "nimal 300 settled with this"]],
+    ["his line first", ["lunch with nimal", TEA]],
+    ["his line with no amount", [CARD, "this was for nimal"]],
+    ["his line under a wrapped message", ["Your A/C xx12 has been", "debited with Rs.560.00", "tea 200"]],
+    ["his line about a balance", [BUS, "nimal balance 2000 later"]],
+  ])("%s: nothing is read", (_why, lines) => {
+    const text = lines.join("\n");
+    expect(readToldBank(text, names)).toBeNull();
+    expect(readTold(text, names)).toMatchObject({ unread: true });
+  });
+
+  it("one message that says debited and credited is not read, not even as plain words", () => {
+    const both = "LKR 2,000.00 debited from A/C xx12 and credited to A/C xx99";
+    expect(readToldBank(both, names)).toBeNull();
+    expect(readTold(both, names)).toEqual({ unread: true, amount: null });
+  });
+
+  it("two messages run together in one line are not read either", () => {
+    expect(readToldBank(`${BUS}. ${TEA}`, names)).toBeNull();
+    expect(readTold(`${BUS}. ${TEA}`, names)).toMatchObject({ unread: true });
+  });
+
+  it.each([
+    [
+      "a card purchase, wrapped, with its balance",
+      "Purchase at Green Leaf\nfor LKR 820.00 on 20/12/26 10:15\napproved on card ending #4321.\nAvl Bal LKR 9,000.00",
+      82_000,
+    ],
+    [
+      "an account debit, wrapped at a linking word",
+      "Dear Customer,\nYour A/C xx12 has been debited with Rs.560.00 at\nCorner Bakery on 20/12/2026.\nAvailable balance after this is Rs.10,000.00\nThank you for banking with us\n- Lotus Bank",
+      56_000,
+    ],
+    [
+      "a debit with the bank's balance line",
+      `${BUS}\nAs of available bal :Rs. 20,000.00 -0110000000`,
+      30_000,
+    ],
+    ["the amount right before a colon", `${DEBIT}\nAs of available bal :Rs. 17,000.00 -0110000000`, 300_000],
+    ["a line about who to call", `${TEA}\nIf this was not you call 0110000000`, 45_000],
+    ["a line for questions", `${TEA}\nFor any queries call 0110000000`, 45_000],
+    ["details on lines of their own", `${BUS}\nDate: 20/12/2026 10:15\nRef: 100000000001`, 30_000],
+  ])("one message over several lines still reads: %s", (_why, text, amountMinor) => {
+    expect(readToldBank(text, names)).toEqual([expect.objectContaining({ kind: "spend", amountMinor })]);
+  });
+
+  it("one withdrawal over several lines still reads, also with its fee said apart", () => {
+    const lines = ATM.replace(" (ATM", "\n(ATM").replace(" from Lotus", "\nfrom Lotus");
+    expect(readToldBank(`${lines}\nAvl Bal Rs. 20,000.00`, names)).toEqual(readToldBank(ATM, names));
+    expect(
+      readToldBank("Cash withdrawal of LKR 5,000.00 from Lotus Bank A/C ***01.\nFee LKR 30.00", names),
+    ).toEqual([expect.objectContaining({ kind: "move", amountMinor: 500_000 })]);
+  });
+
+  it("his own lines, one of them by card, are still plain words", () => {
+    expect(readTold("lunch 900 by card\ntea 200", names)).toHaveProperty("entries.length", 2);
   });
 });
 

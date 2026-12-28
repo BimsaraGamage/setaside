@@ -40,6 +40,13 @@ describe("readBankMessage: spends", () => {
     expect(r?.shop).toBe("Corner Bakery");
   });
 
+  it("reads the whole amount when a colon follows it (SAB-196)", () => {
+    const r = read(
+      "Yr A/C **1234 Debited Rs. 3,000.00:[CEFTOUT/1234/100000000003/from Sam/CFT] on 05-12 10:20:00",
+    );
+    expect(r?.amountMinor).toBe(300000);
+  });
+
   it("skips a balance that comes before the amount", () => {
     const r = read("Avl Bal LKR 9,000.00. LKR 300.00 debited from A/C xx12 for BUS PASS");
     expect(r?.amountMinor).toBe(30000);

@@ -380,3 +380,33 @@ test("a request with no amount goes to the laptop, not to a spend card", async (
   await expect(tell).toContainText("Asking your laptop");
   await expect(tell.getByLabel("Spend · Free money")).toHaveCount(0);
 });
+
+// SAB-196: made-up messages. A part of a paste is never saved alone.
+test("several bank messages pasted together go to the laptop whole; one alone is still a spend", async ({
+  page,
+  request,
+}) => {
+  const debit =
+    "Yr A/C **1234 Debited Rs. 3,000.00:[CEFTOUT/1234/100000000003/from Sam/CFT] on 05-12 10:20:00\nAs of available bal :Rs. 17,000.00 -0110000000";
+  await signInFreshToToday(page);
+  const laptop = await laptopOf(page, request);
+  await laptop.seen(null);
+  await page.reload();
+  const tell = await openTell(page);
+  const box = tell.getByLabel("What happened");
+
+  await box.fill(debit);
+  await tell.getByRole("button", { name: "Read it" }).click();
+  await expect(tell.getByLabel("Spend · Free money")).toBeVisible();
+  await shot(page, "one-message");
+  await expect(tell.getByLabel("Spend · Free money")).toContainText("Rs 3,000");
+
+  await box.fill(
+    `Yr A/C **1234 Credited Rs. 5,000.00:[EZ/FT/100000000001/FROM SAM] on 05-12 10:15:00\nAs of available bal :Rs. 20,000.00 -0110000000\n${debit}\nnimal 3000 settled with this`,
+  );
+  await tell.getByRole("button", { name: "Read it" }).click();
+  await expect(tell.getByText(/Asking your laptop|Spend · /).first()).toBeVisible();
+  await shot(page, "several-messages");
+  await expect(tell).toContainText("Asking your laptop");
+  await expect(tell.getByLabel("Spend · Free money")).toHaveCount(0);
+});

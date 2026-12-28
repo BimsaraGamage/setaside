@@ -129,8 +129,9 @@ const SYMBOL = String.raw`(?:(?:us)?\$|rs\.?|රු\.?|[a-z]{3}(?=\s?\d))`;
 const NUMBER = String.raw`(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?`;
 const SCALE = String.raw`(?:\s?(k|thousand|lakhs?|mn|million)\b)?`;
 const AFTER = String.raw`(?:\s?(dollars?|bucks|rupees?|rs|lkr|usd|[a-z]{3})\b)?`;
+// Never a part of a longer number: "3,000.00:[" is not 3 (SAB-196). A colon may follow cents only.
 const AMOUNT = new RegExp(
-  String.raw`(?<![\w.:,])(?:(${SYMBOL})\s?)?${NUMBER}${SCALE}${AFTER}(?![\w:]|\.\d)`,
+  String.raw`(?<![\w.:,])(?:(${SYMBOL})\s?)?${NUMBER}${SCALE}${AFTER}(?!\w|[.:]\d|,\d{3}|(?<!\.\d\d):)`,
   "giu",
 );
 const POWERS: Record<string, number> = { k: 3, thousand: 3, lakh: 5, lakhs: 5, mn: 6, million: 6 };
@@ -187,6 +188,17 @@ export function toldMinor(a: Pick<SaidAmount, "digits" | "power">, currency: str
 const BANK_WORDS = /\b(?:a\/c|acc(?:oun)?t|card)\b/i;
 const BANK_VERBS = /\b(?:debited|credited|withdraw(?:n|al)?|atm|purchase|approved|transaction|txn)\b/i;
 export const isBankText = (text: string) => BANK_WORDS.test(text) && BANK_VERBS.test(text);
+/** Words only the bank itself writes. */
+const BANK_ONLY = /\b(?:debited|credited|approved|authori[sz]ed|purchase at)\b/i;
+const MOVED = /\b(?:debited|credited)\b/gi;
+/** "debited" or "credited" said twice or together: more than one movement. */
+export const movedTwice = (text: string) => (text.match(MOVED)?.length ?? 0) > 1;
+/** A bank message with more beside it (SAB-196): read whole or not at all, never line by line. */
+const isBankPaste = (text: string, lines: string[]) =>
+  (lines.length > 1 || movedTwice(text)) &&
+  isBankText(text) &&
+  readAmounts(text).some((a) => a.said) &&
+  (BANK_ONLY.test(text) || lines.some(isBankText));
 /** Money that did not move, or a code: never an entry (SAB-181). */
 const NOT_DONE = /\b(?:otp|passcode|declined|unsuccessful|insufficient)\b/i;
 
@@ -293,6 +305,8 @@ export function readTold(text: string, names: TellNames): TellReading {
     .filter(Boolean);
   const first = readAmounts(text)[0]?.digits ?? null;
   if (!lines.length) return { unread: true, amount: first };
+  // Its first number may be an account's, so none is given to the form.
+  if (isBankPaste(text, lines)) return { unread: true, amount: null };
   const entries: Told[] = [];
   for (const line of lines) {
     const r = readWhole(line, names);

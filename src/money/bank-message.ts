@@ -9,7 +9,7 @@
  */
 import { minorDigits } from "./amount";
 import type { Day } from "./days";
-import { isBankText, readAmounts, type TellName, type TellNames, type Told } from "./plain-words";
+import { isBankText, movedTwice, readAmounts, type TellName, type TellNames, type Told } from "./plain-words";
 
 /** What the reader knows of the user: his places and cards in use. */
 export interface BankNames {
@@ -194,13 +194,69 @@ export function readCashOut(message: string, from: string, names: BankNames): Ca
 /** Rupee ATMs pay out in hundreds: the rupees over the last hundred are the bank's fee. */
 const NOTES_OF: Record<string, number> = { LKR: 100 };
 
+// One message about one movement, or the paste is not read here (SAB-196).
+
+/** A balance, limit or fee said before an amount, looser than BALANCE_BEFORE: it moves nothing itself. */
+const NO_MOVEMENT_BEFORE =
+  /\b(?:bal(?:ance)?|avl|available|limit|fees?|charges?|commission)\b[\s.:\-a-z]{0,40}$/i;
+
+const movedAmounts = (text: string) =>
+  readAmounts(text).filter((a) => a.said && !NO_MOVEMENT_BEFORE.test(text.slice(0, a.start)));
+
+/** Two or more movements: "debited" or "credited" said twice, or two amounts that moved. */
+const severalMovements = (text: string) => movedTwice(text) || movedAmounts(text).length > 1;
+
+/** Lines a bank writes around the movement itself. */
+const BANK_LINES = [
+  // Capitals, digits and signs only: a shop, a date, a reference.
+  /^[\p{Lu}\p{N}\p{P}\p{S}\p{Z}]+$/u,
+  /^\W*(?:dear|yo?u?r\s+(?:a\/c|acc(?:oun)?t|card)|purchase\s+(?:at|of)|transaction\s+(?:at|of))\b/i,
+  /^\W*(?:date|time|ref(?:erence)?|merchant|card|a\/c|account|amount|auth|txn|transaction|location|type|status)(?:\s?(?:no|id|number|code))?\s*[:.#]/i,
+  /^\W*(?:(?:has|have|is|was)\s+(?:been\s+)?)?(?:approved|authori[sz]ed|successful|processed|completed)\b/i,
+  /^\W*(?:thank\s?you\W*$|thank(?:s|\s?you)\s+for\s+(?:banking|using)|(?:call|hotline|enquiries|inquiries)\W*\d|if\s+(?:this\s+(?:is|was)\s+)?not\s+(?:you|done)|for\s+(?:any\s+)?(?:queries|enquiries|inquiries)\b.*\d)/i,
+  /^\W*(?:atm\W*\d|on\s+\d|(?:fees?|charges?)\W+[a-z]{2,3}\W*\d)/i,
+  /^\W*(?:at|for|to|from|via)\s+\p{Lu}{2,}/u,
+  /^\W*from\s+(?:your\s+)?(?:\p{Lu}\w*\s+){0,3}(?:[Bb]ank|A\/C|a\/c|account)\b/u,
+  /^\W*(?:\p{Lu}\w*\s+){0,3}Bank\W*$/u,
+];
+const BALANCE_LINE =
+  /^\W*(?:(?:as|of|at|yo?u?r|new|current|total|the|a\/c|account|remaining|credit)\s+)*(?:bal(?:ance)?|avl|available|limit)\b/i;
+/** A currency right before a number, also after a colon ("bal :Rs. 20,000.00"), which readAmounts leaves out. */
+const MONEY = /(?:\b(?:[Rr][Ss]\.?|[A-Z]{3})|\$)\s?\d/;
+/** The message goes on in the next line: "... debited with Rs.560.00 at". */
+const GOES_ON = /\b(?:at|to|on|of|from|by|for|with|via|your|has|been|is|the|and|ending)\W*$/i;
+
+/** A line beside the message that no bank would write: his own words. */
+function hasOwnLine(text: string): boolean {
+  const lines = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  // The message is the fewest lines together that say an account, a bank's word and the amount.
+  let from = 0;
+  let to = lines.length;
+  for (let i = 0; i < lines.length; i++)
+    for (let j = i + 1; j <= lines.length && j - i < to - from; j++) {
+      const part = lines.slice(i, j).join(" ");
+      if (isBankText(part) && movedAmounts(part).length) [from, to] = [i, j];
+    }
+  return lines.some((line, i) => {
+    if (i >= from && i < to) return false;
+    if (i >= to && GOES_ON.test(lines[i - 1] ?? "")) return false;
+    if (BALANCE_LINE.test(line) && (MONEY.test(line) || !/\d/.test(line))) return false;
+    return !BANK_LINES.some((re) => re.test(line));
+  });
+}
+
 /**
  * A bank message pasted into Tell it (SAB-123): an ATM withdrawal → Move money from the bank into
  * the cash place (and its fee as a spend); a spend message → a spend. Null for plain words, or a
- * bank message that is neither, so the plain-words reader goes on.
+ * bank message that is neither, so the plain-words reader goes on. Null too for several messages,
+ * or his own words beside one (SAB-196): a part is never read alone.
  */
 export function readToldBank(text: string, names: TellNames): Told[] | null {
   if (!isBankText(text)) return null;
+  if (severalMovements(plainMessage(text)) || hasOwnLine(text)) return null;
   const mine = [names.spendingCurrency, ...(names.salaryCurrency ? [names.salaryCurrency] : [])];
   const dayOf = (on: Day | null, unsure: string[]): Day => {
     if (on && on >= names.cycleStartedOn && on <= names.today) return on;
