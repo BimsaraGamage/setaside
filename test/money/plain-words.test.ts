@@ -665,3 +665,29 @@ describe("a request with no amount is not a spend (SAB-195)", () => {
     expect(one("make the cake 1500")).toMatchObject({ kind: "spend", amountMinor: 150000 });
   });
 });
+
+describe("a question about what the app did is not a spend (SAB-199)", () => {
+  it.each([
+    ["i think you haven't counted the 40 bank charge right?", "40"],
+    ["you havent added the 300 tea?", "300"],
+    ["You didn’t save the lunch?", null],
+    ["did you put 2000 in groceries?", "2000"],
+    ["why is fuel 500 short?", "500"],
+    ["How much is left in groceries?", null],
+    ["what's this 750 from yesterday ?", "750"],
+  ])("unread: %s", (text, amount) => {
+    expect(readTold(text, names)).toEqual({ unread: true, amount });
+  });
+
+  it.each([
+    ["lunch 900?", 90000],
+    ["can you add lunch 900?", 90000],
+    ["could you record 300 for tea?", 30000],
+    ["bank charge 40", 4000],
+    ["paid 40 bank charge", 4000],
+    ["whatever snacks 200?", 20000],
+    ["you missed lunch 900", 90000],
+  ])("still a spend: %s", (text, amountMinor) => {
+    expect(one(text)).toMatchObject({ kind: "spend", amountMinor });
+  });
+});

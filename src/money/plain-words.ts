@@ -293,6 +293,8 @@ const RE = {
    */
   request:
     /^ (?:please )?(?:(?:turn|draw|make) (?:me|us|my|the|this|it|a) |(?:show|send) (?:me|us|my|the|this|it) |(?:i want|can you|could you) (?!(?:please |to |you to )*(?:add|record|note|put|log|save) ))/,
+  /** With a "?" at the end: asks the app about what it did, or starts with a question word (SAB-199). */
+  question: /^ (?:why|how much|what) | you (?:haven ?t|didn ?t|missed) | (?:did|have) you /,
 };
 
 // ── Reading ──────────────────────────────────────────────────────────────
@@ -328,6 +330,8 @@ function readWhole(
   names: TellNames,
 ): { entries: Told[] } | { cant: TellCant } | { unread: true } {
   if (NOT_DONE.test(typed)) return { unread: true };
+  // The typed "?" is looked at, as norm drops it.
+  if (/\?[\s?!]*$/.test(typed) && has(norm(typed), RE.question)) return { unread: true };
   const wrap = (r: LineRead) => ("entry" in r ? { entries: [r.entry] } : r);
   let line = typed.replace(TO_APP, "");
   if (line !== typed) {
