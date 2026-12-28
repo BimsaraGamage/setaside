@@ -29,6 +29,7 @@ const card = (c: Partial<HelperCard> = {}): HelperCard => ({
   personName: null,
   spendId: null,
   way: null,
+  gotMinor: null,
   commitmentId: null,
   sameAs: null,
   unsure: [],
@@ -55,6 +56,12 @@ describe("a laptop card as an entry", () => {
     const told = toldOfCard(card(c), names);
     expect(told).not.toBeNull();
     expect(cardOfTold(told!, ids, names)).toEqual(card(c));
+  });
+
+  it("dollars changed are never a move: Change money enters them (SAB-197)", () => {
+    const change = card({ kind: "move", currency: "USD", amountMinor: 2_000, placeId: "bank" });
+    expect(toldOfCard(change, names)?.kind).toBe("move");
+    expect(toldOfCard({ ...change, gotMinor: 500_000 }, names)).toBeNull();
   });
 
   it("paid back finds the pay back planned for that person", () => {

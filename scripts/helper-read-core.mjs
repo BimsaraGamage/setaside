@@ -36,9 +36,10 @@ const FIELDS = [
   "spendId",
   "commitmentId",
   "way",
+  "gotMinor",
 ];
 /** Claude's names for the fields it may mark unsure, where they differ from the app's. */
-const FIELD_OF = { amount: "amountMinor" };
+const FIELD_OF = { amount: "amountMinor", got: "gotMinor" };
 
 /** The ids of an entry, the list each comes from, and the letter of the short ids Claude sees for that list. */
 const IDS = {
@@ -57,6 +58,7 @@ const entryFields = {
   kind: { type: "string", enum: KINDS },
   amount: { ...text, description: 'A plain decimal: "820.00". null when not said or when it takes a sum.' },
   currency: { type: "string" },
+  got: { ...text, description: "Only on a move that changes currency: the amount got, in spendingCurrency." },
   on: { type: "string", description: "YYYY-MM-DD" },
   dueOn: text,
   note: text,
@@ -70,7 +72,7 @@ const entryFields = {
   commitmentId: text,
   way: { type: ["string", "null"], enum: ["set", "add", "putIn", "takeOut", null] },
   sameAs: text,
-  unsure: { type: "array", items: { type: "string", enum: ["amount", ...FIELDS.slice(1)] } },
+  unsure: { type: "array", items: { type: "string", enum: ["amount", "got", ...FIELDS.slice(1, -1)] } },
 };
 
 /** `--json-schema`: flat on purpose, it refuses a `oneOf` at the top. */
@@ -112,6 +114,7 @@ Kinds:
 - borrowed: money borrowed from a person. personName; dueOn = the day it must be paid back, if said.
 - paidBack: the user pays back a person in people with direction borrowed. personId.
 - move: cash withdrawal, or money moved between the user's own places. placeId = out of, toPlaceId = into. Cash from a machine goes into the place for cash.
+- move with got: another currency changed into spendingCurrency. amount and currency = what was given, got = what came in, in spendingCurrency; placeId and toPlaceId as for a move, null when not known. One entry only, never also income or a spend. Bank messages at about the same time, one with another currency debited and one with spendingCurrency credited, are this. On every other entry got is null. spendingCurrency changed into another one has no kind yet.
 - pot: only when they plan or budget money for a pot. way = set (this much for it) or add (this much more). "add 500 to" a pot is always this. A pot that is not there yet: potId null, note = its name. Money for a ride, food or a thing with no word of planning is a spend.
 - savings: way = putIn or takeOut; placeId = the place it came from or went into.
 - changeSpend: a spend in recent was entered wrong. spendId and the right values, all the others as they were.
@@ -120,6 +123,7 @@ Rules:
 - An amount below zero in recent is a refund.
 - Use only ids from DATA. A field that does not apply is null. placeId is where the money came from or went into, null when not said.
 - amount: a plain decimal in the entry's currency, no commas. Only an amount the person wrote, or what is left on the bill or loan it is about. Never work one out: if it takes a sum, amount is null.
+- betweenBalances in DATA, when there: money that left an account between two pasted bank messages, by their balances, and that no message names. When the person says the bank took a charge or fee and gives no amount, that is its amount, with "amount" in unsure. They say nothing of a charge: leave it out, and make no entry for it.
 - on: the day it happened, from cycle.startedOn to today; today when not said. A weekday means the last one. Anything before cycle.startedOn can't be entered: use gap.
 - An entry that looks recorded in recent already (same amount, same or next day, similar note): still make it, with sameAs = its id. Else sameAs is null.
 - unsure: the names of the fields you guessed.
@@ -171,7 +175,7 @@ const inside = (tag, words, more = "") =>
 export function promptFor(ask) {
   const { data } = ask;
   const { short } = shortIds(data);
-  const row = ({ amountMinor, leftMinor, ...rest }) => ({
+  const row = ({ amountMinor, leftMinor, gotMinor, ...rest }) => ({
     ...Object.fromEntries(
       Object.entries(rest)
         .filter(([, v]) => v !== null && v !== undefined)
@@ -181,6 +185,7 @@ export function promptFor(ask) {
       ? {}
       : { amount: plain(amountMinor, rest.currency) }),
     ...(leftMinor === undefined ? {} : { left: plain(leftMinor, rest.currency) }),
+    ...(gotMinor ? { got: plain(gotMinor, data.spendingCurrency) } : {}),
   });
   const saved = new Set((ask.saved ?? []).map((s) => s.id));
   const cards = [...(ask.lastCards ?? [])];
@@ -194,6 +199,12 @@ export function promptFor(ask) {
   };
   for (const list of ["places", "cards", "pots", "people", "openBills", "recent"])
     all[list] = data[list].map(row);
+  const between = betweenBalances(ask.text);
+  if (between.length)
+    all.betweenBalances = between.map((b) => ({
+      amount: plain(b.amountMinor, b.currency),
+      currency: b.currency,
+    }));
   if (cards.length)
     all.cardsBefore = cards.map(({ id, otherId: _, unsure: __, ...rest }) => ({
       ...row(rest),
@@ -263,6 +274,53 @@ export function saidAmounts(words) {
   return [...new Set(said)].filter((n) => n > 0);
 }
 
+const MONEY = String.raw`(rs\.?|[a-z]{3})\s?(\d[\d,]*(?:\.\d+)?)`;
+/** One account's movement and the balance after it: "A/C **1234 Debited Rs. 700.00 … on 12-11 09:05:00 … bal :Rs. 20,000.00". */
+const MOVEMENT = new RegExp(String.raw`\b(debited|credited)\b\W{0,3}(?:with|by|for)?\s*${MONEY}`, "i");
+const BALANCE = new RegExp(String.raw`\bbal(?:ance)?\b[^\d\n]{0,12}?${MONEY}`, "i");
+const ACCOUNT = /\b(?:a\/c|acc(?:oun)?t)\b[^\d\n]{0,12}(\d{3,})/gi;
+const STAMP = /\b(\d{1,2})[/.-](\d{1,2})(?:[/.-]\d{2,4})?\s+(\d{1,2}:\d{2}(?::\d{2})?)\b/;
+
+/**
+ * Money that left an account between two of the pasted bank messages, by the balances they give, that no
+ * message names: 20,000 left, 1,500 out, 18,475 left is 25 more (SAB-197). Exact sums of what is written, so
+ * code does them and Claude never adds up. The messages must name the account, the amount, the balance and the time.
+ */
+export function betweenBalances(words) {
+  const starts = [...words.matchAll(ACCOUNT)];
+  const last = new Map();
+  const out = [];
+  const messages = starts.map((m, i) => {
+    const part = words.slice(m.index, starts[i + 1]?.index);
+    const [moved, left, at] = [MOVEMENT, BALANCE, STAMP].map((re) => re.exec(part));
+    if (!moved || !left || !at) return null;
+    const money = (cur, digits) => {
+      const currency = /^rs/i.test(cur) ? "LKR" : cur.toUpperCase();
+      return { currency, minor: toMinor(digits.replace(/,/g, ""), currency) };
+    };
+    const [sum, bal] = [money(moved[2], moved[3]), money(left[1], left[2])];
+    if (!sum.minor || bal.minor === null || sum.currency !== bal.currency) return null;
+    const two = (s) => s.padStart(2, "0");
+    return {
+      account: `${m[1]} ${sum.currency}`,
+      currency: sum.currency,
+      change: moved[1].toLowerCase() === "debited" ? -sum.minor : sum.minor,
+      balance: bal.minor,
+      at: `${two(at[2])}-${two(at[1])} ${at[3].replace(/^\d:/, "0$&")}`,
+    };
+  });
+  // One message that can't be followed: the balances around it prove nothing.
+  if (messages.includes(null)) return [];
+  messages.sort((a, b) => a.at.localeCompare(b.at));
+  for (const m of messages) {
+    const before = last.get(m.account);
+    const gone = before === undefined ? 0 : before + m.change - m.balance;
+    if (gone > 0) out.push({ amountMinor: gone, currency: m.currency });
+    last.set(m.account, m.balance);
+  }
+  return out;
+}
+
 const same = (a, b) => Math.abs(a - b) < 0.01;
 const cut = (s, most) => {
   const t = String(s ?? "").trim();
@@ -281,7 +339,7 @@ const refuse = (why) => {
   throw new Refused(why);
 };
 
-function checkEntry(raw, ask, { long, amounts }) {
+function checkEntry(raw, ask, { long, amounts, between }) {
   const { data } = ask;
   if (!KINDS.includes(raw.kind)) refuse("kind");
   const e = { kind: raw.kind };
@@ -349,7 +407,23 @@ function checkEntry(raw, ask, { long, amounts }) {
         : []),
       ...(ask.lastCards ?? []).filter((k) => k.currency === e.currency).map((k) => k.amountMinor ?? 0),
     ];
-    if (!known.some((n) => same(n, e.amountMinor))) refuse("amount");
+    if (!known.some((n) => same(n, e.amountMinor))) {
+      // The bank's charge, from the balances he pasted: always his to check.
+      const proven = between.some((b) => b.currency === e.currency && b.amountMinor === e.amountMinor);
+      if (kind !== "spend" || !proven) refuse("amount");
+      unsure.add("amountMinor");
+    }
+  }
+
+  // Another currency changed into the spending one: both amounts in his words. It has its own page.
+  const got = kind === "move" ? (raw.got ?? null) : null;
+  e.gotMinor = null;
+  if (got !== null) {
+    if (e.currency === data.spendingCurrency) refuse("currency");
+    e.gotMinor = toMinor(String(got), data.spendingCurrency);
+    const unit = 10 ** digitsOf(data.spendingCurrency);
+    const known = [...amounts.map((n) => n * unit), ...(ask.lastCards ?? []).map((k) => k.gotMinor ?? 0)];
+    if (!e.gotMinor || !e.amountMinor || !known.some((n) => same(n, e.gotMinor))) refuse("amount");
   }
 
   e.on = raw.on;
@@ -363,10 +437,19 @@ function checkEntry(raw, ask, { long, amounts }) {
   e.way = WAYS[kind] ? (raw.way ?? null) : null;
   if (WAYS[kind] && !WAYS[kind].includes(e.way)) refuse("way");
   if (kind === "pot" && !e.potId && !e.note) refuse("pot");
-  if (kind === "move" && ((!e.placeId && !e.toPlaceId) || e.placeId === e.toPlaceId)) refuse("place");
+  if (kind === "move" && !e.gotMinor) {
+    if ((!e.placeId && !e.toPlaceId) || e.placeId === e.toPlaceId) refuse("place");
+    // A move stays in one currency; another currency with one place of its own has nowhere to go.
+    if (row.placeId && row.toPlaceId && row.placeId.currency !== row.toPlaceId.currency) refuse("place");
+    const places = data.places.filter((p) => p.currency === e.currency).length;
+    if (e.currency !== data.spendingCurrency && places < 2) refuse("place");
+  }
   // A place of another currency can't hold it: left for him to pick.
   for (const field of ["placeId", "toPlaceId"])
-    if (e[field] && row[field].currency !== e.currency) {
+    if (
+      e[field] &&
+      row[field].currency !== (e.gotMinor && field === "toPlaceId" ? data.spendingCurrency : e.currency)
+    ) {
       e[field] = null;
       unsure.add(field);
     }
@@ -423,7 +506,8 @@ export function checkReading(reading, ask) {
       if (raw.length > MAX_ENTRIES) refuse("many");
       const amounts = saidAmounts([ask.text, ...ask.rounds.map((r) => r.words)].join("\n"));
       const { long } = shortIds(ask.data);
-      const entries = raw.map((e) => checkEntry(e, ask, { long, amounts }));
+      const between = betweenBalances(ask.text);
+      const entries = raw.map((e) => checkEntry(e, ask, { long, amounts, between }));
       checkLoans(entries, ask.data);
       const left = withoutSaved(entries, ask);
       if (!left.length) refuse("saved");

@@ -38,6 +38,11 @@ export interface HelperCard {
   unsure: string[];
   /** A pot: set its amount or add to it. Savings: put in or take out. */
   way: "set" | "add" | "putIn" | "takeOut" | null;
+  /**
+   * A move of another currency into the spending one (dollars changed): the amount got, in the spending
+   * currency. Entered on Change money, never as a move. Missing on cards kept before SAB-197.
+   */
+  gotMinor: number | null;
 }
 
 /** Names, and which pay back is planned for a person's borrowed money. */
@@ -76,7 +81,7 @@ export function toldOfCard(c: HelperCard, names: CardNames): Told | null {
     case "gotBack":
       return c.personId ? { kind: "gotBack", ...base, personId: c.personId } : null;
     case "move":
-      return { kind: "move", ...base, toPlaceId: c.toPlaceId };
+      return c.gotMinor ? null : { kind: "move", ...base, toPlaceId: c.toPlaceId };
     case "pot": {
       const potName = c.potId ? names.pots.find((p) => p.id === c.potId)?.name : c.note?.trim();
       if (!potName) return null;
@@ -115,6 +120,7 @@ export function cardOfTold(e: Told, ids: { id: string; otherId: string }, names:
     commitmentId: null,
     sameAs: null,
     way: null,
+    gotMinor: null,
     unsure: e.unsure.slice(0, 12),
   };
   switch (e.kind) {
@@ -162,6 +168,7 @@ const FIELDS = [
   "spendId",
   "commitmentId",
   "way",
+  "gotMinor",
 ] as const;
 const text = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase() : (v ?? null));
 const same = (a: HelperCard, b: HelperCard, f: (typeof FIELDS)[number]) => text(a[f]) === text(b[f]);

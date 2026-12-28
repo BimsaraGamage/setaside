@@ -3,7 +3,8 @@
 // the tests only check that each expected answer is one the helper's own checks let through.
 //
 // expect: "question", "cant", or a list of entries (only the fields that matter; any order); an array of
-// `anyOf` when more than one answer is right. `never`: a field value no entry may have.
+// `anyOf` when more than one answer is right. `never`: a field value no entry may have. Dollars changed into rupees
+// come out as a `move` with `gotMinor` (src/money/helper-card.ts); `unsure`: at least these.
 
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 export const ID = {
@@ -103,6 +104,13 @@ export const card = (over) => ({
 });
 const wrong = (words) => ({ kind: "correction", question: null, words, at: 0 });
 const picked = (question, words) => ({ kind: "answer", question, words, at: 0 });
+
+/** Made-up messages of one account, as a bank writes them. */
+const moved = (way) => (amount, time, left) =>
+  `Yr A/C **1234 ${way} Rs. ${amount}:[EZ/FT/100000000001/FROM SAM] on 12-11 ${time}
+As of available bal :Rs. ${left} -0110000000`;
+const credited = moved("Credited");
+const debited = moved("Debited");
 
 const northSouth = [
   card({ amountMinor: 6_000, note: "north bus", potId: ID.bus }),
@@ -283,6 +291,72 @@ export const CASES = [
     expect: [{ kind: "changeSpend", spendId: ID.busSpend, amountMinor: 70_000 }],
   },
   { name: "two teas", text: "change tea to 200", expect: "question" },
+  // ---- Several bank messages in one paste (SAB-197)
+  {
+    name: "paste: dollars changed, and a debt paid",
+    text: `${credited("5,000.00", "10:15:00", "20,000.00")}
+Yr A/C **5678 Debited USD20.00:[EZ/FT/100000000002/FROM SAM] on 12-11 10:15:00
+As of available bal :USD100.00 -0110000000
+${debited("3,000.00", "10:20:00", "17,000.00")}
+paid aunt back 3000 with this`,
+    expect: [
+      { kind: "move", amountMinor: 2_000, currency: "USD", gotMinor: 500_000, on: TODAY },
+      { kind: "paidBack", amountMinor: 300_000, personId: ID.aunt },
+    ],
+  },
+  {
+    name: "paste: a charge the balances prove",
+    text: `${debited("700.00", "09:05:00", "20,000.00")}
+${debited("1,500.00", "10:20:00", "18,475.00")}
+700 was medicine and 1500 shoes, bank took a charge too`,
+    expect: [
+      { kind: "spend", amountMinor: 70_000 },
+      { kind: "spend", amountMinor: 150_000 },
+      { kind: "spend", amountMinor: 2_500, unsure: ["amountMinor"] },
+    ],
+  },
+  {
+    name: "paste: dollars changed and a charge",
+    text: `${credited("5,000.00", "10:15:00", "20,000.00")}
+Yr A/C **5678 Debited USD20.00:[EZ/FT/100000000002/FROM SAM] on 12-11 10:15:00
+As of available bal :USD100.00 -0110000000
+${debited("1,500.00", "10:20:00", "18,475.00")}
+1500 was for shoes, bank took a charge too`,
+    expect: [
+      { kind: "move", amountMinor: 2_000, currency: "USD", gotMinor: 500_000 },
+      { kind: "spend", amountMinor: 150_000 },
+      { kind: "spend", amountMinor: 2_500, unsure: ["amountMinor"] },
+    ],
+  },
+  {
+    name: "paste: a charge nothing proves",
+    text: `Yr A/C **1234 Debited Rs. 700.00:[CEFTOUT/1234/100000000003/from Sam/CFT] on 12-11 09:05:00
+Yr A/C **1234 Debited Rs. 1,500.00:[CEFTOUT/1234/100000000004/from Sam/CFT] on 12-11 10:20:00
+700 was medicine and 1500 shoes, bank took a charge too`,
+    expect: [
+      { kind: "spend", amountMinor: 70_000 },
+      { kind: "spend", amountMinor: 150_000 },
+      { kind: "spend", amountMinor: null },
+    ],
+  },
+  {
+    name: "paste: balances apart, no charge said",
+    text: `${debited("700.00", "09:05:00", "20,000.00")}
+${debited("1,500.00", "10:20:00", "18,475.00")}
+700 was medicine and 1500 shoes`,
+    expect: [
+      { kind: "spend", amountMinor: 70_000 },
+      { kind: "spend", amountMinor: 150_000 },
+    ],
+  },
+  {
+    name: "dollars changed, in words",
+    text: "juice 350, and i changed 50 dollars and got 15000 into the bank",
+    expect: [
+      { kind: "spend", amountMinor: 35_000 },
+      { kind: "move", amountMinor: 5_000, currency: "USD", gotMinor: 1_500_000, toPlaceId: ID.bank },
+    ],
+  },
   // ---- Can't, or not money
   {
     name: "a gap",

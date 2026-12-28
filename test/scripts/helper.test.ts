@@ -9,8 +9,14 @@ import {
   NoKey,
   // @ts-expect-error plain JavaScript script, no types
 } from "../../scripts/helper-core.mjs";
-// @ts-expect-error plain JavaScript script, no types
-import { checkReading, promptFor, SYSTEM_PROMPT, saidAmounts } from "../../scripts/helper-read-core.mjs";
+import {
+  betweenBalances,
+  checkReading,
+  promptFor,
+  SYSTEM_PROMPT,
+  saidAmounts,
+  // @ts-expect-error plain JavaScript script, no types
+} from "../../scripts/helper-read-core.mjs";
 // @ts-expect-error plain JavaScript script, no types
 import { askOf, misses } from "../../scripts/helper-try.mjs";
 // @ts-expect-error plain JavaScript, no types
@@ -34,6 +40,7 @@ const raw = (over: object) => ({
   spendId: null,
   commitmentId: null,
   way: null,
+  got: null,
   sameAs: null,
   unsure: [],
   ...over,
@@ -61,6 +68,92 @@ describe("amounts in his words", () => {
     ["LKR 820.00 on 12/11/26 09:14 AM card ending #0000", [820]],
     ["on the 20th i got 30", [30]],
   ])("%s", (words, amounts) => expect(saidAmounts(words)).toEqual(amounts));
+});
+
+/** Made-up bank messages: way, amount, time, balance after. */
+const sms = (way: string, amount: string, time: string, left: string, account = "1234") =>
+  `Yr A/C **${account} ${way} ${amount}:[EZ/FT/100000000001/FROM SAM] on 12-11 ${time}\nAs of available bal :${left} -0110000000`;
+
+describe("money between two balances (SAB-197)", () => {
+  const first = sms("Debited", "Rs. 700.00", "09:05:00", "Rs. 20,000.00");
+  const next = sms("Debited", "Rs. 1,500.00", "10:20:00", "Rs. 18,475.00");
+  it.each<[string, string, object[]]>([
+    ["what no message names", `${first}\n${next}`, [{ amountMinor: 2_500, currency: "LKR" }]],
+    ["pasted newest first", `${next}\n${first}`, [{ amountMinor: 2_500, currency: "LKR" }]],
+    ["one message proves nothing", next, []],
+    ["balances that fit", `${first}\n${sms("Debited", "Rs. 1,500.00", "10:20:00", "Rs. 18,500.00")}`, []],
+    [
+      "more than there should be",
+      `${first}\n${sms("Debited", "Rs. 1,500.00", "10:20:00", "Rs. 19,000.00")}`,
+      [],
+    ],
+    [
+      "after money in",
+      `${first}\n${sms("Credited", "Rs. 500.00", "10:20:00", "Rs. 20,490.00")}`,
+      [{ amountMinor: 1_000, currency: "LKR" }],
+    ],
+    [
+      "another account",
+      `${first}\n${sms("Debited", "Rs. 1,500.00", "10:20:00", "Rs. 18,475.00", "5678")}`,
+      [],
+    ],
+    ["another currency", `${first}\n${sms("Debited", "USD20.00", "10:20:00", "USD100.00")}`, []],
+    [
+      "a message with no balance between",
+      `${first}\nYr A/C **1234 Debited Rs. 25.00 on 12-11 09:30:00\n${next}`,
+      [],
+    ],
+    ["plain words", "lunch 450, bus 60", []],
+  ])("%s", (_, words, want) => expect(betweenBalances(words)).toEqual(want));
+
+  it("is told to Claude, taken as a charge's amount and always marked to check", () => {
+    const text = `${first}\n${next}\nbank took a charge too`;
+    expect(promptFor(askOf({ text }))).toContain('"betweenBalances":[{"amount":"25.00","currency":"LKR"}]');
+    expect(promptFor(askOf({ text: "lunch 450" }))).not.toContain("betweenBalances");
+    const { answer } = check(text, [raw({ amount: "25.00", note: "bank charge" })]);
+    expect(answer.entries[0]).toMatchObject({ amountMinor: 2_500, unsure: ["amountMinor"] });
+    expect(check(text, [raw({ amount: "26.00" })]).why).toBe("amount");
+    expect(check(text, [raw({ kind: "income", amount: "25.00" })]).why).toBe("amount");
+  });
+});
+
+describe("dollars changed (SAB-197)", () => {
+  const place = (id: string) => `pl${DATA.places.findIndex((p: { id: string }) => p.id === id) + 1}`;
+  const change = (more = {}) =>
+    raw({ kind: "move", amount: "20", currency: "USD", got: "5000", placeId: place(ID.dollars), ...more });
+  const words = "changed 20 dollars and got 5000";
+
+  it("has both amounts, and a place in each currency", () => {
+    const { answer, why } = check(words, [change({ toPlaceId: place(ID.bank) })]);
+    expect(why).toBe("");
+    expect(answer.entries[0]).toMatchObject({
+      kind: "move",
+      amountMinor: 2_000,
+      gotMinor: 500_000,
+      placeId: ID.dollars,
+      toPlaceId: ID.bank,
+      unsure: [],
+    });
+    expect(check(words, [change({ placeId: null })]).why).toBe("");
+    const other = check(words, [change({ toPlaceId: place(ID.dollars), placeId: null })]).answer.entries[0];
+    expect(other).toMatchObject({ toPlaceId: null, unsure: ["toPlaceId"] });
+  });
+
+  it.each([
+    ["an amount got he never wrote", change({ got: "5100" }), "amount"],
+    ["one with no amount given", change({ amount: null }), "amount"],
+    ["rupees changed into rupees", change({ currency: "LKR" }), "currency"],
+    ["dollars moved to a rupee place", change({ got: null, toPlaceId: place(ID.bank) }), "place"],
+    ["dollars moved with nowhere to go", change({ got: null }), "place"],
+  ])("refuses %s", (_, entry, why) => expect(check(words, [entry]).why).toBe(why));
+
+  it("is kept in the next round, and got means nothing on another kind", () => {
+    const lastCards = [card({ kind: "move", amountMinor: 2_000, currency: "USD", gotMinor: 500_000 })];
+    const next = { lastCards, rounds: [correction("it was yesterday")] };
+    expect(promptFor(askOf({ text: "money", ...next }))).toContain('"got":"5000.00"');
+    expect(check("money", [change()], next).why).toBe("");
+    expect(check("tea 20", [raw({ amount: "20", got: "5000" })]).answer.entries[0].gotMinor).toBeNull();
+  });
 });
 
 describe("the checks on a reading", () => {

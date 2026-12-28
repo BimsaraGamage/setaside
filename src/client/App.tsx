@@ -328,6 +328,16 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
   );
   const edit = (editing: Spend, today: string) => setSheet({ today, editing });
   const { tab, id, extra } = route;
+  // Dollars changed, on a card of the laptop's (SAB-197): Change money opens filled in with it.
+  const changeAsk =
+    tab === "ChangeDollars" ? helper.asks.find((a) => a.cards.some((c) => c.id === id && c.gotMinor)) : null;
+  const changeCard = changeAsk?.cards.find((c) => c.id === id);
+  const toldChange = changeAsk &&
+    changeCard && {
+      card: changeCard,
+      onSaved: () => void helper.saved(changeAsk.id, [changeCard.id]),
+      onUndone: () => helper.unsaved([changeCard.id]),
+    };
   const isPage = tab in pages;
   /** The screen itself, drawn inside its guard (SAB-143): one that fails leaves the tabs and the rest working. */
   const screen = () => {
@@ -599,11 +609,12 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
           ))}
         {tab === "ChangeDollars" && (
           <ChangeDollarsPage
-            key={id ?? "new"}
+            key={`${id ?? "new"} ${toldChange ? "told" : ""}`}
             data={ready}
             actions={conversions}
             onRate={reload}
             missed={id === "gap"}
+            told={toldChange ?? undefined}
           />
         )}
         {tab === "Settings" && (

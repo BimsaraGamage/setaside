@@ -9,6 +9,7 @@ import { dayName } from "./SpendSheet";
 import {
   cardNamesOf,
   cardPage,
+  isChange,
   itemOfCard,
   namesOf,
   type SpendPrefill,
@@ -175,9 +176,9 @@ export function TellIt({
   const change = (item: ToldItem, page: string, of?: HelperAsk) => {
     const e = item.told;
     const what = `read it wrong, Change tapped (read as: ${wordsOf(item, data, today).title})`;
-    // The laptop's reading is filed once an ask: the ask's own id.
-    if (of) void sendTellMiss(of.text, what, of.id);
-    else {
+    // The laptop's reading is filed once an ask: the ask's own id. Dollars changed are read right: only their page saves them.
+    if (of && !isChange(item)) void sendTellMiss(of.text, what, of.id);
+    else if (!of) {
       report(what);
       if (read.state === "cards" && read.items.length === 1) helper.keepDraft("", "");
     }

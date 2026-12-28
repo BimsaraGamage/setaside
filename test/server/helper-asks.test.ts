@@ -229,6 +229,25 @@ describe("an ask", () => {
     );
   });
 
+  it("takes dollars changed on a move with both amounts, and only there (SAB-197)", async () => {
+    const id = await me.ask();
+    const t = (await me.take())!;
+    const send = (more: object) =>
+      me.laptop(`/asks/${id}/answer`, {
+        claim: t.claim,
+        round: 0,
+        answer: { ...cardsAnswer, entries: [{ ...entry, ...more }] },
+      });
+    for (const more of [
+      { gotMinor: 500_000 },
+      { kind: "move", amountMinor: null, gotMinor: 500_000 },
+      { kind: "move", gotMinor: 0 },
+    ])
+      expect((await send(more)).status).toBe(400);
+    expect((await send({ kind: "move", currency: "USD", gotMinor: 500_000 })).status).toBe(200);
+    expect((await me.list()).asks[0]?.cards[0]).toMatchObject({ kind: "move", gotMinor: 500_000 });
+  });
+
   it("says which way for a pot and savings, and only for those", async () => {
     const id = await me.ask();
     const t = (await me.take())!;

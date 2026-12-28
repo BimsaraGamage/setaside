@@ -22,10 +22,10 @@ The laptop's service (SAB-188, `npm run helper`):
 
 - **Claude gets no tools and nothing it could reach**: an empty folder, no settings, no servers, no saved chat, no API key (so it can only use the plan), one fixed answer shape. The user's words and names go in on standard input, never on the command line, where other programs could see them. The words are marked off as data, not instructions.
 - **Code decides, not Claude.** Every id must be in the ask, every amount in the user's words or left on the bill, loan or spend it is about, every day in this cycle, a repaid loan counted once, a saved card not offered again. One entry that fails refuses the whole reading; it is read once more, then the form opens.
-- **It never adds up.** An amount that takes a sum comes back empty, for the user to fill in.
+- **It never adds up.** An amount that takes a sum comes back empty, for the user to fill in. One sum is done for it, by code: money that left an account between two pasted bank messages, by their balances (SAB-197). It is used only for a charge the user speaks of, on a spend, and is always marked to check.
 - **Usage used up, or nearly** (70% of 5 hours, 90% of a week, as for the feedback job): it takes nothing and says until when. A Claude login that ran out waits in the same way, and tells the owner once a day.
 - **Nothing of an ask is logged**: only the kind of answer, one word for why one was refused, and the time it took.
-- **42 made-up messages** with the right answer written first (`test/scripts/helper-cases.mjs`). `npm run helper:try` sends them to the real Claude; run it after any change to the prompt or the checks.
+- **48 made-up messages** with the right answer written first (`test/scripts/helper-cases.mjs`). `npm run helper:try` sends them to the real Claude; run it after any change to the prompt or the checks.
 
 Rejected: a tunnel or push to the laptop (a way in from outside; lost when it is off), a queue or a second store (a new service that can bill), an agent key for the helper (it can save spends), letting the helper save (the user checks first), a paid model from the Worker (cost; ADR 0007).
 
