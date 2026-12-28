@@ -3,7 +3,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { signInFreshToToday } from "./helpers";
+import { signInFresh, signInFreshToToday } from "./helpers";
 
 // Journey: Tell it with the laptop helper (SAB-189, ADR 0009). The laptop is a stand-in here: it takes the ask
 // and answers it as the test says. Made-up data; a demo user of its own, given a helper key like his is.
@@ -78,6 +78,7 @@ const spend = (t: Taken, note: string, amount: number, more: object = {}) => ({
   spendId: null,
   commitmentId: null,
   way: null,
+  gotMinor: null,
   sameAs: null,
   unsure: [],
   ...more,
@@ -409,4 +410,70 @@ test("several bank messages pasted together go to the laptop whole; one alone is
   await shot(page, "several-messages");
   await expect(tell).toContainText("Asking your laptop");
   await expect(tell.getByLabel("Spend · Free money")).toHaveCount(0);
+});
+
+// SAB-197: made-up messages.
+test("dollars changed open Change money filled in, save once, and the bank's charge is marked to check", async ({
+  page,
+  request,
+}) => {
+  await signInFresh(page);
+  await page.getByLabel("Spending currency").selectOption("LKR");
+  await page.getByLabel("Salary currency").selectOption("USD");
+  await page.getByLabel("Usual pay day").selectOption("25");
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByLabel("Amount (LKR)").fill("10000");
+  await page.getByLabel("Amount (USD)").fill("100");
+  await page.getByLabel(/Counting rate/).fill("300");
+  for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Start" }).click();
+  await expect(page.getByTestId("allowance")).toBeVisible();
+  const laptop = await laptopOf(page, request);
+  await laptop.seen(null);
+  await page.reload();
+  const tell = await openTell(page);
+  await tell
+    .getByLabel("What happened")
+    .fill(
+      "Yr A/C **1234 Credited Rs. 5,000.00:[EZ/FT/100000000001/FROM SAM] on 05-12 10:15:00\nAs of available bal :Rs. 20,000.00 -0110000000\nYr A/C **5678 Debited USD20.00:[EZ/FT/100000000001/FROM SAM] on 05-12 10:15:00\nAs of available bal :USD80.00 -0110000000\nbank took a charge too",
+    );
+  await tell.getByRole("button", { name: "Read it" }).click();
+  await laptop.answers((t) =>
+    cards("Dollars changed, and the bank's charge.", [
+      spend(t, "", 20, { kind: "move", currency: "USD", note: null, gotMinor: 500_000 }),
+      spend(t, "Bank charge", 25, { unsure: ["amountMinor"] }),
+    ]),
+  );
+  const change = tell.getByLabel("Change USD");
+  await expect(change).toContainText("$20 → Rs 5,000");
+  await expect(change).toContainText("Changing money has its own page");
+  await expect(tell.getByLabel("Spend · Free money")).toContainText("Rs 25 ?");
+  await shot(page, "change-card");
+
+  const feedback: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().includes("feedback")) feedback.push(r.url());
+  });
+  await change.getByRole("button", { name: "Open Change money" }).click();
+  await expect(page).toHaveURL(/#ChangeDollars\//);
+  await expect(page.getByLabel("USD given")).toHaveValue("20");
+  await expect(page.getByLabel("LKR received")).toHaveValue("5000");
+  await shot(page, "change-page");
+  await page.getByRole("button", { name: /^Save/ }).click();
+  const list = page.getByRole("region", { name: "This cycle's conversions" });
+  await expect(list.getByRole("button", { name: /\$20 → Rs 5,000/ })).toHaveCount(1);
+  expect(feedback).toEqual([]);
+
+  // Opened again: saved already, so nothing is filled in twice.
+  await page.reload();
+  await expect(list.getByRole("button", { name: /\$20 → Rs 5,000/ })).toHaveCount(1);
+  await expect(page.getByLabel("USD given")).toHaveValue("");
+
+  // Its card in Tell it says so, and the charge is still open.
+  await page.goto("/#Today");
+  await page.getByTestId("helper-ask").getByRole("button", { name: "Open" }).click();
+  await expect(change).toContainText("Saved");
+  await expect(change.getByRole("button")).toHaveCount(0);
+  await expect(tell.getByLabel("Spend · Free money").getByRole("button", { name: "Save" })).toBeVisible();
+  await shot(page, "change-saved");
 });

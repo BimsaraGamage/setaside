@@ -15,7 +15,10 @@ export const askOf = (c) => ({
   saved: c.saved ?? [],
 });
 
-const fits = (want, got) => Object.entries(want).every(([k, v]) => got[k] === v);
+const fits = (want, got) =>
+  Object.entries(want).every(([k, v]) =>
+    k === "unsure" ? v.every((f) => got.unsure.includes(f)) : got[k] === v,
+  );
 
 /** What is wrong with an answer to a case, or "". */
 export function misses(c, answer) {

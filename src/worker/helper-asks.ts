@@ -99,6 +99,8 @@ const entry = z.strictObject({
   commitmentId: id.nullable(),
   /** `pot`: its amount is set, or this much is added. `savings`: put in or taken out. Null on every other kind. */
   way: z.enum(["set", "add", "putIn", "takeOut"]).nullable().default(null),
+  /** `move` of another currency into the spending one: the amount got, in the spending currency (SAB-197). */
+  gotMinor: z.number().int().positive().nullable().default(null),
   /** The recent entry it looks the same as. */
   sameAs: id.nullable(),
   /** Fields to mark `?` on the card. */
@@ -109,9 +111,9 @@ const WAYS: Partial<Record<(typeof ENTRY_KINDS)[number], string[]>> = {
   savings: ["putIn", "takeOut"],
 };
 /** Only for the helper's answers: a card says which way when its kind has two, and never else. */
-const answerEntry = entry.refine((e) =>
-  WAYS[e.kind] ? WAYS[e.kind]?.includes(e.way ?? "") : e.way === null,
-);
+const answerEntry = entry
+  .refine((e) => (WAYS[e.kind] ? WAYS[e.kind]?.includes(e.way ?? "") : e.way === null))
+  .refine((e) => e.gotMinor === null || (e.kind === "move" && e.amountMinor !== null));
 
 const helperAnswer = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("cards"), say: line, entries: z.array(answerEntry).min(1).max(10) }),

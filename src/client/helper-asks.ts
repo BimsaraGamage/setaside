@@ -110,6 +110,7 @@ export const entryIds = (data: Ready): Set<string> =>
     ...data.incomes.map((i) => i.id),
     ...data.people.map((p) => p.id),
     ...data.pots.map((p) => p.id),
+    ...data.conversions.map((c) => c.id),
   ]);
 
 // Kept on this phone, ids only: cards saved that the server may not have heard of, cards whose own page was

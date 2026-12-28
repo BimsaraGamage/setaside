@@ -1,5 +1,6 @@
 import { Fragment, useState } from "react";
 import { checkConversion, conversionSplit, formatMoney, parseAmount, parseRate, todayView } from "../money";
+import type { HelperCard } from "../money/helper-card";
 import { api } from "./api";
 import { currencyContext } from "./CurrencyChoice";
 import { type Conversion, dayLabel, entriesOf, type Ready, useToday } from "./data";
@@ -8,6 +9,7 @@ import { newId } from "./id";
 import { BackLink } from "./nav";
 import { Money } from "./Paper";
 import { PlaceChoice, usePlaceChoice } from "./PlaceChoice";
+import { toText } from "./SpendSheet";
 import type { Toaster } from "./toast";
 
 const ok = async (res: Promise<Response | { ok: boolean }>) => (await res.catch(() => null))?.ok ?? false;
@@ -40,12 +42,15 @@ const putBack = (c: Conversion) =>
 /** Change dollars: each save or remove shows a toast with Undo (spec 2: the only undo is on screen). */
 export function conversionActions({ done }: Toaster) {
   return {
-    add: (c: ConversionDraft, text: string) => {
-      const id = newId();
+    add: (c: ConversionDraft, text: string, id = newId(), onUndone?: () => void) => {
       return addConversion({ id, ...c }).then((saved) =>
         done(saved, {
           text,
-          undo: async () => (await removeConversion(id, { title: "Undo this change?", yes: "Undo" })).ok,
+          undo: async () => {
+            const { ok } = await removeConversion(id, { title: "Undo this change?", yes: "Undo" });
+            if (ok) onUndone?.();
+            return ok;
+          },
         }),
       );
     },
@@ -80,27 +85,41 @@ export function ChangeDollarsPage({
   actions,
   onRate,
   missed = false,
+  told,
 }: {
   data: Ready;
   actions: ConversionActions;
   onRate: () => void;
   /** Opened for dollars changed and not entered (SAB-151): the places already show it, so it starts on No place. */
   missed?: boolean;
+  /** Dollars changed, as the laptop read them in Tell it (SAB-197): filled in, and saved under the card's id. */
+  told?: { card: HelperCard; onSaved: () => void; onUndone: () => void };
 }) {
   const cur = data.settings.spendingCurrency;
   const salaryCur = data.settings.salaryCurrency;
   const today = useToday(data.settings.homeTimeZone);
-  const [givenText, setGivenText] = useState("");
-  const [receivedText, setReceivedText] = useState("");
-  const [doneOn, setDoneOn] = useState(today);
+  // Already saved from this card (the page opened again): nothing is filled in twice.
+  const card =
+    told?.card.currency === salaryCur && !data.conversions.some((c) => c.id === told.card.id)
+      ? told.card
+      : null;
+  const [givenText, setGivenText] = useState(card?.amountMinor ? toText(card.amountMinor, salaryCur) : "");
+  const [receivedText, setReceivedText] = useState(card?.gotMinor ? toText(card.gotMinor, cur) : "");
+  const [doneOn, setDoneOn] = useState(card?.on ?? today);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const givenMinor = parseAmount(givenText, salaryCur) ?? 0;
   const receivedMinor = parseAmount(receivedText, cur) ?? 0;
   const input = { givenMinor, receivedMinor, doneOn };
   // The place the dollars came out of and the one the rupees went into (spec 6).
-  const from = usePlaceChoice(data.places, salaryCur, "out", false, missed ? null : undefined);
-  const to = usePlaceChoice(data.places, cur, "in", false, missed ? null : undefined);
+  const from = usePlaceChoice(
+    data.places,
+    salaryCur,
+    "out",
+    false,
+    missed ? null : (card?.placeId ?? undefined),
+  );
+  const to = usePlaceChoice(data.places, cur, "in", false, missed ? null : (card?.toPlaceId ?? undefined));
   const problems = checkConversion(input, {
     ...currencyContext(data),
     cycleStartedOn: data.cycle.startedOn,
@@ -128,11 +147,17 @@ export function ChangeDollarsPage({
     // Places the change was already out of are not where the next one starts.
     if (!missed || from.placeId !== null) from.remember();
     if (!missed || to.placeId !== null) to.remember();
-    const saved = await actions.add({ ...input, fromPlaceId: from.placeId, toPlaceId: to.placeId }, text);
+    const saved = await actions.add(
+      { ...input, fromPlaceId: from.placeId, toPlaceId: to.placeId },
+      text,
+      card?.id,
+      card ? told?.onUndone : undefined,
+    );
     setBusy(false);
     if (saved) {
       setGivenText("");
       setReceivedText("");
+      if (card) told?.onSaved();
     } else setFailed(true);
   }
 

@@ -342,8 +342,12 @@ const PARTIAL: Record<HelperCard["kind"], { title: string; page: string }> = {
   changeSpend: { title: "Change a spend", page: "#Spends" },
 };
 
+/** Dollars changed into the spending currency (SAB-197): entered on Change money, which opens filled in. */
+export const isChange = (i: ToldItem) => !!i.card?.gotMinor;
+
 /** The page to enter a card on by hand. */
-export const cardPage = (i: ToldItem) => (i.told ? pageOf(i.told) : PARTIAL[i.card?.kind ?? "spend"].page);
+export const cardPage = (i: ToldItem) =>
+  isChange(i) ? `#ChangeDollars/${i.id}` : i.told ? pageOf(i.told) : PARTIAL[i.card?.kind ?? "spend"].page;
 
 /** The spend sheet's prefill of a spend card. */
 export const spendPrefill = (
@@ -381,7 +385,7 @@ function linesOf(e: Told, data: Ready, today: string): { title: string; detail: 
       return {
         title: `Spend · ${nameOf(names.pots, e.potId) ?? "Free money"}${unsure(e, "potId")}`,
         detail: [
-          amount,
+          `${amount}${e.amountMinor === null ? "" : unsure(e, "amountMinor")}`,
           day,
           card
             ? `On ${card}${unsure(e, "cardId")}`
@@ -474,6 +478,18 @@ export function wordsOf(item: ToldItem, data: Ready, today: string): { title: st
   if (item.told) return linesOf(item.told, data, today);
   const c = item.card;
   if (!c) return { title: "?", detail: [] };
+  if (c.gotMinor && c.amountMinor !== null) {
+    const [from, to] = [c.placeId, c.toPlaceId].map((id) => nameOf(data.places, id));
+    return {
+      title: `Change ${c.currency}`,
+      detail: [
+        `${formatMoney(c.amountMinor, c.currency)} → ${formatMoney(c.gotMinor, data.settings.spendingCurrency)}`,
+        dayName(c.on, today),
+        ...(from ? [`From ${from}`] : []),
+        ...(to ? [`Into ${to}`] : []),
+      ],
+    };
+  }
   return {
     title: PARTIAL[c.kind].title,
     detail: [
@@ -501,10 +517,20 @@ export function sameEntry(data: Ready, today: string, id: string | null): string
     const who = i.note ?? data.people.find((x) => x.id === i.personDebtId)?.personName;
     return say(who ?? (i.kind === "salary" ? "Salary" : null), i.amountMinor, i.currency, i.receivedOn);
   }
+  const x = data.conversions.find((x) => x.id === id);
+  if (x) return say("Changed", x.givenMinor, data.settings.salaryCurrency, x.doneOn);
   const l = data.savings.find((x) => x.id === id);
   const way = l?.kind === "take_out" ? "Take out of savings" : "Put in savings";
   return l ? say(way, Math.abs(l.amountMinor), l.currency, l.on) : null;
 }
+
+/** The change of dollars a card tells, when it is in already. */
+const sameChange = (c: HelperCard | undefined, data: Ready) =>
+  (c?.gotMinor &&
+    data.conversions.find(
+      (x) => x.givenMinor === c.amountMinor && x.receivedMinor === c.gotMinor && x.doneOn === c.on,
+    )?.id) ||
+  null;
 
 /** What a correction did to a card: "New", or what it said before. */
 function changeNote(item: ToldItem, was: ToldItem | "new" | undefined, data: Ready, today: string) {
@@ -589,7 +615,7 @@ export function ToldCards({
   const mine = new Set(items.flatMap((i) => [i.id, i.otherId]));
   const same = (i: ToldItem) =>
     sameEntry(data, today, i.card?.sameAs ?? null) ??
-    sameEntry(data, today, i.told && sameMoney(i.told, data, today, mine));
+    sameEntry(data, today, i.told ? sameMoney(i.told, data, today, mine) : sameChange(i.card, data));
   const all =
     open.length > 1 &&
     open.every(
@@ -610,6 +636,8 @@ export function ToldCards({
           const isDone = done(item);
           const like = isDone ? null : same(item);
           const savable = canSave(item, data, today);
+          // Change money takes only the salary's currency.
+          const hasPage = !isChange(item) || item.card?.currency === data.settings.salaryCurrency;
           const note = changeNote(item, changed?.(item), data, today);
           const paper = e && "potId" in e ? (nameOf(data.pots, e.potId) ?? title) : title;
           const skipAll = open.every((o) => o.id === item.id);
@@ -645,7 +673,13 @@ export function ToldCards({
                 <p className="small">Part of this is a goal's money. Tap Change to pick the goal.</p>
               )}
               {!savable && !isDone && item.card && !(e && asksGoal(e, data)) && (
-                <p className="small">Something is missing or doesn't fit. Tap Change to enter it.</p>
+                <p className="small">
+                  {isChange(item)
+                    ? hasPage
+                      ? "Changing money has its own page. It opens filled in; save it there."
+                      : "Only your salary's currency can be changed in Setaside, so this can't be entered yet."
+                    : "Something is missing or doesn't fit. Tap Change to enter it."}
+                </p>
               )}
               {counted > 0 && !isDone && e && (
                 <p className="small">
@@ -677,14 +711,14 @@ export function ToldCards({
                       Yes, the same: save
                     </button>
                   )}
-                  {!like && (
+                  {hasPage && (!like || isChange(item)) && (
                     <button
                       type="button"
-                      className="btn"
+                      className={isChange(item) && !like ? "btn pri" : "btn"}
                       disabled={busy}
                       onClick={() => onChange(item, cardPage(item))}
                     >
-                      Change
+                      {isChange(item) ? "Open Change money" : "Change"}
                     </button>
                   )}
                 </div>
