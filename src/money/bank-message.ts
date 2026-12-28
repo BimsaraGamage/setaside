@@ -9,7 +9,7 @@
  */
 import { minorDigits } from "./amount";
 import type { Day } from "./days";
-import { isBankText, readAmounts, type TellName, type TellNames, type Told } from "./plain-words";
+import { isBankText, movedTwice, readAmounts, type TellName, type TellNames, type Told } from "./plain-words";
 
 /** What the reader knows of the user: his places and cards in use. */
 export interface BankNames {
@@ -199,14 +199,12 @@ const NOTES_OF: Record<string, number> = { LKR: 100 };
 /** A balance, limit or fee said before an amount, looser than BALANCE_BEFORE: it moves nothing itself. */
 const NO_MOVEMENT_BEFORE =
   /\b(?:bal(?:ance)?|avl|available|limit|fees?|charges?|commission)\b[\s.:\-a-z]{0,40}$/i;
-const MOVED = /\b(?:debited|credited)\b/gi;
 
 const movedAmounts = (text: string) =>
   readAmounts(text).filter((a) => a.said && !NO_MOVEMENT_BEFORE.test(text.slice(0, a.start)));
 
 /** Two or more movements: "debited" or "credited" said twice, or two amounts that moved. */
-const severalMovements = (text: string) =>
-  (text.match(MOVED)?.length ?? 0) > 1 || movedAmounts(text).length > 1;
+const severalMovements = (text: string) => movedTwice(text) || movedAmounts(text).length > 1;
 
 /** Lines a bank writes around the movement itself. */
 const BANK_LINES = [
@@ -215,7 +213,7 @@ const BANK_LINES = [
   /^\W*(?:dear|yo?u?r\s+(?:a\/c|acc(?:oun)?t|card)|purchase\s+(?:at|of)|transaction\s+(?:at|of))\b/i,
   /^\W*(?:date|time|ref(?:erence)?|merchant|card|a\/c|account|amount|auth|txn|transaction|location|type|status)(?:\s?(?:no|id|number|code))?\s*[:.#]/i,
   /^\W*(?:(?:has|have|is|was)\s+(?:been\s+)?)?(?:approved|authori[sz]ed|successful|processed|completed)\b/i,
-  /^\W*(?:thank\s?you\W*$|thank(?:s|\s?you)\s+for\s+(?:banking|using)|(?:call|hotline|enquiries|inquiries)\W*\d|if\s+not\s+(?:you|done))/i,
+  /^\W*(?:thank\s?you\W*$|thank(?:s|\s?you)\s+for\s+(?:banking|using)|(?:call|hotline|enquiries|inquiries)\W*\d|if\s+(?:this\s+(?:is|was)\s+)?not\s+(?:you|done)|for\s+(?:any\s+)?(?:queries|enquiries|inquiries)\b.*\d)/i,
   /^\W*(?:atm\W*\d|on\s+\d|(?:fees?|charges?)\W+[a-z]{2,3}\W*\d)/i,
   /^\W*(?:at|for|to|from|via)\s+\p{Lu}{2,}/u,
   /^\W*from\s+(?:your\s+)?(?:\p{Lu}\w*\s+){0,3}(?:[Bb]ank|A\/C|a\/c|account)\b/u,

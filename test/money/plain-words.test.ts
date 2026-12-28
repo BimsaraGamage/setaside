@@ -53,6 +53,14 @@ describe("amount reader (shared with the bank message parser)", () => {
     expect(a?.power).toBe(power);
   });
 
+  it("reads the whole amount right before a colon, never a part of it (SAB-196)", () => {
+    expect(readAmounts("Debited Rs. 3,000.00:[EZ")).toMatchObject([{ digits: "3000.00", said: "rupee" }]);
+    expect(readAmounts("Debited USD20.00:[EZ")).toMatchObject([{ digits: "20.00", said: "USD" }]);
+    expect(readAmounts("Debited Rs. 3,000:[EZ")).toEqual([]);
+    expect(readAmounts("at 14:05")).toEqual([]);
+    expect(readAmounts("day 2: lunch 900")).toMatchObject([{ digits: "900" }]);
+  });
+
   it("names the currency it says", () => {
     expect(readAmounts("Rs. 900")[0]?.said).toBe("rupee");
     expect(readAmounts("LKR 900")[0]?.said).toBe("LKR");

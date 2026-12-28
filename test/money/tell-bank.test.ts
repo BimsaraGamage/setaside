@@ -151,6 +151,12 @@ describe("several bank messages, or his own words beside one (SAB-196)", () => {
     expect(readTold(text, names)).toMatchObject({ unread: true });
   });
 
+  it("one message that says debited and credited is not read, not even as plain words", () => {
+    const both = "LKR 2,000.00 debited from A/C xx12 and credited to A/C xx99";
+    expect(readToldBank(both, names)).toBeNull();
+    expect(readTold(both, names)).toEqual({ unread: true, amount: null });
+  });
+
   it("two messages run together in one line are not read either", () => {
     expect(readToldBank(`${BUS}. ${TEA}`, names)).toBeNull();
     expect(readTold(`${BUS}. ${TEA}`, names)).toMatchObject({ unread: true });
@@ -172,6 +178,9 @@ describe("several bank messages, or his own words beside one (SAB-196)", () => {
       `${BUS}\nAs of available bal :Rs. 20,000.00 -0110000000`,
       30_000,
     ],
+    ["the amount right before a colon", `${DEBIT}\nAs of available bal :Rs. 17,000.00 -0110000000`, 300_000],
+    ["a line about who to call", `${TEA}\nIf this was not you call 0110000000`, 45_000],
+    ["a line for questions", `${TEA}\nFor any queries call 0110000000`, 45_000],
     ["details on lines of their own", `${BUS}\nDate: 20/12/2026 10:15\nRef: 100000000001`, 30_000],
   ])("one message over several lines still reads: %s", (_why, text, amountMinor) => {
     expect(readToldBank(text, names)).toEqual([expect.objectContaining({ kind: "spend", amountMinor })]);
