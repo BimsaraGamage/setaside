@@ -187,6 +187,13 @@ export function toldMinor(a: Pick<SaidAmount, "digits" | "power">, currency: str
 const BANK_WORDS = /\b(?:a\/c|acc(?:oun)?t|card)\b/i;
 const BANK_VERBS = /\b(?:debited|credited|withdraw(?:n|al)?|atm|purchase|approved|transaction|txn)\b/i;
 export const isBankText = (text: string) => BANK_WORDS.test(text) && BANK_VERBS.test(text);
+/** Words only the bank itself writes. */
+const BANK_ONLY = /\b(?:debited|credited|approved|authori[sz]ed|purchase at)\b/i;
+/** Lines with a bank message among them (SAB-196): read whole or not at all, never line by line. */
+const isBankPaste = (text: string, lines: string[]) =>
+  isBankText(text) &&
+  readAmounts(text).some((a) => a.said) &&
+  (BANK_ONLY.test(text) || lines.some(isBankText));
 /** Money that did not move, or a code: never an entry (SAB-181). */
 const NOT_DONE = /\b(?:otp|passcode|declined|unsuccessful|insufficient)\b/i;
 
@@ -293,6 +300,8 @@ export function readTold(text: string, names: TellNames): TellReading {
     .filter(Boolean);
   const first = readAmounts(text)[0]?.digits ?? null;
   if (!lines.length) return { unread: true, amount: first };
+  // Its first number may be an account's, so none is given to the form.
+  if (lines.length > 1 && isBankPaste(text, lines)) return { unread: true, amount: null };
   const entries: Told[] = [];
   for (const line of lines) {
     const r = readWhole(line, names);
