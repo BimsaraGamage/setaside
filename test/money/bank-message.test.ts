@@ -79,6 +79,7 @@ describe("readBankMessage: spends", () => {
     ["SILVER SILK", "Silver Silk"],
     ["MINT MILK", "Mint Milk"],
     ["TEA TEA HUT", "Tea Tea Hut"],
+    ["PIZZA PIZZA", "Pizza Pizza"],
     ["GREEN LEAF COLK", "Green Leaf Colk"],
   ])("tidies the shop %s to %s (SAB-200)", (said, shop) => {
     expect(read(`Purchase at ${said} for LKR 100.00`)?.shop).toBe(shop);

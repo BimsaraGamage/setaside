@@ -75,8 +75,8 @@ function tidyShop(raw: string): string | null {
   // Card networks end the shop with the country: "GREEN LEAF COLOMBO LK" (SAB-181).
   if (words.length > 1 && /^lka?$/i.test(words.at(-1) ?? "")) words.pop();
   else if (isCutTown(words)) words.pop();
-  // The shop's own town, then the network's: "COLOMBO COLOMBO" (SAB-200).
-  if (words.length > 1 && words.at(-1)?.toLowerCase() === words.at(-2)?.toLowerCase()) words.pop();
+  // The shop's own town, then the network's: "TEA HUT COLOMBO COLOMBO", not "PIZZA PIZZA" (SAB-200).
+  if (words.length > 2 && words.at(-1)?.toLowerCase() === words.at(-2)?.toLowerCase()) words.pop();
   const name = words
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
     .join(" ")
