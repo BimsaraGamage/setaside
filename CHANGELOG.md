@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.93](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.92...setaside-v0.1.93) (2026-12-28)
+
+
+### Bug Fixes
+
+* **app:** Tell it no longer takes a question about an entry for a spend ([#322](https://github.com/BimsaraGamage/setaside/issues/322)) ([9ac77c0](https://github.com/BimsaraGamage/setaside/commit/9ac77c0bd924546f1649afb8027a259ff59bd5c7))
+
 ## [0.1.92](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.91...setaside-v0.1.92) (2026-12-28)
 
 
