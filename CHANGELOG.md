@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.91](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.90...setaside-v0.1.91) (2026-12-28)
+
+
+### Bug Fixes
+
+* **app:** Tell it no longer reads several pasted bank messages as one spend ([#317](https://github.com/BimsaraGamage/setaside/issues/317)) ([ba72c5e](https://github.com/BimsaraGamage/setaside/commit/ba72c5ed9c4fbf4d70e14200d39c1a3a90b7e90c))
+* **app:** Tell it sends dollars changed to their own page and finds the bank's charge ([#319](https://github.com/BimsaraGamage/setaside/issues/319)) ([bffba47](https://github.com/BimsaraGamage/setaside/commit/bffba474104312530b07f6a2d49ab4b1ff93c479))
+
 ## [0.1.90](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.89...setaside-v0.1.90) (2026-12-27)
 
 
