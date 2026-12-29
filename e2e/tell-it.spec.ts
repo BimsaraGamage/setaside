@@ -105,6 +105,27 @@ test("tell it a pasted ATM message: move money into the purse and the fee as a s
   await expect(page.getByTestId("place-balance-Lotus Bank")).toHaveText("Rs 44,995");
 });
 
+// SAB-201: a pasted phone reload names what it was for; Change opens the form with the message's own time.
+test("tell it a pasted phone reload: Change keeps its note and its time", async ({ page }) => {
+  await signInFreshToToday(page);
+  const [, month, day] = new Date().toLocaleDateString("sv").split("-");
+  await page.getByRole("button", { name: "Add a spend" }).click();
+  await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Tell it" }).click();
+  const tell = page.getByRole("dialog", { name: "Tell it" });
+  await tell
+    .getByLabel("What happened")
+    .fill(
+      `Yr A/C **1234 Debited  Rs. 1,250.00:[EZ/MOBITEL RELOAD-0110000000] on ${day}-${month} 00:01:00\nAs of available bal :Rs. 20,000.00 -0110000000`,
+    );
+  await tell.getByRole("button", { name: "Read it" }).click();
+  await expect(tell.getByLabel("Spend · Free money")).toContainText("Mobitel Reload");
+  await tell.getByRole("button", { name: "Change" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add a spend" });
+  await expect(sheet.getByTestId("sheet-amount")).toHaveText("Rs 1,250");
+  await expect(sheet.getByLabel("Note")).toHaveValue("Mobitel Reload");
+  await expect(sheet.getByLabel("Time")).toHaveValue("00:01");
+});
+
 // SAB-127: a pot in plain words. A new pot, then more for it this cycle; the usual amount stays.
 test("tell it a pot: a new one, then add to it this cycle", async ({ page }) => {
   await signInFreshToToday(page);
