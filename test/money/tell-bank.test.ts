@@ -199,6 +199,62 @@ describe("several bank messages, or his own words beside one (SAB-196)", () => {
   });
 });
 
+describe("a pasted phone reload (SAB-201)", () => {
+  const reload = (when = "19-12 10:20:00") =>
+    `Yr A/C **1234 Debited  Rs. 1,250.00:[EZ/MOBITEL RELOAD-0110000000] on ${when}\nAs of available bal :Rs. 20,000.00 -0110000000`;
+
+  it("keeps what it was for, its day and its time", () => {
+    expect(readToldBank(reload(), names)).toEqual([
+      {
+        kind: "spend",
+        amountMinor: 125_000,
+        currency: "LKR",
+        on: "2026-12-19",
+        at: "10:20",
+        placeId: null,
+        potId: null,
+        cardId: null,
+        note: "Mobitel Reload",
+        oneOff: false,
+        unsure: [],
+      },
+    ]);
+  });
+
+  const january: TellNames = { ...names, today: "2027-01-05", cycleStartedOn: "2026-12-23" };
+  it.each([
+    ["today itself", "20-12 10:20:00", names, "2026-12-20", "10:20", []],
+    ["last December, in January", "30-12 10:20:00", january, "2026-12-30", "10:20", []],
+    ["before this cycle", "02-11 10:20:00", names, "2026-12-20", null, ["on"]],
+    ["after today, so last year's", "21-12 10:20:00", names, "2026-12-20", null, ["on"]],
+    ["an impossible day", "31-02 10:20:00", names, "2026-12-20", null, []],
+    ["an impossible month", "12-19 10:20:00", names, "2026-12-20", null, []],
+    ["no time after it", "19-12", names, "2026-12-20", null, []],
+    ["a leap day of an earlier year", "29-02 10:20:00", names, "2026-12-20", null, ["on"]],
+  ])("%s", (_why, when, who, on, at, unsure) => {
+    expect(readToldBank(reload(when), who)?.[0]).toMatchObject({ on, at, unsure });
+  });
+
+  it("an amount before a time is not a day", () => {
+    const text = "A/C xx12 debited Rs 19.12 10:20:00 for BUS PASS";
+    expect(readToldBank(text, names)?.[0]).toMatchObject({ amountMinor: 1912, on: "2026-12-20", at: null });
+  });
+
+  it("a withdrawal's day with no year is read the same way", () => {
+    const r = readCashOut(
+      "ATM withdrawal Rs 3,000.00 from Lotus Bank A/C ***01 on 19-12 10:20:00",
+      "",
+      names,
+    );
+    expect(r).toMatchObject({ on: "2026-12-19", at: "10:20" });
+  });
+
+  it("two reloads, or his own line beside one, are left unread", () => {
+    expect(readToldBank(`${reload()}\n${reload()}`, names)).toBeNull();
+    expect(readToldBank(`${reload()}\nthis was for nimal`, names)).toBeNull();
+  });
+});
+
 describe("checkTold: a move", () => {
   it("needs two different places of the user, in its currency", () => {
     const move = {
