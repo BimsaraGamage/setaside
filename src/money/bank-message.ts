@@ -55,9 +55,9 @@ const SHOP =
 
 /**
  * "[EZ/MOBITEL RELOAD-0110000000]" → "MOBITEL RELOAD" (SAB-201): what a bank's own app paid for, without
- * the number after it. A transfer ("EZ/FT/…", "CEFTOUT/…") has more parts and names no shop.
+ * the number after it. A transfer ("EZ/FT/…", "EZ/CEFTOUT-…") names no shop.
  */
-const IN_BRACKETS = /\[EZ\/(?!FT\b)([^/\]]*?)[\s-]*(?:\d[\d\s-]*)?\]/i;
+const IN_BRACKETS = /\[EZ\/(?!(?:FT|CEFT\w*|TRANSFER)\b)([^/\]]*?)[\s-]*(?:\d[\d\s-]*)?\]/i;
 
 const CURRENCY_OF: Record<string, string> = { rupee: "LKR", dollar: "USD" };
 

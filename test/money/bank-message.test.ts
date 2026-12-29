@@ -94,6 +94,10 @@ describe("readBankMessage: spends", () => {
     ["[CEFTOUT/1234/100000000003/from Sam/CFT]", null],
     ["[EZ/FT/100000000001/FROM SAM]", null],
     ["[EZ/FT-100000000001]", null],
+    ["[EZ/CEFTOUT-100000000001]", null],
+    ["[EZ/CEFT TRANSFER-100000000001]", null],
+    ["[EZ/TRANSFER-100000000001]", null],
+    ["[EZ/FTTH INTERNET-0110000000]", "Ftth Internet"],
     ["[EZ/0110000000]", null],
   ])("the bank's brackets %s name %s (SAB-201)", (said, shop) => {
     const r = read(`Yr A/C **1234 Debited  Rs. 1,250.00:${said} on 19-12 10:20:00`);
