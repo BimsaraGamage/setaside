@@ -356,6 +356,8 @@ export const spendPrefill = (
 ): SpendPrefill => ({
   ...ids,
   spentOn: e.on,
+  // Said with a time: that one. Else the form follows the clock.
+  spentAt: e.at ?? undefined,
   amountText: e.amountMinor === null ? undefined : toText(e.amountMinor, e.currency),
   note: e.note,
   potId: e.potId,
