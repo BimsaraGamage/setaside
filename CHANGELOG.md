@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.95](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.94...setaside-v0.1.95) (2026-12-29)
+
+
+### Bug Fixes
+
+* **app:** Tell it reads what a pasted phone reload was for, and its day and time ([#326](https://github.com/BimsaraGamage/setaside/issues/326)) ([d44f5c4](https://github.com/BimsaraGamage/setaside/commit/d44f5c4aa9890b705b07ac081252588199ef31a7))
+
 ## [0.1.94](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.93...setaside-v0.1.94) (2026-12-28)
 
 
