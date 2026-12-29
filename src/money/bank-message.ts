@@ -53,6 +53,12 @@ const BALANCE_BEFORE = /\b(?:bal(?:ance)?|avl|available|limit)\b[\s.:\-a-z]{0,12
 const SHOP =
   /(?:\bat\b|@|\b(?:paid|payment|transfer(?:red)?)\s+to\b)\s+([^\s.,;:][^.,;:\n]*?)(?=\s+(?:on|for|via|using|with|from|at|dated|ref|by|was|has|is|of)\b|[.,;:\n]|\s*$)/i;
 
+/**
+ * "[EZ/MOBITEL RELOAD-0110000000]" → "MOBITEL RELOAD" (SAB-201): what a bank's own app paid for, without
+ * the number after it. A transfer ("EZ/FT/…", "EZ/CEFTOUT-…") names no shop.
+ */
+const IN_BRACKETS = /\[EZ\/(?!(?:FT|CEFT\w*|TRANSFER)\b)([^/\]]*?)[\s-]*(?:\d[\d\s-]*)?\]/i;
+
 const CURRENCY_OF: Record<string, string> = { rupee: "LKR", dollar: "USD" };
 
 /** Real words ending in "lk", kept even after a word that starts the same: "SILVER SILK". */
@@ -127,8 +133,7 @@ export function readBankMessage(message: string, from: string, names: BankNames)
   const amountMinor = minorOf(amount.digits, currency);
   if (amountMinor === null) return null;
 
-  const shopRaw = SHOP.exec(text)?.[1];
-  const shop = shopRaw ? tidyShop(shopRaw) : null;
+  const shop = tidyShop(SHOP.exec(text)?.[1] ?? "") ?? tidyShop(IN_BRACKETS.exec(text)?.[1] ?? "");
   let cardId = named(names.cards, from, text, currency);
   // A credit card his names don't tell (SAB-181): his only one, else none; never money from a place.
   const onCredit = ON_CREDIT.test(text);
@@ -160,14 +165,32 @@ const NOT_CASH_OUT =
 /** Names a place that holds cash. */
 const CASH_PLACE = /\b(?:cash|purse|wallet)\b/i;
 
-/** "20/12/2026", "20-12-26": day first, as Sri Lankan banks write it. */
-function dayIn(text: string): Day | null {
-  const m = /\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/.exec(text);
-  if (!m) return null;
-  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3]!.length === 2 ? `20${m[3]}` : m[3])];
+/** The day, or null when there is no such one (31 February). */
+function realDay(y: number, mo: number, d: number): Day | null {
   const date = new Date(Date.UTC(y, mo - 1, d));
   if (date.getUTCMonth() !== mo - 1 || date.getUTCDate() !== d) return null;
   return date.toISOString().slice(0, 10);
+}
+
+/** "19-12 10:20:00": a day and month with no year, right before a time (SAB-201). */
+const NO_YEAR = /(?<![\w/.,-])(\d{1,2})[/-](\d{1,2})\s+(?=(?:[01]?\d|2[0-3]):[0-5]\d(?!\d))/;
+
+/**
+ * "20/12/2026", "20-12-26": day first, as Sri Lankan banks write it. With no year, the latest such
+ * day not after today.
+ */
+function dayIn(text: string, today: Day): Day | null {
+  const m = /\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/.exec(text);
+  if (m) return realDay(Number(m[3]!.length === 2 ? `20${m[3]}` : m[3]), Number(m[2]), Number(m[1]));
+  const short = NO_YEAR.exec(text);
+  if (!short) return null;
+  const thisYear = Number(today.slice(0, 4));
+  // 29 February can be up to eight years back.
+  for (let y = thisYear; y >= thisYear - 8; y--) {
+    const day = realDay(y, Number(short[2]), Number(short[1]));
+    if (day && day <= today) return day;
+  }
+  return null;
 }
 
 /** "14:15", "14:15:30", "02:15 PM" → "14:15". */
@@ -191,7 +214,11 @@ function amountIn(text: string): { amountMinor: number; currency: string } | nul
 }
 
 /** The ATM withdrawal this bank message is, or null. */
-export function readCashOut(message: string, from: string, names: BankNames): CashOut | null {
+export function readCashOut(
+  message: string,
+  from: string,
+  names: BankNames & { today: Day },
+): CashOut | null {
   const text = plainMessage(message);
   if (!CASH_OUT.test(text) || NOT_CASH_OUT.test(text)) return null;
   if (IN.test(text) && !/\b(?:debited|withdrawn|withdrawal)\b/i.test(text)) return null;
@@ -200,7 +227,7 @@ export function readCashOut(message: string, from: string, names: BankNames): Ca
   return {
     ...amount,
     fromPlaceId: named(names.places, from, text, amount.currency),
-    on: dayIn(text),
+    on: dayIn(text, names.today),
     at: timeIn(text),
   };
 }
@@ -325,7 +352,7 @@ export function readToldBank(text: string, names: TellNames): Told[] | null {
   const spend = readBankMessage(text, "", names);
   if (!spend || !mine.includes(spend.currency)) return null;
   const plain = plainMessage(text);
-  const said = dayIn(plain);
+  const said = dayIn(plain, names.today);
   const unsure: string[] = [];
   const on = dayOf(said, unsure);
   let { cardId } = spend;

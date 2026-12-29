@@ -85,6 +85,25 @@ describe("readBankMessage: spends", () => {
     expect(read(`Purchase at ${said} for LKR 100.00`)?.shop).toBe(shop);
   });
 
+  it.each([
+    ["[EZ/MOBITEL RELOAD-0110000000]", "Mobitel Reload"],
+    ["[EZ/MOBITEL RELOAD - 0110000000]", "Mobitel Reload"],
+    ["[EZ/MOBITEL RELOAD]", "Mobitel Reload"],
+    ["[EZ/MOBITEL RELOAD-0110000000] at TEA HUT", "Tea Hut"],
+    // Transfers and bare numbers name no shop.
+    ["[CEFTOUT/1234/100000000003/from Sam/CFT]", null],
+    ["[EZ/FT/100000000001/FROM SAM]", null],
+    ["[EZ/FT-100000000001]", null],
+    ["[EZ/CEFTOUT-100000000001]", null],
+    ["[EZ/CEFT TRANSFER-100000000001]", null],
+    ["[EZ/TRANSFER-100000000001]", null],
+    ["[EZ/FTTH INTERNET-0110000000]", "Ftth Internet"],
+    ["[EZ/0110000000]", null],
+  ])("the bank's brackets %s name %s (SAB-201)", (said, shop) => {
+    const r = read(`Yr A/C **1234 Debited  Rs. 1,250.00:${said} on 19-12 10:20:00`);
+    expect(r).toMatchObject({ amountMinor: 125_000, shop, title: shop ?? "Bank payment" });
+  });
+
   it("reads a dollar purchase as dollars", () => {
     const r = read("Purchase at WEB HOSTING CO for USD 12.99 on card ending 4321 approved");
     expect(r).toMatchObject({ amountMinor: 1299, currency: "USD" });
