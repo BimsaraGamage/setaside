@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.96](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.95...setaside-v0.1.96) (2026-12-29)
+
+
+### Bug Fixes
+
+* **app:** Change on a pasted message keeps the time it says ([#328](https://github.com/BimsaraGamage/setaside/issues/328)) ([7feb693](https://github.com/BimsaraGamage/setaside/commit/7feb6938015555e4915f6e2a659f98737ede70a3))
+
 ## [0.1.95](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.94...setaside-v0.1.95) (2026-12-29)
 
 
