@@ -8,7 +8,7 @@ export const askOf = (c) => ({
   claim: "made-up",
   round: c.rounds?.length ?? 0,
   text: c.text,
-  data: DATA,
+  data: c.data ?? DATA,
   rounds: c.rounds ?? [],
   lastAnswer: null,
   lastCards: c.lastCards ?? [],

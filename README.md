@@ -68,7 +68,7 @@ still never saves without a tap.
 - **Always on** (the maintainer's laptop): `~/.config/systemd/user/setaside-helper.service`, from boot, back after a crash.
   Turn it off: `systemctl --user disable --now setaside-helper`. What it did, never what was said:
   `journalctl --user -u setaside-helper`.
-- **Try the reading** on 42 made-up messages, on the real Claude: `npm run helper:try`, or some of them:
+- **Try the reading** on 58 made-up messages, on the real Claude: `npm run helper:try`, or some of them:
   `npm run helper:try -- "two in one"`.
 
 ## Contributing
