@@ -1,6 +1,9 @@
 import { env } from "cloudflare:workers";
+import { drizzle } from "drizzle-orm/d1";
 import { describe, expect, it } from "vitest";
 import { suggestSalaryDay, todayIn } from "../../src/money";
+import * as schema from "../../src/worker/db/schema";
+import { movesSince } from "../../src/worker/places";
 import { call, signIn } from "./helpers";
 
 // Place balances follow entries (ticket SAB-51, spec 6 "Where my money is"): spends and payments out of a
@@ -276,6 +279,60 @@ describe("place balances follow entries (ticket SAB-51)", () => {
     expect((await send("DELETE", `/api/places/moves/${m.id}`, undefined, cookie)).status).toBe(200);
     expect(await balances()).toEqual({ Bank: 4_800_000, "In hand": 1_200_000 });
     expect((await send("DELETE", `/api/places/moves/${m.id}`, undefined, cookie)).status).toBe(404);
+  });
+
+  it("lists the moves entered since a day, newest first, and never reads the older ones (SAB-203)", async () => {
+    const { id: userId, cookie, addPlace, move } = await setUp();
+    const bank = await addPlace("Bank", 4_800_000);
+    const hand = await addPlace("In hand", 1_200_000);
+    // A year of old moves.
+    const old = Date.now() - 100 * 86_400_000;
+    await env.DB.batch(
+      Array.from({ length: 300 }, (_, i) =>
+        env.DB.prepare(
+          "insert into place_move (id, user_id, from_place_id, to_place_id, amount_minor, created_at, updated_at) values (?, ?, ?, ?, 100, ?, ?)",
+        ).bind(id(), userId, bank, hand, old - i, old - i),
+      ),
+    );
+    const first = await move(bank, hand, 500_000);
+    await later();
+    const second = await move(hand, bank, 20_000);
+    const list = async (since: string) =>
+      call(`/api/places/moves?since=${since}`, {}, cookie).then(async (r) => ({
+        status: r.status,
+        body: await r.json<{ moves: { id: string }[] }>(),
+      }));
+    const { status, body } = await list(today());
+    expect(status).toBe(200);
+    expect(body.moves).toEqual([
+      {
+        id: second.id,
+        fromPlaceId: hand,
+        toPlaceId: bank,
+        amountMinor: 20_000,
+        createdAt: expect.any(Number),
+      },
+      {
+        id: first.id,
+        fromPlaceId: bank,
+        toPlaceId: hand,
+        amountMinor: 500_000,
+        createdAt: expect.any(Number),
+      },
+    ]);
+    expect((await list("yesterday")).status).toBe(400);
+
+    // What it costs: the places and the new moves, not the 300 old ones.
+    const { sql, params } = movesSince(
+      drizzle(env.DB, { schema }),
+      userId,
+      new Date(Date.now() - 86_400_000),
+    ).toSQL();
+    const read = await env.DB.prepare(sql)
+      .bind(...params)
+      .all();
+    expect(read.results).toHaveLength(2);
+    expect(read.meta.rows_read).toBeLessThan(20);
   });
 
   it("refuses a move of nothing, to the same place, to another currency's place or with a stopped place", async () => {

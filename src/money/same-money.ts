@@ -29,6 +29,18 @@ export interface InNow {
     madeOn: string;
   }[];
   savings: { id: string; kind: string; amountMinor: number; currency: string; on: string }[];
+  /** Move money (SAB-203): only there when asked for, `on` is the day it was entered. */
+  moves?: MoveIn[];
+}
+
+export interface MoveIn {
+  id: string;
+  /** Out of this place, as on a card. */
+  placeId: string;
+  toPlaceId: string;
+  amountMinor: number;
+  currency: string;
+  on: string;
 }
 
 type Of<K extends Told["kind"]> = Extract<Told, { kind: K }>;
@@ -49,7 +61,7 @@ function alike(a: string, b: string): boolean {
  * The id of the entry that is in already and looks the same as this one (SAB-194), or null: the same amount,
  * currency and day, and the same bill, person or way. It only says so; the entry can still be saved.
  * `mine`: ids the cards of this reading save under, which are never each other's double. A pot has no entry
- * of its own to compare, moves are not in what the phone holds, and a changed amount saves the same twice.
+ * of its own to compare, and a changed amount saves the same twice.
  */
 export function sameMoney(e: Told, all: InNow, today: string, mine: Set<string> = new Set()): string | null {
   if (!e.amountMinor) return null;
@@ -95,6 +107,18 @@ export function sameMoney(e: Told, all: InNow, today: string, mine: Set<string> 
         all.savings.find(
           (l) =>
             l.kind === e.direction && day(l.on) && alikeMinor({ ...l, amountMinor: Math.abs(l.amountMinor) }),
+        )?.id ?? null
+      );
+    case "move":
+      // Dated by when it was entered, so one entered on any day since the day said may be it.
+      return (
+        all.moves?.find(
+          (m) =>
+            alikeMinor(m) &&
+            m.placeId === e.placeId &&
+            m.toPlaceId === e.toPlaceId &&
+            m.on >= e.on &&
+            m.on <= today,
         )?.id ?? null
       );
     default:

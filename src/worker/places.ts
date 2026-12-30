@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { validator } from "hono/validator";
 import * as z from "zod";
@@ -58,6 +58,32 @@ const PLACE_COLUMNS: [table: string, column: string][] = [
   ["conversion", "to_place_id"],
 ];
 
+/** More moves than anyone enters in a cycle. */
+const MOVES_MAX = 200;
+
+/** Found by place, so only the new rows are read, however many moves there are by now. */
+export const movesSince = (db: SignedIn["Variables"]["db"], userId: string, since: Date) =>
+  db
+    .select({
+      id: placeMove.id,
+      fromPlaceId: placeMove.fromPlaceId,
+      toPlaceId: placeMove.toPlaceId,
+      amountMinor: placeMove.amountMinor,
+      createdAt: placeMove.createdAt,
+    })
+    .from(placeMove)
+    .where(
+      and(
+        inArray(
+          placeMove.fromPlaceId,
+          db.select({ id: place.id }).from(place).where(eq(place.userId, userId)),
+        ),
+        gte(placeMove.createdAt, since),
+      ),
+    )
+    .orderBy(desc(placeMove.createdAt))
+    .limit(MOVES_MAX);
+
 /** The whole list, in its new order. */
 const newOrder = z.object({ ids: z.array(z.uuid()).max(PLACES_MAX) });
 
@@ -67,7 +93,7 @@ const newOrder = z.object({ ids: z.array(z.uuid()).max(PLACES_MAX) });
  * is the balance). Balances, Can spend and the difference are only ever worked
  * out on the phone (`placesView`); Today's one read brings the rows (`today-read.ts`).
  * Move money (ticket SAB-51): a `place_move` between two places of one currency,
- * and its Undo. Entries with a place (spends, payments) are saved by their own routes.
+ * its Undo, and the list of late (SAB-203). Entries with a place (spends, payments) are saved by their own routes.
  */
 export const places = new Hono<SignedIn>()
   .post("/places", json(newPlace), async (c) => {
@@ -207,6 +233,19 @@ export const places = new Hono<SignedIn>()
       );
     }
     return c.json({ ok: true as const }, 201);
+  })
+  /**
+   * The moves entered since a day (SAB-203), newest first: Tell it asks for them to say a move is in already.
+   * Not part of Today's read, which every opening of the app pays for.
+   */
+  .get("/places/moves", async (c) => {
+    const { db, userId } = c.var;
+    const day = z.iso.date().safeParse(c.req.query("since"));
+    if (!day.success) return c.json({ error: "invalid" as const, problems: ["since" as const] }, 400);
+    // No time zone's day starts more than 14 hours before the UTC one.
+    const since = new Date(Date.parse(day.data) - 14 * 3_600_000);
+    const moves = await movesSince(db, userId, since);
+    return c.json({ moves: moves.map((m) => ({ ...m, createdAt: m.createdAt.getTime() })) });
   })
   /** Undo of Move money: both balances are as before it. */
   .delete("/places/moves/:id", async (c) => {

@@ -60,6 +60,8 @@ const askData = z.strictObject({
         at: z.string().max(5).nullish(),
         potId: id.nullish(),
         placeId: id.nullish(),
+        /** Of a move (SAB-203): out of `placeId`, into this one. */
+        toPlaceId: id.nullish(),
         cardId: id.nullish(),
       }),
     )

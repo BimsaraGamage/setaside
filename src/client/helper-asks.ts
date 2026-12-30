@@ -1,6 +1,6 @@
 import type { InferResponseType } from "hono/client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { stillToPayMinor } from "../money";
+import { type MoveIn, stillToPayMinor } from "../money";
 import type { HelperCard } from "../money/helper-card";
 import type { AskData } from "../worker/helper-asks";
 import { api } from "./api";
@@ -14,7 +14,12 @@ export type HelperAsk = Listed["asks"][number];
 const MOST = 100;
 
 /** What the laptop needs to read a sentence: names and recent entries, no balance. `must`: entries to include. */
-export function askDataOf(data: Ready, today: string, must: (string | null)[] = []): AskData {
+export function askDataOf(
+  data: Ready,
+  today: string,
+  moves: MoveIn[],
+  must: (string | null)[] = [],
+): AskData {
   const named = <T extends { id: string; name: string; currency: string; archived: boolean }>(l: T[]) =>
     l
       .filter((x) => !x.archived)
@@ -66,6 +71,7 @@ export function askDataOf(data: Ready, today: string, must: (string | null)[] = 
       on: p.madeOn,
       placeId: p.placeId,
     })),
+    ...moves.map((m) => ({ ...m, kind: "move" })),
   ].sort(
     (a, b) =>
       Number(must.includes(b.id)) - Number(must.includes(a.id)) ||

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signInFreshToToday, signInToToday } from "./helpers";
+import { addPlaces, signInFreshToToday, signInToToday } from "./helpers";
 
 // Journey: Tell it (SAB-120/121). A sentence in plain words becomes a card to confirm;
 // Save saves it like the spend sheet, Change opens the sheet filled in, and what it
@@ -67,20 +67,10 @@ test("tell it in plain words: one line, two lines, change, and what it can't do"
 // the odd rupees a bank fee. Made-up bank and account; a fresh demo user so the places are its own.
 test("tell it a pasted ATM message: move money into the purse and the fee as a spend", async ({ page }) => {
   await signInFreshToToday(page);
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Money" }).click();
-  await page.getByRole("link", { name: /Where my money is/ }).click();
-  for (const [name, holds] of [
+  await addPlaces(page, [
     ["Lotus Bank", "50,000"],
     ["Purse", "2,000"],
-  ] as const) {
-    await page.getByRole("link", { name: /\+ Add (a|another) place/ }).click();
-    await page.getByLabel("Name").fill(name);
-    await page.getByLabel("It holds now (LKR)").fill(holds);
-    await page.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("status")).toContainText(`${name} added`);
-  }
-  await page.getByRole("link", { name: "← Back" }).click();
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Today" }).click();
+  ]);
 
   await page.getByRole("button", { name: "Add a spend" }).click();
   await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Tell it" }).click();
@@ -333,4 +323,89 @@ test("tell it a loan or money that came in twice: it says which, skips it, and c
   await tell.getByRole("button", { name: "Add it again" }).click();
   await expect(tell).toBeHidden();
   expect(await entries()).toEqual({ ...saved, incomes: saved.incomes + 2 });
+});
+
+// SAB-203: money moved between places twice. The moves are no part of what the phone holds: asked for here.
+test("tell it a move twice: it says which, skips it, and other places or amounts are no double", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  await addPlaces(page, [
+    ["Lotus Bank", "50,000"],
+    ["Purse", "2,000"],
+    ["Drawer", "1,000"],
+  ]);
+  let asked = 0;
+  page.on("request", (r) => {
+    if (r.method() === "GET" && r.url().includes("/api/places/moves")) asked += 1;
+  });
+  await page.reload();
+  const tell = page.getByRole("dialog", { name: "Tell it" });
+  const move = tell.getByLabel("Move money");
+  const say = async (text: string) => {
+    await page.getByRole("button", { name: "Add a spend" }).click();
+    await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Tell it" }).click();
+    await tell.getByLabel("What happened").fill(text);
+    await tell.getByRole("button", { name: "Read it" }).click();
+  };
+  const holds = async () => {
+    const { places } = await (await page.request.get("/api/current")).json();
+    return Object.fromEntries(
+      places.map((p: { name: string; balanceMinor: number; movedMinor: number }) => [
+        p.name,
+        (p.balanceMinor + p.movedMinor) / 100,
+      ]),
+    );
+  };
+
+  // A spend card has no use for them.
+  await say("tea 120");
+  await expect(tell.getByRole("button", { name: "Save" })).toBeEnabled();
+  await tell.getByRole("button", { name: "Close" }).click();
+  expect(asked).toBe(0);
+
+  await say("moved 5000 from Lotus Bank to Purse");
+  await expect(move.getByRole("button", { name: "Save" })).toBeEnabled();
+  await expect(tell).not.toContainText("Looks recorded already");
+  await move.getByRole("button", { name: "Save" }).click();
+  await expect(tell).toBeHidden();
+  const once = { "Lotus Bank": 45_000, Purse: 7_000, Drawer: 1_000 };
+  expect(await holds()).toEqual(once);
+
+  // Told again, and told by the bank: named both times, nothing goes in.
+  await say("moved 5000 from Lotus Bank to Purse");
+  await expect(move).toContainText("Looks recorded already: Lotus Bank → Purse, Rs 5,000, today.");
+  if (process.env.SHOTS) {
+    await expect(page.getByRole("status")).toBeHidden({ timeout: 20_000 });
+    for (const width of [390, 320])
+      for (const colorScheme of ["light", "dark"] as const) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.emulateMedia({ colorScheme });
+        await page.screenshot({ path: `${process.env.SHOTS}/move-in-already-${width}-${colorScheme}.png` });
+      }
+  }
+  await tell.getByRole("button", { name: "Skip it" }).click();
+  await expect(tell).toBeHidden();
+  expect(await holds()).toEqual(once);
+
+  // Another amount, another place, the other way: real ones, with no word.
+  await say(
+    "moved 4000 from Lotus Bank to Purse\nmoved 5000 from Lotus Bank to Drawer\nmoved 5000 from Purse to Lotus Bank",
+  );
+  await expect(move).toHaveCount(3);
+  await expect(tell.getByRole("button", { name: "Save all 3" })).toBeEnabled();
+  await expect(tell).not.toContainText("Looks recorded already");
+  await tell.getByRole("button", { name: "Close" }).click();
+
+  // The same again is real this time.
+  await say("moved 5000 from Lotus Bank to Purse");
+  await tell.getByRole("button", { name: "Add it again" }).click();
+  await expect(tell).toBeHidden();
+  expect(await holds()).toEqual({ "Lotus Bank": 40_000, Purse: 12_000, Drawer: 1_000 });
+
+  // The list can't be had: it says so, and the move can still go in.
+  await page.route("**/api/places/moves?*", (route) => route.abort());
+  await say("moved 5000 from Lotus Bank to Purse");
+  await expect(move).toContainText("Couldn't check if this move is in already.");
+  await expect(move.getByRole("button", { name: "Save" })).toBeEnabled();
 });

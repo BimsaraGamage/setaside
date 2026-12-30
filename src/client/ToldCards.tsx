@@ -3,6 +3,7 @@ import {
   addDays,
   checkTold,
   formatMoney,
+  type MoveIn,
   notEnteredIncomes,
   paymentCovers,
   sameMoney,
@@ -19,6 +20,7 @@ import { restMinor } from "./FromGoal";
 import { entryIds } from "./helper-asks";
 import { newId } from "./id";
 import { lastPlace } from "./last-place";
+import { useMoves } from "./moves";
 import { paperOf } from "./Paper";
 import type { PeopleActions } from "./People";
 import type { PlaceActions } from "./Places";
@@ -502,7 +504,12 @@ export function wordsOf(item: ToldItem, data: Ready, today: string): { title: st
 }
 
 /** "lunch, Rs 900, today 13:10": the entry a card looks the same as; null when it is gone by now. */
-export function sameEntry(data: Ready, today: string, id: string | null): string | null {
+export function sameEntry(
+  data: Ready,
+  today: string,
+  id: string | null,
+  moves: MoveIn[] = [],
+): string | null {
   if (!id) return null;
   const say = (what: string | null, minor: number, currency: string, on: string, at?: string | null) =>
     `${what ? `${what}, ` : ""}${formatMoney(minor, currency)}, ${dueName(on, today)}${at ? ` ${at}` : ""}`;
@@ -521,6 +528,11 @@ export function sameEntry(data: Ready, today: string, id: string | null): string
   }
   const x = data.conversions.find((x) => x.id === id);
   if (x) return say("Changed", x.givenMinor, data.settings.salaryCurrency, x.doneOn);
+  const m = moves.find((x) => x.id === id);
+  if (m) {
+    const [from, to] = [m.placeId, m.toPlaceId].map((p) => nameOf(data.places, p) ?? "?");
+    return say(`${from} → ${to}`, m.amountMinor, m.currency, m.on);
+  }
   const l = data.savings.find((x) => x.id === id);
   const way = l?.kind === "take_out" ? "Take out of savings" : "Put in savings";
   return l ? say(way, Math.abs(l.amountMinor), l.currency, l.on) : null;
@@ -615,9 +627,19 @@ export function ToldCards({
   // What the laptop says it is the same as, else what this phone finds (SAB-191, SAB-194). Cards of one
   // reading are never each other's double: "bus 50" said twice is two fares.
   const mine = new Set(items.flatMap((i) => [i.id, i.otherId]));
+  // A move, or what the laptop named and this phone does not hold: the moves are asked for (SAB-203).
+  const needsMoves = (i: ToldItem) =>
+    i.told?.kind === "move" || (!!i.card?.sameAs && !sameEntry(data, today, i.card.sameAs));
+  const { moves, checking, failed } = useMoves(data, items.map((i) => i.id).join(), open.some(needsMoves));
+  const withMoves = { ...data, moves };
   const same = (i: ToldItem) =>
-    sameEntry(data, today, i.card?.sameAs ?? null) ??
-    sameEntry(data, today, i.told ? sameMoney(i.told, data, today, mine) : sameChange(i.card, data));
+    sameEntry(data, today, i.card?.sameAs ?? null, moves) ??
+    sameEntry(
+      data,
+      today,
+      i.told ? sameMoney(i.told, withMoves, today, mine) : sameChange(i.card, data),
+      moves,
+    );
   const all =
     open.length > 1 &&
     open.every(
@@ -638,6 +660,8 @@ export function ToldCards({
           const isDone = done(item);
           const like = isDone ? null : same(item);
           const savable = canSave(item, data, today);
+          // Saved before the moves are here, a second one would go in with no word.
+          const wait = checking && needsMoves(item);
           // Change money takes only the salary's currency.
           const hasPage = !isChange(item) || item.card?.currency === data.settings.salaryCurrency;
           const note = changeNote(item, changed?.(item), data, today);
@@ -668,6 +692,9 @@ export function ToldCards({
                   <b>Looks recorded already:</b> {like}.
                 </p>
               )}
+              {failed && !like && !isDone && e?.kind === "move" && (
+                <p className="small">Couldn't check if this move is in already.</p>
+              )}
               {!like && !isDone && wasOpened(item.id) && (
                 <p className="small">You opened its form. Skip it if you entered it there.</p>
               )}
@@ -697,7 +724,7 @@ export function ToldCards({
                     <button
                       type="button"
                       className={like ? "btn" : "btn pri"}
-                      disabled={busy}
+                      disabled={busy || wait}
                       onClick={() => save([item])}
                     >
                       {like ? "Add it again" : counted > 0 ? "No, new money: save" : "Save"}
@@ -731,7 +758,12 @@ export function ToldCards({
       </div>
       <div className="row wrap">
         {all && (
-          <button type="button" className="btn pri grow" disabled={busy} onClick={() => save(open)}>
+          <button
+            type="button"
+            className="btn pri grow"
+            disabled={busy || checking}
+            onClick={() => save(open)}
+          >
             {open.length === 2 ? "Save both" : `Save all ${open.length}`}
           </button>
         )}

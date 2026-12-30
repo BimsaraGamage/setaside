@@ -202,6 +202,24 @@ describe("an ask", () => {
     expect((await me.list()).asks).toHaveLength(1);
   });
 
+  it("hands on a move among the recent entries (SAB-203)", async () => {
+    const moveIn = {
+      id: crypto.randomUUID(),
+      kind: "move",
+      amountMinor: 500_000,
+      currency: "LKR",
+      on: "2026-11-12",
+      placeId: PLACE,
+      toPlaceId: crypto.randomUUID(),
+    };
+    await me.phone("POST", "", {
+      id: crypto.randomUUID(),
+      text: "x",
+      data: { ...data, recent: [moveIn] },
+    });
+    expect((await me.take())?.data).toMatchObject({ recent: [moveIn] });
+  });
+
   it("takes a refund among the recent entries, its amount below zero, and hands it on as it is", async () => {
     const refund = { id: crypto.randomUUID(), kind: "spend", note: "shoes back", currency: "LKR" };
     const recent = [{ ...refund, amountMinor: -50_000, on: "2026-11-11" }];

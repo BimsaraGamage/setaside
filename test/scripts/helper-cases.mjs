@@ -26,6 +26,7 @@ export const ID = {
   lunchSpend: id(52),
   tea1: id(53),
   tea2: id(54),
+  movedIn: id(55),
   cardA: id(61),
   cardB: id(62),
 };
@@ -82,6 +83,23 @@ export const DATA = {
 const WITH_WALLET = {
   ...DATA,
   places: [...DATA.places, { id: ID.wallet, name: "Wallet", currency: "LKR" }],
+};
+
+/** 5,000 moved from the bank to the purse today, entered already. */
+const WITH_MOVE = {
+  ...DATA,
+  recent: [
+    {
+      id: ID.movedIn,
+      kind: "move",
+      amountMinor: 500_000,
+      currency: "LKR",
+      on: DATA.today,
+      placeId: ID.bank,
+      toPlaceId: ID.purse,
+    },
+    ...DATA.recent,
+  ],
 };
 
 const TODAY = DATA.today;
@@ -213,6 +231,21 @@ export const CASES = [
     name: "same words, another amount",
     text: "had a second lunch, 450",
     expect: [{ kind: "spend", amountMinor: 45_000, sameAs: null }],
+  },
+  // SAB-203: a move in already.
+  {
+    name: "a move told again",
+    text: "took out five thousand or so from my bank today, its in my purse now",
+    data: WITH_MOVE,
+    expect: [
+      { kind: "move", amountMinor: 500_000, placeId: ID.bank, toPlaceId: ID.purse, sameAs: ID.movedIn },
+    ],
+  },
+  {
+    name: "a move, another amount",
+    text: "took three thousand out of my bank just now, its in my purse",
+    data: WITH_MOVE,
+    expect: [{ kind: "move", amountMinor: 300_000, placeId: ID.bank, toPlaceId: ID.purse, sameAs: null }],
   },
   // ---- Bills
   {
