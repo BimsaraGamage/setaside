@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.98](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.97...setaside-v0.1.98) (2026-12-30)
+
+
+### Features
+
+* **tell-it:** say when a move between places is in already ([#333](https://github.com/BimsaraGamage/setaside/issues/333)) ([abf6f8f](https://github.com/BimsaraGamage/setaside/commit/abf6f8f3aefe2d35616630c175d5f9acbd03ce17))
+
 ## [0.1.97](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.96...setaside-v0.1.97) (2026-12-30)
 
 
