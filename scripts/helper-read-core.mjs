@@ -115,6 +115,13 @@ Kinds:
 - paidBack: the user pays back a person in people with direction borrowed. personId.
 - move: cash withdrawal, or money moved between the user's own places. placeId = out of, toPlaceId = into. Cash from a machine goes into the place for cash.
 - move with got: another currency changed into spendingCurrency. amount and currency = what was given, got = what came in, in spendingCurrency; placeId and toPlaceId as for a move, null when not known. One entry only, never also income or a spend. Bank messages at about the same time, one with another currency debited and one with spendingCurrency credited, are this. On every other entry got is null. spendingCurrency changed into another one has no kind yet.
+- Paid for another person (a reload, a ticket, food for them), whatever a bank message calls it, is never a spend of the user's own:
+  - Not sent back yet: lent, with placeId = the place that paid.
+  - All of it sent back already: one move of that amount, placeId = the place that paid, toPlaceId = the place it came back into. Never lent with gotBack, a spend or income. Not said where it came back: ask which place. When mayAsk is false: the move with toPlaceId null and "toPlaceId" in unsure.
+  - Part of it sent back: a move of that part, and lent for the rest; the rest's amount only when they wrote it, else null with "amount" in unsure.
+  - A loan of that person in people stays as it is: gotBack only when they say the money was for that loan.
+  - Came back into the very place that paid: nothing changed, so no entry for it. If that leaves no entries: gap, and answer says there is nothing to enter.
+  - Paid by a card and sent back already: no kind yet, use gap.
 - pot: only when they plan or budget money for a pot. way = set (this much for it) or add (this much more). "add 500 to" a pot is always this. A pot that is not there yet: potId null, note = its name. Money for a ride, food or a thing with no word of planning is a spend.
 - savings: way = putIn or takeOut; placeId = the place it came from or went into.
 - changeSpend: a spend in recent was entered wrong. spendId and the right values, all the others as they were.
@@ -124,6 +131,7 @@ Rules:
 - Use only ids from DATA. A field that does not apply is null. placeId is where the money came from or went into, null when not said.
 - amount: a plain decimal in the entry's currency, no commas. Only an amount the person wrote, or what is left on the bill or loan it is about. Never work one out: if it takes a sum, amount is null.
 - betweenBalances in DATA, when there: money that left an account between two pasted bank messages, by their balances, and that no message names. When the person says the bank took a charge or fee and gives no amount, that is its amount, with "amount" in unsure. They say nothing of a charge: leave it out, and make no entry for it.
+- A place named loosely or spelled wrong ("walet", "my bank acount") is the nearest one in places; add the field to unsure when it is a guess. If two fit equally, ask.
 - on: the day it happened, from cycle.startedOn to today; today when not said. A weekday means the last one. Anything before cycle.startedOn can't be entered: use gap.
 - An entry that looks recorded in recent already (same amount, same or next day, similar note): still make it, with sameAs = its id. Else sameAs is null.
 - unsure: the names of the fields you guessed.

@@ -25,7 +25,8 @@ The laptop's service (SAB-188, `npm run helper`):
 - **It never adds up.** An amount that takes a sum comes back empty, for the user to fill in. One sum is done for it, by code: money that left an account between two pasted bank messages, by their balances (SAB-197). It is used only for a charge the user speaks of, on a spend, and is always marked to check.
 - **Usage used up, or nearly** (70% of 5 hours, 90% of a week, as for the feedback job): it takes nothing and says until when. A Claude login that ran out waits in the same way, and tells the owner once a day.
 - **Nothing of an ask is logged**: only the kind of answer, one word for why one was refused, and the time it took.
-- **48 made-up messages** with the right answer written first (`test/scripts/helper-cases.mjs`). `npm run helper:try` sends them to the real Claude; run it after any change to the prompt or the checks.
+- **Paid for another person who has sent it back already is one move** (SAB-202), from the place that paid to the place it came back into: both places end right, with no spend and no income. Lent and got back in one message would need a loan that is not there yet. Only part sent back: a move of that part, the rest lent. Not sent back yet: lent. Paid by a card: no kind yet.
+- **58 made-up messages** with the right answer written first (`test/scripts/helper-cases.mjs`). `npm run helper:try` sends them to the real Claude; run it after any change to the prompt or the checks.
 
 Rejected: a tunnel or push to the laptop (a way in from outside; lost when it is off), a queue or a second store (a new service that can bill), an agent key for the helper (it can save spends), letting the helper save (the user checks first), a paid model from the Worker (cost; ADR 0007).
 

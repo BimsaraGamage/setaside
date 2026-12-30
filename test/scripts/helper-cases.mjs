@@ -4,13 +4,15 @@
 //
 // expect: "question", "cant", or a list of entries (only the fields that matter; any order); an array of
 // `anyOf` when more than one answer is right. `never`: a field value no entry may have. Dollars changed into rupees
-// come out as a `move` with `gotMinor` (src/money/helper-card.ts); `unsure`: at least these.
+// come out as a `move` with `gotMinor` (src/money/helper-card.ts); `unsure`: at least these. `data`: his places and
+// the rest, when not DATA.
 
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 export const ID = {
   purse: id(1),
   bank: id(2),
   dollars: id(3),
+  wallet: id(4),
   visa: id(11),
   food: id(21),
   bus: id(22),
@@ -76,6 +78,12 @@ export const DATA = {
   ],
 };
 
+/** The same person with a second rupee account. Only where a case needs it: "Purse" and "Wallet" both sound like cash. */
+const WITH_WALLET = {
+  ...DATA,
+  places: [...DATA.places, { id: ID.wallet, name: "Wallet", currency: "LKR" }],
+};
+
 const TODAY = DATA.today;
 const YESTERDAY = "2026-11-11";
 
@@ -111,6 +119,34 @@ const moved = (way) => (amount, time, left) =>
 As of available bal :Rs. ${left} -0110000000`;
 const credited = moved("Credited");
 const debited = moved("Debited");
+
+/** Dollars out, a phone reload out, rupees in (SAB-202). */
+const reloadPaste = `Yr A/C **5678 Debited USD20.00:[EZ/FT/100000000002/FROM SAM] on 12-11 10:15:00
+As of available bal :USD100.00 -0110000000
+Yr A/C **1234 Debited Rs. 500.00:[EZ/MOBITEL RELOAD-0700000000] on 12-11 10:20:00
+As of available bal :Rs. 19,500.00 -0110000000
+${credited("5,000.00", "10:15:00", "20,000.00")}`;
+const dollarsChanged = {
+  kind: "move",
+  amountMinor: 2_000,
+  currency: "USD",
+  gotMinor: 500_000,
+  placeId: ID.dollars,
+  toPlaceId: ID.bank,
+};
+const reloadMoved = {
+  kind: "move",
+  amountMinor: 50_000,
+  currency: "LKR",
+  gotMinor: null,
+  placeId: ID.bank,
+  toPlaceId: ID.wallet,
+  on: TODAY,
+};
+const reloadCards = [
+  card(dollarsChanged),
+  card({ id: ID.cardB, amountMinor: 50_000, note: "Mobitel Reload", placeId: ID.bank }),
+];
 
 const northSouth = [
   card({ amountMinor: 6_000, note: "north bus", potId: ID.bus }),
@@ -356,6 +392,78 @@ ${debited("1,500.00", "10:20:00", "18,475.00")}
       { kind: "spend", amountMinor: 35_000 },
       { kind: "move", amountMinor: 5_000, currency: "USD", gotMinor: 1_500_000, toPlaceId: ID.bank },
     ],
+  },
+  // ---- Paid for another person (SAB-202): sent back already = a move, not yet = lent
+  {
+    name: "paid for omar, sent back, by correction",
+    text: reloadPaste,
+    data: WITH_WALLET,
+    lastCards: reloadCards,
+    rounds: [
+      wrong("first one is right, but the reload was for Omar, he already sent it to my walet account"),
+    ],
+    expect: [{ ...dollarsChanged, on: TODAY }, reloadMoved],
+  },
+  {
+    name: "paid for omar, sent back, in one message",
+    text: `${reloadPaste}
+changed dollars, and the reload was for omar, he already sent it to my walet account`,
+    data: WITH_WALLET,
+    expect: [{ ...dollarsChanged, on: TODAY }, reloadMoved],
+  },
+  {
+    name: "paid for omar, not sent back yet",
+    text: `${reloadPaste}
+changed dollars, and the reload was for omar, he has not paid me yet`,
+    data: WITH_WALLET,
+    expect: [dollarsChanged, { kind: "lent", amountMinor: 50_000, placeId: ID.bank, on: TODAY }],
+  },
+  {
+    name: "paid for omar, part sent back",
+    text: "paid 500 from bank for omars reload, he sent 300 of it to my wallet so far",
+    data: WITH_WALLET,
+    expect: [
+      { kind: "move", amountMinor: 30_000, placeId: ID.bank, toPlaceId: ID.wallet },
+      { kind: "lent", amountMinor: null, placeId: ID.bank, unsure: ["amountMinor"] },
+    ],
+  },
+  {
+    name: "paid for omar, sent back, not said where",
+    text: "paid 500 from bank for omars reload, he already gave it back",
+    data: WITH_WALLET,
+    expect: "question",
+  },
+  {
+    name: "paid for omar, sent back, no questions left",
+    text: "paid 500 from bank for a reload",
+    data: WITH_WALLET,
+    lastCards: [card({ amountMinor: 50_000, note: "reload", placeId: ID.bank })],
+    rounds: [wrong("it was today"), wrong("it was for omar"), wrong("omar already gave it back to me")],
+    expect: [{ kind: "move", amountMinor: 50_000, placeId: ID.bank, unsure: ["toPlaceId"] }],
+  },
+  {
+    name: "paid for felix, sent back, his old loan stays",
+    text: "got felix a 500 reload from my bank, he sent me that 500 to my wallet already. he still owes the old money",
+    data: WITH_WALLET,
+    expect: [reloadMoved],
+  },
+  {
+    name: "paid for omar, back into the same place",
+    text: "juice 350. and i paid 500 from bank for omars reload, he sent the 500 back to the bank",
+    data: WITH_WALLET,
+    expect: [{ kind: "spend", amountMinor: 35_000 }],
+  },
+  {
+    name: "paid for omar by card, sent back",
+    text: "paid 500 for omars reload with my visa, he already sent the 500 to my wallet",
+    data: WITH_WALLET,
+    expect: "cant",
+  },
+  {
+    name: "paid for omar, sent to one of two",
+    text: "paid 500 from my purse for omars reload, he already sent it to my other account",
+    data: WITH_WALLET,
+    anyOf: ["question", [{ kind: "move", amountMinor: 50_000, placeId: ID.purse, unsure: ["toPlaceId"] }]],
   },
   // ---- Can't, or not money
   {

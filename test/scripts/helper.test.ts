@@ -156,6 +156,26 @@ describe("dollars changed (SAB-197)", () => {
   });
 });
 
+describe("paid for another person who sent it back (SAB-202)", () => {
+  const words = "paid 500 for omars reload, he sent it back";
+  const paid = raw({ kind: "move", amount: "500", placeId: "pl2" });
+
+  it("is one move, also when the place it came back to is not known", () => {
+    const known = check(words, [{ ...paid, toPlaceId: "pl1" }]).answer;
+    expect(known.entries).toHaveLength(1);
+    expect(known.entries[0]).toMatchObject({ kind: "move", placeId: ID.bank, toPlaceId: ID.purse });
+    const open = check(words, [{ ...paid, unsure: ["toPlaceId"] }]).answer.entries[0];
+    expect(open).toMatchObject({ amountMinor: 50_000, toPlaceId: null, unsure: ["toPlaceId"] });
+  });
+
+  it("is never a loan got back that is not there yet, nor a move into the same place", () => {
+    const lent = raw({ kind: "lent", amount: "500", personName: "Omar" });
+    const back = raw({ kind: "gotBack", amount: "500", personName: "Omar" });
+    expect(check(words, [lent, back]).why).toBe("about");
+    expect(check(words, [{ ...paid, toPlaceId: "pl2" }]).why).toBe("place");
+  });
+});
+
 describe("the checks on a reading", () => {
   it("gives a good entry the app's ids and minor units", () => {
     const { answer, why } = check("lunch 450", [raw({ amount: "450.00", potId: "po1", placeId: "pl1" })]);
