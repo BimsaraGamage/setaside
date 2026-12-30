@@ -408,4 +408,13 @@ test("tell it a move twice: it says which, skips it, and other places or amounts
   await say("moved 5000 from Lotus Bank to Purse");
   await expect(move).toContainText("Couldn't check if this move is in already.");
   await expect(move.getByRole("button", { name: "Save" })).toBeEnabled();
+  await tell.getByRole("button", { name: "Close" }).click();
+
+  // No answer at all: Save waits a few seconds, not for good.
+  await page.unroute("**/api/places/moves?*");
+  await page.route("**/api/places/moves?*", () => {});
+  await say("moved 5000 from Lotus Bank to Purse");
+  await expect(move.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect(move).toContainText("Couldn't check if this move is in already.", { timeout: 10_000 });
+  await expect(move.getByRole("button", { name: "Save" })).toBeEnabled();
 });

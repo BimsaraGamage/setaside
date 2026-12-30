@@ -3,14 +3,20 @@ import { type MoveIn, todayIn } from "../money";
 import { api } from "./api";
 import type { Ready } from "./data";
 
+const WAIT_MS = 5_000;
+
 /**
  * This cycle's Move money entries (SAB-203), or null when they can't be had. Only Tell it needs them, so they
  * are asked for there and are no part of the data every opening of the app loads.
  */
 export async function loadMoves(data: Ready): Promise<MoveIn[] | null> {
-  const res = await api.api.places.moves.$get({ query: { since: data.cycle.startedOn } }).catch(() => null);
-  if (!res?.ok) return null;
-  const { moves } = await res.json();
+  // Save waits for this, so a connection that hangs must not hold it for good.
+  const signal = AbortSignal.timeout(WAIT_MS);
+  const moves = await api.api.places.moves
+    .$get({ query: { since: data.cycle.startedOn } }, { init: { signal } })
+    .then(async (res) => (res.ok ? (await res.json()).moves : null))
+    .catch(() => null);
+  if (!moves) return null;
   return moves.flatMap(({ id, fromPlaceId, toPlaceId, amountMinor, createdAt }) => {
     const currency = data.places.find((p) => p.id === fromPlaceId)?.currency;
     const on = todayIn(data.settings.homeTimeZone, createdAt);
