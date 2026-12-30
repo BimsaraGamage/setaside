@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.97](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.96...setaside-v0.1.97) (2026-12-30)
+
+
+### Bug Fixes
+
+* **helper:** a payment made for someone who has already sent the money back is one move ([#331](https://github.com/BimsaraGamage/setaside/issues/331)) ([1b40409](https://github.com/BimsaraGamage/setaside/commit/1b4040965d21e1bf21ae6470373a965826e9bb8a))
+
 ## [0.1.96](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.95...setaside-v0.1.96) (2026-12-29)
 
 
