@@ -246,6 +246,8 @@ const probes: Record<string, Probe> = {
   "DELETE /api/places/:id/checks/:checkId": (o) => ({
     path: `/api/places/${firstRow(o, "place")}/checks/${firstRow(o, "place_check")}`,
   }),
+  // Every move of the last years (SAB-203): must not list the first user's.
+  "GET /api/places/moves": () => ({ path: "/api/places/moves?since=2000-01-01" }),
   // Aimed at the first user's places and Move money row: must not move their money or undo their move.
   "POST /api/places/moves": (o) => ({
     path: "/api/places/moves",

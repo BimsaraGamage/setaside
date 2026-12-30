@@ -2,7 +2,7 @@
 
 Decided 2026-12-27 (SAB-185, built in SAB-187). Tell it reads with rules only (ADR 0007), so some sentences are beyond it. A service on the user's laptop, which already has a language model on a plan paid for, can read those. The laptop can't be reached from outside and may be off, so the app keeps the sentence and the laptop comes to fetch it.
 
-- **An ask is a row in the database the app already has** (`helper_ask`): the user's words, and the names, open bills, people and recent entries needed to read them, sent by the phone. The body check is strict, so a balance or anything else not on the list is refused. No new Cloudflare service.
+- **An ask is a row in the database the app already has** (`helper_ask`): the user's words, and the names, open bills, people and recent entries (moves between places too, SAB-203) needed to read them, sent by the phone. The body check is strict, so a balance or anything else not on the list is refused. No new Cloudflare service.
 - **The answer only fills in cards. The user taps Save**, and each card goes through the same route as its own form. The server gives each card its id when the answer comes in, so a card saved twice is one entry.
 - **The helper has a key of its own kind** (`sa_helper_…`), one per account, kept as a SHA-256. It opens three routes: take one ask, answer it, say it is there. Those routes get the account's id and nothing that reads another table, so the key can't read the user's data beyond an ask, or change money. An agent key doesn't open them, and this key opens nothing else.
 - **No key, no feature.** An account without a helper key gets 404 on every route, as for an address that doesn't exist (signed out: 401, as everywhere). Only the owner makes one, with `npm run helper-key`; there is nothing in Settings for others to find.
@@ -26,7 +26,7 @@ The laptop's service (SAB-188, `npm run helper`):
 - **Usage used up, or nearly** (70% of 5 hours, 90% of a week, as for the feedback job): it takes nothing and says until when. A Claude login that ran out waits in the same way, and tells the owner once a day.
 - **Nothing of an ask is logged**: only the kind of answer, one word for why one was refused, and the time it took.
 - **Paid for another person who has sent it back already is one move** (SAB-202), from the place that paid to the place it came back into: both places end right, with no spend and no income. Lent and got back in one message would need a loan that is not there yet. Only part sent back: a move of that part, the rest lent. Not sent back yet: lent. Paid by a card: no kind yet.
-- **58 made-up messages** with the right answer written first (`test/scripts/helper-cases.mjs`). `npm run helper:try` sends them to the real Claude; run it after any change to the prompt or the checks.
+- **60 made-up messages** with the right answer written first (`test/scripts/helper-cases.mjs`). `npm run helper:try` sends them to the real Claude; run it after any change to the prompt or the checks.
 
 Rejected: a tunnel or push to the laptop (a way in from outside; lost when it is off), a queue or a second store (a new service that can bill), an agent key for the helper (it can save spends), letting the helper save (the user checks first), a paid model from the Worker (cost; ADR 0007).
 

@@ -78,3 +78,19 @@ export async function openPerson(page: Page, name: string) {
   if ((await envelope.getAttribute("aria-expanded")) === "false") await envelope.click();
   await page.getByRole("region", { name, exact: true }).getByTestId("person-entry").first().click();
 }
+
+/** Adds places with what each holds, from Today and back to it. */
+export async function addPlaces(page: Page, places: [name: string, holds: string][]) {
+  const main = page.getByRole("navigation", { name: "Main" });
+  await main.getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: /Where my money is/ }).click();
+  for (const [name, holds] of places) {
+    await page.getByRole("link", { name: /\+ Add (a|another) place/ }).click();
+    await page.getByLabel("Name").fill(name);
+    await page.getByLabel("It holds now (LKR)").fill(holds);
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status")).toContainText(`${name} added`);
+  }
+  await page.getByRole("link", { name: "← Back" }).click();
+  await main.getByRole("link", { name: "Today" }).click();
+}

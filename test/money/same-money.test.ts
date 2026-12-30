@@ -54,6 +54,11 @@ const spend = (note: string | null): Told => ({
   oneOff: false,
 });
 const lentTo = person({ direction: "lent" });
+const move = (x: object = {}): Told =>
+  ({ kind: "move", ...base, placeId: "bank", toPlaceId: "wallet", ...x }) as Told;
+const moved = (x: object = {}) => ({
+  moves: [{ id: "m1", ...money, placeId: "bank", toPlaceId: "wallet", on: TODAY, ...x }],
+});
 const line = (kind: string, amountMinor: number, on = TODAY) => ({
   id: "l1",
   kind,
@@ -151,5 +156,33 @@ describe("sameMoney: a card that looks like an entry in already", () => {
   it("names the one with the same name before one with none", () => {
     const all = now({ incomes: [income({ id: "a" }), income({ id: "b", note: "Gift" })] });
     expect(sameMoney(extra("Gift"), all, TODAY)).toBe("b");
+  });
+});
+
+// SAB-203: Move money. A move is dated by when it was entered.
+describe("sameMoney: a move that is in already", () => {
+  const TWO_DAYS_AGO = "2026-11-10";
+  it.each<[string, Told, Partial<InNow>]>([
+    ["said twice", move(), moved()],
+    ["of yesterday, entered today", move({ on: YESTERDAY }), moved()],
+    ["of yesterday, entered yesterday", move({ on: YESTERDAY }), moved({ on: YESTERDAY })],
+    ["of two days ago, entered the day after", move({ on: TWO_DAYS_AGO }), moved({ on: YESTERDAY })],
+  ])("%s", (_, said, all) => {
+    expect(sameMoney(said, now(all), TODAY)).toBe("m1");
+  });
+  it.each<[string, Told, Partial<InNow>]>([
+    ["another amount", move({ amountMinor: 400_000 }), moved()],
+    ["another currency", move({ currency: "USD" }), moved()],
+    ["out of another place", move({ placeId: "purse" }), moved()],
+    ["into another place", move({ toPlaceId: "purse" }), moved()],
+    ["the other way", move({ placeId: "wallet", toPlaceId: "bank" }), moved()],
+    ["into no place yet", move({ toPlaceId: null }), moved()],
+    ["entered before the day said", move(), moved({ on: YESTERDAY })],
+    ["no list of moves here", move(), {}],
+  ])("not %s", (_, said, all) => {
+    expect(sameMoney(said, now(all), TODAY)).toBeNull();
+  });
+  it("not a card of the same reading", () => {
+    expect(sameMoney(move(), now(moved()), TODAY, new Set(["m1"]))).toBeNull();
   });
 });

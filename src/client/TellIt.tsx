@@ -4,6 +4,7 @@ import { cardOfTold, changesOf } from "../money/helper-card";
 import type { Ready, Spend } from "./data";
 import { askDataOf, type HelperAsk, type HelperAsks, isWaiting, type SendResult } from "./helper-asks";
 import { newId } from "./id";
+import { loadMoves } from "./moves";
 import { Envelope } from "./Paper";
 import { dayName } from "./SpendSheet";
 import {
@@ -137,7 +138,9 @@ export function TellIt({
       saved,
       words: about.words,
     };
-    const ok = await send(() => helper.ask(id, words, askDataOf(data, today, must), misread));
+    const ok = await send(async () =>
+      helper.ask(id, words, askDataOf(data, today, (await loadMoves(data)) ?? [], must), misread),
+    );
     if (!ok) return false;
     setText("");
     setRead({ state: "idle" });
@@ -239,7 +242,9 @@ export function TellIt({
     const formOnly = ask.state === "failed" || (box && !waiting && ask.roundsLeft === 0);
     const must = ask.cards.flatMap((c) => [c.spendId, c.commitmentId, c.sameAs]);
     const round = (kind: "answer" | "correction", words: string) =>
-      send(() => helper.round(ask, kind, words, askDataOf(data, today, must)));
+      send(async () =>
+        helper.round(ask, kind, words, askDataOf(data, today, (await loadMoves(data)) ?? [], must)),
+      );
     const remove = async () => {
       setBusy(true);
       const gone = await helper.remove(ask.id);

@@ -3,7 +3,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { signInFresh, signInFreshToToday } from "./helpers";
+import { addPlaces, signInFresh, signInFreshToToday } from "./helpers";
 
 // Journey: Tell it with the laptop helper (SAB-189, ADR 0009). The laptop is a stand-in here: it takes the ask
 // and answers it as the test says. Made-up data; a demo user of its own, given a helper key like his is.
@@ -16,7 +16,7 @@ type Taken = {
   claim: string;
   round: number;
   text: string;
-  data: { today: string; recent: { id: string; note?: string }[] };
+  data: { today: string; recent: { id: string; kind: string; note?: string }[] };
   rounds: { words: string }[];
   saved: { note: string | null }[];
 };
@@ -573,4 +573,62 @@ test("dollars changed open Change money filled in, save once, and the bank's cha
   await expect(change.getByRole("button")).toHaveCount(0);
   await expect(tell.getByLabel("Spend · Free money").getByRole("button", { name: "Save" })).toBeVisible();
   await shot(page, "change-saved");
+});
+
+// SAB-203: a move the laptop read. It is sent the moves in already; when it does not notice, the phone does.
+test("a move said twice: the laptop is told of the first, and the card says it is in already", async ({
+  page,
+  request,
+}) => {
+  await signInFreshToToday(page);
+  await addPlaces(page, [
+    ["Lotus Bank", "50,000"],
+    ["Purse", "2,000"],
+  ]);
+  const { places } = (await (await page.request.get("/api/current")).json()) as {
+    places: { id: string; name: string }[];
+  };
+  const [placeId, toPlaceId] = ["Lotus Bank", "Purse"].map((n) => places.find((p) => p.name === n)?.id);
+  const laptop = await laptopOf(page, request);
+  await laptop.seen(null);
+  await page.reload();
+  let tell = await openTell(page);
+  const say = async (words: string) => {
+    await tell.getByLabel("What happened").fill(words);
+    await tell.getByRole("button", { name: "Read it" }).click();
+    await expect(tell).toContainText("Reading it…");
+  };
+  const moved = (more: (t: Taken) => object) => (t: Taken) =>
+    cards("Money moved.", [spend(t, "", 5000, { kind: "move", note: null, placeId, toPlaceId, ...more(t) })]);
+  const card = tell.getByLabel("Move money");
+  await say("of the 8000 in lotus 5000 now sits in my purse");
+  const first = await laptop.answers(moved(() => ({})));
+  expect(first.data.recent.filter((r) => r.kind === "move")).toEqual([]);
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(tell).toBeHidden();
+
+  // It does not notice: the phone does.
+  tell = await openTell(page);
+  await say("of the 8000 in lotus 5000 now sits in my purse, as I said");
+  const second = await laptop.answers(moved(() => ({})));
+  expect(second.data.recent.filter((r) => r.kind === "move")).toMatchObject([
+    { amountMinor: 500_000, placeId, toPlaceId, on: second.data.today },
+  ]);
+  const said = "Looks recorded already: Lotus Bank → Purse, Rs 5,000, today.";
+  await expect(card).toContainText(said);
+  await shot(page, "move-in-already-laptop");
+  await tell.getByRole("button", { name: "Skip it" }).click();
+  await expect(tell).toBeHidden();
+
+  // It names it itself, the place it went into not read.
+  tell = await openTell(page);
+  await say("of the 8000 in lotus 5000 went somewhere");
+  await laptop.answers(
+    moved((t) => ({
+      toPlaceId: null,
+      unsure: ["toPlaceId"],
+      sameAs: t.data.recent.find((r) => r.kind === "move")?.id,
+    })),
+  );
+  await expect(card).toContainText(said);
 });
