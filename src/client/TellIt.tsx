@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { readTold, readToldBank, type TellCant, type Told, timeIn } from "../money";
+import type { StillIn } from "../money/entered";
 import { cardOfTold, changesOf } from "../money/helper-card";
 import type { Ready, Spend } from "./data";
 import { askDataOf, type HelperAsk, type HelperAsks, isWaiting, type SendResult } from "./helper-asks";
@@ -58,6 +59,26 @@ const NOT_SENT: Record<Exclude<SendResult, "ok">, string> = {
 };
 
 /**
+ * Tell it as it was when Change opened a form for one of several cards (SAB-205), to come back to with the
+ * cards still to save.
+ */
+export interface TellKept {
+  text: string;
+  read: Read;
+  saved: string[];
+  askId: string | null;
+  /** The card whose form was opened. */
+  item: ToldItem;
+  /** Every card shown. */
+  ids: string[];
+  /** Cards entered on their own form, each until Undo takes it out again. */
+  entered: { id: string; still: StillIn }[];
+  /** Cards whose form was opened, when the data can't say if they were entered there. */
+  unsure: string[];
+  reported: Set<string>;
+}
+
+/**
  * Tell it (SAB-120/121): one or two lines in plain words become entries to confirm.
  * Rules read it on the phone, offline too, at no cost. What they can't read goes to the user's own laptop
  * helper when the account has one (SAB-189), else the form opens instead of guessing. Each entry shows as a
@@ -69,8 +90,10 @@ export function TellIt({
   actions,
   helper,
   ask: openAt,
+  kept,
   onSpendForm,
   onSpend,
+  onPage,
   onClose,
 }: {
   data: Ready;
@@ -79,16 +102,23 @@ export function TellIt({
   helper: HelperAsks;
   /** The ask to open: tapped on Today or on its phone alert. */
   ask?: string;
+  /** Back from the form Change opened: as it was then. */
+  kept?: TellKept;
   /** Opens the spend sheet with these fields (Change, or the form when nothing could be read). */
-  onSpendForm: (p: SpendPrefill) => void;
+  onSpendForm: (p: SpendPrefill, kept?: TellKept) => void;
   /** Opens a spend entered already (Change on a new amount). */
-  onSpend: (s: Spend) => void;
+  onSpend: (s: Spend, kept?: TellKept) => void;
+  /** Opens the page that enters a card (Change). `kept`: other cards wait, so Tell it comes back. */
+  onPage: (page: string, kept?: TellKept) => void;
   onClose: () => void;
 }) {
-  const [text, setWords] = useState(() => (helper.on && !openAt ? helper.draft("") : ""));
-  const [read, setRead] = useState<Read>({ state: "idle" });
-  const [saved, setSaved] = useState<string[]>([]);
-  const [askId, setAskId] = useState(openAt ?? null);
+  const [text, setWords] = useState(() => kept?.text ?? (helper.on && !openAt ? helper.draft("") : ""));
+  const [read, setRead] = useState<Read>(kept?.read ?? { state: "idle" });
+  const [marked, setSaved] = useState<string[]>(kept?.saved ?? []);
+  const [askId, setAskId] = useState(kept ? kept.askId : (openAt ?? null));
+  const entered = kept?.entered ?? [];
+  const saved = [...marked, ...entered.filter((x) => x.still(data)).map((x) => x.id)];
+  const unsure = kept?.unsure ?? [];
   /** The "Not right?" box is open. */
   const [box, setBox] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -102,7 +132,7 @@ export function TellIt({
     if (helper.on) helper.keepDraft("", words);
   };
   // Each text is reported once, however often it is read again.
-  const reported = useRef(new Set<string>());
+  const reported = useRef(kept?.reported ?? new Set<string>());
   const report = (what: string) => {
     const key = `${what}|${text.trim()}`;
     if (reported.current.has(key)) return;
@@ -185,13 +215,20 @@ export function TellIt({
       report(what);
       if (read.state === "cards" && read.items.length === 1) helper.keepDraft("", "");
     }
-    if (e?.kind === "spend") return onSpendForm(spendPrefill(e, of ? { id: item.id, askId: of.id } : {}));
+    const ids = (of ? of.cards : read.state === "cards" ? read.items : []).map((i) => i.id);
+    // The other cards wait here while the form is open; one card alone is done with.
+    const keep: TellKept | undefined =
+      ids.length > 1
+        ? { text, read, saved: marked, askId, item, ids, entered, unsure, reported: reported.current }
+        : undefined;
+    // Saved under the card's own id, so the card and its form never make two spends.
+    if (e?.kind === "spend")
+      return onSpendForm(spendPrefill(e, { id: item.id, ...(of ? { askId: of.id } : {}) }), keep);
     if (of) helper.opened(item.id);
-    onClose();
     // Which spend was meant: open it, or the list when several fit.
     const old = e && spendOfEdit(e, data);
-    if (old) onSpend(old);
-    else location.hash = page;
+    if (old) onSpend(old, keep);
+    else onPage(page, keep);
   };
 
   const notRight = (
@@ -482,7 +519,8 @@ export function TellIt({
             <label className="field">
               <span className="sr">What happened</span>
               <textarea
-                autoFocus
+                // Back from a card's form there is nothing to type: no keyboard over the cards.
+                autoFocus={!kept}
                 rows={3}
                 maxLength={helper.on ? 1000 : 300}
                 value={text}
@@ -573,6 +611,7 @@ export function TellIt({
                 today={today}
                 items={read.items}
                 isSaved={(id) => saved.includes(id)}
+                wasOpened={(id) => unsure.includes(id)}
                 actions={actions}
                 onSaved={(ids, all) => {
                   setSaved((s) => [...s, ...ids]);
@@ -604,6 +643,13 @@ export function TellIt({
       </>
     );
   }
+
+  // Undo took out what a laptop card's own form had saved: the card can be saved again.
+  const undone = entered.filter((x) => !x.still(data)).map((x) => x.id);
+  useEffect(() => {
+    if (askId && undone.length) helper.unsaved(undone);
+    // Once for each entry taken out, not on every draw.
+  }, [askId, undone.join()]);
 
   // Saved up or removed on another phone: back to an empty Tell it.
   const had = useRef(false);

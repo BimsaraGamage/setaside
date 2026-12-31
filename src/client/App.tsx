@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useReducer, useState } from "react";
 import { todayIn } from "../money";
+import { enteredSince, entryIds } from "../money/entered";
 import { api } from "./api";
 import { authClient } from "./auth";
 import {
@@ -16,14 +17,14 @@ import { CardPage, cardActions } from "./Cards";
 import { ChangeDollarsPage, conversionActions } from "./ChangeDollars";
 import { commitmentActions } from "./commitment-actions";
 import { DayCheckPage } from "./DayCheck";
-import { type Spend, type Stale, useCurrent } from "./data";
+import { type Ready, type Spend, type Stale, useCurrent } from "./data";
 import { EveryCyclePage, everyCycleActions, RecurringPage } from "./EveryCycle";
 import { FeedbackHost, openFeedback } from "./Feedback";
 import { FirstUse } from "./FirstUse";
 import { freeMoneyActions, UseFreeMoneyPage } from "./FreeMoney";
 import { GoalPage, GoalSpendPage, goalActions } from "./Goals";
 import { GoalsKept, keepAsIs } from "./GoalsKept";
-import { entryIds, isWaiting, useHelperAsks } from "./helper-asks";
+import { isWaiting, useHelperAsks } from "./helper-asks";
 import { IncomesPage } from "./Incomes";
 import { BackLink, showSpot } from "./nav";
 import { Opening } from "./Opening";
@@ -45,7 +46,7 @@ import { SpendSheet } from "./SpendSheet";
 import { Money, SpendsPage } from "./Spends";
 import { SplitPage, splitActions } from "./Split";
 import { spendActions } from "./spend-actions";
-import { AskRow, TellIt } from "./TellIt";
+import { AskRow, TellIt, type TellKept } from "./TellIt";
 import { cycleActions } from "./ThisCycle";
 import { ToastView } from "./ToastView";
 import { Today } from "./Today";
@@ -103,6 +104,12 @@ function routeFromHash(): { tab: Tab; id?: string; extra?: string } {
   const [h = "", id, extra] = window.location.hash.slice(1).split("/").map(decodeURIComponent);
   if ((tabs as readonly string[]).includes(h) || h in pages) return { tab: h as Tab, id, extra };
   return { tab: "Today" };
+}
+
+/** The screen shown now, as one text to compare. */
+function screenKey() {
+  const { tab, id, extra } = routeFromHash();
+  return [tab, id, extra].filter((x) => x !== undefined).join("/");
 }
 
 export function App() {
@@ -231,7 +238,16 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
   /** The spend sheet: open for a new spend, or for one being changed. */
   const [sheet, setSheet] = useState<{ today: string; editing?: Spend; prefill?: SpendPrefill } | null>(null);
   /** Tell it (SAB-121): a sentence in plain words, opened from the spend sheet. */
-  const [tell, setTell] = useState<{ today: string; ask?: string } | null>(null);
+  const [tell, setTell] = useState<{ today: string; ask?: string; kept?: TellKept } | null>(null);
+  /** Tell it's cards waiting while Change has one's form open (SAB-205): the spend sheet, or `page`. */
+  const [away, setAway] = useState<{
+    today: string;
+    kept: TellKept;
+    before: Ready;
+    page?: string;
+    from: string;
+    left: boolean;
+  } | null>(null);
   /** The laptop helper's open asks (SAB-189); nothing for an account without one. */
   const helper = useHelperAsks(userId, !!data?.settings && !!data.cycle);
   /** Bank messages to add (SAB-119): read again whenever Today's data changes. */
@@ -288,6 +304,54 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
     void helper.saved(finishing.askId, [finishing.id]);
   }, [finishing, data, helper]);
 
+  // The page Change opened is left: back where he was, or to a tab. A page after it is still on the way
+  // (a bill's page, then its payment).
+  const awayOn = away?.page !== undefined;
+  useEffect(() => {
+    if (!awayOn) return;
+    const on = () =>
+      setAway((a) => {
+        const at = screenKey();
+        const isTab = (tabs as readonly string[]).includes(at);
+        return a && (at === a.from || (isTab && at !== a.page)) ? { ...a, left: true } : a;
+      });
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, [awayOn]);
+  // The form is done with, saved or not: Tell it comes back with the cards still to save.
+  useEffect(() => {
+    if (!away || sheet || tell || !data?.settings || !data.cycle) return;
+    const now = { ...data, settings: data.settings, cycle: data.cycle };
+    const { kept } = away;
+    const { item } = kept;
+    const is = enteredSince(item, away.before, now);
+    const isIn = typeof is === "function";
+    if (!isIn && away.page !== undefined && !away.left) return;
+    setAway(null);
+    if (isIn) {
+      // Words with saved cards would add them twice when read again.
+      if (kept.askId) void helper.saved(kept.askId, [item.id]);
+      else helper.keepDraft("", "");
+    }
+    // Data that could not be read again can't say that nothing was entered.
+    const isUnsure = !isIn && (is === "unsure" || (!!stale && item.told?.kind !== "spend"));
+    if (!isIn && !isUnsure && kept.askId) helper.notOpened(item.id);
+    const others = (list: string[]) => list.filter((id) => id !== item.id);
+    const entered = [
+      ...kept.entered.filter((x) => x.id !== item.id),
+      ...(isIn ? [{ id: item.id, still: is }] : []),
+    ];
+    const inNow = entryIds(now);
+    const isDone = (id: string) =>
+      inNow.has(id) ||
+      kept.saved.includes(id) ||
+      entered.some((x) => x.id === id && x.still(now)) ||
+      (kept.askId !== null && helper.isSaved(kept.askId, id));
+    if (kept.ids.every(isDone)) return;
+    const unsure = [...others(kept.unsure), ...(isUnsure ? [item.id] : [])];
+    setTell({ today: away.today, ask: kept.askId ?? undefined, kept: { ...kept, entered, unsure } });
+  }, [away, sheet, tell, data, stale, helper]);
+
   // Share › Setaside (SAB-118): the service worker opens "/?shared=…"; once signed in and set up, the
   // shared message is shown, and read (its spend sheet opens filled in) only when he taps Read it.
   const [shared, setShared] = useState<string | null>(null);
@@ -326,6 +390,17 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
       !isWaiting(a) &&
       !(a.cards.length > 0 && a.cards.every((c) => inNow.has(c.id) || helper.isSaved(a.id, c.id))),
   );
+  /** Change opened a form with other cards still to save: they wait; `from`: it is a page, opened from there. */
+  const leaveTell = (kept: TellKept, from?: string) =>
+    tell &&
+    setAway({
+      today: tell.today,
+      kept,
+      before: ready,
+      page: from === undefined ? undefined : screenKey(),
+      from: from ?? "",
+      left: false,
+    });
   const edit = (editing: Spend, today: string) => setSheet({ today, editing });
   const { tab, id, extra } = route;
   // Dollars changed, on a card of the laptop's (SAB-197): Change money opens filled in with it.
@@ -663,7 +738,9 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             actions={spends}
             offline={offline}
             onTell={() => {
-              setTell({ today: sheet.today });
+              // Cards wait already: those come back, not an empty box.
+              if (away) setAway({ ...away, left: true });
+              else setTell({ today: sheet.today });
               setSheet(null);
             }}
             onClose={() => {
@@ -681,13 +758,22 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             actions={{ spends, commitments, savings, people, places, pots, together: toaster.together }}
             helper={helper}
             ask={tell.ask}
-            onSpendForm={(prefill) => {
+            kept={tell.kept}
+            onSpendForm={(prefill, kept) => {
               setSheet({ today: tell.today, prefill });
-              if (prefill.id && prefill.askId) setFinishing({ id: prefill.id, askId: prefill.askId });
+              if (kept) leaveTell(kept);
+              else if (prefill.id && prefill.askId) setFinishing({ id: prefill.id, askId: prefill.askId });
               setTell(null);
             }}
-            onSpend={(editing) => {
+            onSpend={(editing, kept) => {
               setSheet({ today: tell.today, editing });
+              if (kept) leaveTell(kept);
+              setTell(null);
+            }}
+            onPage={(page, kept) => {
+              const from = screenKey();
+              window.location.hash = page;
+              if (kept) leaveTell(kept, from);
               setTell(null);
             }}
             onClose={() => setTell(null)}
