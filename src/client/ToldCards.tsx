@@ -390,7 +390,8 @@ function linesOf(e: Told, data: Ready, today: string): { title: string; detail: 
         title: `Spend · ${nameOf(names.pots, e.potId) ?? "Free money"}${unsure(e, "potId")}`,
         detail: [
           `${amount}${e.amountMinor === null ? "" : unsure(e, "amountMinor")}`,
-          day,
+          // A time that was said is the one saved: shown, so a wrong one is seen first (SAB-204).
+          e.at ? `${dayName(e.on, today)} ${e.at}${unsure(e, "on")}` : day,
           card
             ? `On ${card}${unsure(e, "cardId")}`
             : place
