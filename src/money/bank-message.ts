@@ -9,7 +9,15 @@
  */
 import { minorDigits } from "./amount";
 import type { Day } from "./days";
-import { isBankText, movedTwice, readAmounts, type TellName, type TellNames, type Told } from "./plain-words";
+import {
+  isBankText,
+  movedTwice,
+  readAmounts,
+  readTimes,
+  type TellName,
+  type TellNames,
+  type Told,
+} from "./plain-words";
 
 /** What the reader knows of the user: his places and cards in use. */
 export interface BankNames {
@@ -193,16 +201,8 @@ function dayIn(text: string, today: Day): Day | null {
   return null;
 }
 
-/** "14:15", "14:15:30", "02:15 PM" → "14:15". */
-function timeIn(text: string): string | null {
-  const m = /(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?(?![\d:])(?:\s?([ap])\.?m\b)?/i.exec(text);
-  if (!m) return null;
-  let hour = Number(m[1]);
-  const half = m[3]?.toLowerCase();
-  if (half === "p" && hour < 12) hour += 12;
-  if (half === "a" && hour === 12) hour = 0;
-  return `${String(hour).padStart(2, "0")}:${m[2]}`;
-}
+/** The first time the message says, "HH:MM". */
+const timeIn = (text: string): string | null => readTimes(text)[0]?.at ?? null;
 
 /** The amount the message moves: the first with a currency that is not a balance or limit. */
 function amountIn(text: string): { amountMinor: number; currency: string } | null {

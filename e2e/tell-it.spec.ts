@@ -543,3 +543,26 @@ test("tell it, Change on a card with a page of its own: Tell it is back after Ba
   expect(now.places.map((p) => p.movedMinor).sort((a, b) => a - b)).toEqual([-708_000, 500_000]);
   expect(await spendsIn(page)).toEqual([8_000]);
 });
+
+// SAB-204: a time typed for a spend is that spend's own: on its card, in its form, and saved.
+test("tell it two spends, each with its time: shown, kept by Change, and saved", async ({ page }) => {
+  await signInFreshToToday(page);
+  const tell = await tellCards(page, "kottu 530 at 00:01, bank charge 25 at 12:02 am", 2);
+  const [first, second] = [tell.getByRole("group").nth(0), tell.getByRole("group").nth(1)];
+  await expect(first).toContainText("Today 00:01");
+  await expect(second).toContainText("Today 00:02");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/typed-times.png` });
+
+  await first.getByRole("button", { name: "Change" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add a spend" });
+  await expect(sheet.getByLabel("Time")).toHaveValue("00:01");
+  await expect(sheet.getByLabel("Note")).toHaveValue("Kottu");
+  await sheet.getByRole("button", { name: /^Save/ }).click();
+  await expect(first).toContainText("Saved");
+  await second.getByRole("button", { name: "Save" }).click();
+  await expect(tell).toBeHidden();
+
+  await page.goto("/#Spends");
+  await expect(page.locator("main")).toContainText("00:01");
+  await expect(page.locator("main")).toContainText("00:02");
+});
