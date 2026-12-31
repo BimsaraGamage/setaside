@@ -17,6 +17,7 @@ export interface AllIn {
     cardId: string | null;
     placeId?: string | null;
     oneOff: boolean;
+    splitId?: string | null;
   }[];
   commitments: { id: string; payments: Id[] }[];
   incomes: Id[];
@@ -91,7 +92,11 @@ export function enteredSince(item: Item, before: AllIn, now: AllIn): "no" | "uns
   if (entryIds(now).has(item.id)) return (d) => entryIds(d).has(item.id);
   const e = item.told;
   if (!e) return item.card?.gotMinor ? "no" : "unsure";
-  if (e.kind === "spend") return "no";
+  if (e.kind === "spend") {
+    // Split with others, from its form: his share is a spend of the split's own.
+    const share = now.spends.find((s) => s.splitId && !before.spends.some((b) => b.id === s.id));
+    return share ? (d) => d.spends.some((s) => s.id === share.id) : "no";
+  }
   const ids = idsFor(e);
   if (ids) {
     const had = new Set(ids(before));

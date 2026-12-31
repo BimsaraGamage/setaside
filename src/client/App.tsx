@@ -743,6 +743,8 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
               else setTell({ today: sheet.today });
               setSheet(null);
             }}
+            // Waiting cards wait for the split page too.
+            onSplit={() => setAway((a) => a && { ...a, page: "Split", from: screenKey() })}
             onClose={() => {
               setSheet(null);
               if (sheet.prefill?.id) void bank.reload();

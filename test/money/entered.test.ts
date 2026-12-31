@@ -102,6 +102,10 @@ test("a spend and dollars changed are known by the card's own id", () => {
   const told = card({ kind: "spend" });
   expect(enteredSince(told, before, data({ spends: [spend("another", 8_000)] }))).toBe("no");
   expect(enteredSince(told, before, data({ spends: [spend("card", 9_000)] }))).toBeTypeOf("function");
+  // Split with others, from its form: his share is the split's own spend.
+  const split = data({ spends: [{ ...spend("share", 3_000), splitId: "bill" }] });
+  const is = enteredSince(told, before, split);
+  expect(typeof is === "function" && is(split) && !is(before)).toBe(true);
   const dollars = { id: "card", told: null, card: { gotMinor: 500 } as never };
   expect(enteredSince(dollars, before, data())).toBe("no");
   expect(enteredSince(dollars, before, data({ conversions: [{ id: "card" }] }))).toBeTypeOf("function");

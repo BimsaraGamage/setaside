@@ -511,6 +511,15 @@ test("tell it, Change on a card with a page of its own: Tell it is back after Ba
   await expect(lent).toContainText("Saved");
   await expect(bun.getByRole("button")).toHaveText(["Save", "Change"]);
 
+  // Split with others, from a spend's form: its page is not covered, and Back brings the cards.
+  await bun.getByRole("button", { name: "Change" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add a spend" });
+  await sheet.getByRole("link", { name: "Split with others" }).click();
+  await expect(page.getByRole("heading", { name: "Split a bill" })).toBeVisible();
+  await expect(tell).toBeHidden();
+  await page.getByRole("link", { name: "← Back" }).click();
+  await expect(bun.getByRole("button")).toHaveText(["Save", "Change"]);
+
   // Move money stays on its page after it saved.
   await move.getByRole("button", { name: "Change" }).click();
   await expect(page).toHaveURL(/#Places$/);
