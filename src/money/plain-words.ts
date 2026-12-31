@@ -81,7 +81,7 @@ export type Told =
       cardId: string | null;
       note: string | null;
       oneOff: boolean;
-      /** The time of day, "HH:MM", when a bank message says it (SAB-123); else the save time. */
+      /** The time of day, "HH:MM", when a bank message (SAB-123) or the words (SAB-204) say it; else the save time. */
       at?: string | null;
     })
   | (Base & { kind: "payment"; commitmentId: string })
@@ -182,6 +182,26 @@ export function toldMinor(a: Pick<SaidAmount, "digits" | "power">, currency: str
   } else text += "0".repeat(shift);
   const minor = Number(text || "0");
   return minor > 0 && Number.isSafeInteger(minor) && minor < 1e15 ? minor : null;
+}
+
+/** Every time of day in the text, in order, as "HH:MM": "14:15", "14:15:30", "02:15 PM" → "14:15". */
+export function readTimes(text: string): { at: string; start: number; end: number }[] {
+  const TIME = /(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?(?![\d:])(?:\s?([ap])\.?m\b)?/gi;
+  return [...text.matchAll(TIME)].map((m) => {
+    let hour = Number(m[1]);
+    const half = m[3]?.toLowerCase();
+    if (half === "p" && hour < 12) hour += 12;
+    if (half === "a" && hour === 12) hour = 0;
+    return { at: `${String(hour).padStart(2, "0")}:${m[2]}`, start: m.index, end: m.index + m[0].length };
+  });
+}
+
+/** The text without its times, and the "at" before each. */
+function cutTimes(text: string): string {
+  let out = text;
+  for (const t of readTimes(text).reverse())
+    out = `${out.slice(0, t.start).replace(/(?:\bat|@)\s*$/i, "")} ${out.slice(t.end)}`;
+  return out.trim();
 }
 
 /** A bank message rather than plain words: an account or card, and a bank's verb. */
@@ -408,7 +428,10 @@ function partsOf(line: string, n: number): string[] | null {
       held = "";
     } else if (
       before !== undefined &&
-      (!endsInAmount(before) || !cut.slice(i + 1).some((x) => readAmounts(x)[0]))
+      (!endsInAmount(before) ||
+        !cut.slice(i + 1).some((x) => readAmounts(x)[0]) ||
+        // "lunch 900, 13:05, tea 300": a time alone is the one before's, unless that has its own.
+        (!norm(cutTimes(c)).trim() && !readTimes(before).length))
     )
       parts[parts.length - 1] = `${before} ${c}`;
     else held = `${held} ${c}`.trim();
@@ -421,7 +444,8 @@ function sides(part: string) {
   const a = readAmounts(part)[0]!;
   return { a, head: part.slice(0, a.start).trim(), tail: part.slice(a.end).trim() };
 }
-const endsInAmount = (part: string) => !sides(part).tail;
+/** A time after the amount closes a part too: "lunch 900 at 13:05, tea and cake 300". */
+const endsInAmount = (part: string) => !cutTimes(sides(part).tail);
 
 /** Several things in one line (SAB-182): all of them read, or none. */
 function readSeveral(
@@ -451,7 +475,8 @@ function readSeveral(
     const { head, tail } = sides(part);
     if (!norm(head + tail).trim()) return { unread: true };
     const follows = i > 0 && !head && lead !== "";
-    if (head) lead = tail ? head : "";
+    // Its time is this one's alone.
+    if (head) lead = tail ? cutTimes(head) : "";
     const nextFollows = !!head && !!tail && i + 1 < parts.length && !sides(parts[i + 1]!).head;
     const r = readLine(follows ? `${lead} ${part}` : part, names, follows || nextFollows ? tail : undefined);
     if (!("entry" in r)) return r;
@@ -800,18 +825,21 @@ function readLine(line: string, names: TellNames, noteFrom?: string): LineRead {
   const amountMinor = minorIn(cur);
   if (amount && amountMinor === null) return { unread: true };
   if (!amount && !spendOrPay && !pot && !place && !card && has(t, RE.request)) return { unread: true };
+  // Two times for one spend ("from 13:05 to 14:10"): which one is not clear, so none.
+  const times = readTimes(rest);
   return {
     entry: {
       kind: "spend",
       amountMinor,
       ...base(cur),
+      ...(times.length === 1 ? { at: times[0]!.at } : {}),
       placeId: cardId ? null : (place?.item.id ?? null),
       potId,
       cardId,
       note:
         noteFrom === undefined
-          ? noteOf(t, [pot?.form, place?.form, card?.form])
-          : noteOfPart(norm(noteFrom), pot?.form, [place?.form, card?.form]),
+          ? noteOf(norm(cutTimes(rest)), [pot?.form, place?.form, card?.form])
+          : noteOfPart(norm(cutTimes(noteFrom)), pot?.form, [place?.form, card?.form]),
       oneOff: has(t, RE.oneOff),
     },
   };

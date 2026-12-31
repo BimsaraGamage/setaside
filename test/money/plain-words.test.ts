@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkTold, readAmounts, readTold, type TellNames, toldMinor } from "../../src/money";
+import { checkTold, readAmounts, readTold, sameSpend, type TellNames, toldMinor } from "../../src/money";
 
 // Made-up names and amounts only: the repo is public.
 const names: TellNames = {
@@ -689,5 +689,93 @@ describe("a question about what the app did is not a spend (SAB-199)", () => {
     ["you missed lunch 900", 90000],
   ])("still a spend: %s", (text, amountMinor) => {
     expect(one(text)).toMatchObject({ kind: "spend", amountMinor });
+  });
+});
+
+describe("the time said for a spend (SAB-204)", () => {
+  const all = (text: string) => {
+    const r = readTold(text, names);
+    if (!("entries" in r)) throw new Error(`not read: ${JSON.stringify(r)}`);
+    return r.entries;
+  };
+
+  it.each([
+    ["lunch 650 from wallet at 13:05", "13:05"],
+    ["13:05 lunch 650 from wallet", "13:05"],
+    ["lunch 650 from wallet at 9:30 pm", "21:30"],
+    ["lunch 650 from wallet at 9:30pm", "21:30"],
+    ["lunch at 9:30 p.m. 650 from wallet", "21:30"],
+    ["lunch 650 from wallet at 12:10 AM", "00:10"],
+    ["lunch 650 from wallet at 14:15:30", "14:15"],
+  ])("kept, and not in the note: %s", (text, at) => {
+    expect(one(text)).toMatchObject({
+      kind: "spend",
+      amountMinor: 65_000,
+      placeId: "pl-wallet",
+      note: "Lunch",
+      at,
+    });
+  });
+
+  it("two spends in one line keep their own", () => {
+    expect(all("lunch out 650 from wallet at 13:05, bank charge 25 from main bank at 13:06")).toMatchObject([
+      { amountMinor: 65_000, placeId: "pl-wallet", note: "Lunch out", at: "13:05" },
+      { amountMinor: 2_500, placeId: "pl-bank", note: "Bank charge", at: "13:06" },
+    ]);
+    expect(all("lunch 650 at 13:05, tea and cake 300 at 4:10 pm")).toMatchObject([
+      { note: "Lunch", at: "13:05" },
+      { note: "Tea cake", at: "16:10" },
+    ]);
+    // Between commas, a time belongs to the amount before it, unless that has one.
+    expect(all("lunch 650, 13:05, tea 300, 13:06")).toMatchObject([
+      { note: "Lunch", at: "13:05" },
+      { note: "Tea", at: "13:06" },
+    ]);
+    expect(all("13:05, lunch 650, 13:06, tea 300")).toMatchObject([
+      { note: "Lunch", at: "13:05" },
+      { note: "Tea", at: "13:06" },
+    ]);
+  });
+
+  it.each([
+    ["lunch 650 at 13:05, tea 300", "13:05", undefined],
+    ["lunch 650, tea 300 at 13:05", undefined, "13:05"],
+    ["at 13:05 bus money 60 for north bus and 680 for hill bus", "13:05", undefined],
+    ["bus money 60 for north bus and 680 for hill bus at 13:05", undefined, "13:05"],
+  ])("said for one, not copied to the other: %s", (text, first, second) => {
+    expect(all(text).map((e) => (e.kind === "spend" ? e.at : null))).toEqual([first, second]);
+  });
+
+  it.each(["lunch 650", "lunch 650 at 25:70", "lunch 650 at 13:75", "lunch 650 from 13:05 to 14:10"])(
+    "none, an impossible one, or two for one spend: no time: %s",
+    (text) => {
+      const e = one(text);
+      expect(e).toMatchObject({ kind: "spend", amountMinor: 65_000, note: "Lunch" });
+      expect(e).not.toHaveProperty("at");
+    },
+  );
+
+  it("a time alone is no amount", () => {
+    expect(one("lunch at 13:05")).toMatchObject({ amountMinor: null, note: "Lunch", at: "13:05" });
+  });
+
+  it("other kinds keep none", () => {
+    expect(one("paid rent 45,000 at 13:05")).not.toHaveProperty("at");
+    expect(one("Felix paid me back 2,000 at 13:05")).not.toHaveProperty("at");
+  });
+
+  it("tells a spend that is in already", () => {
+    const bank = {
+      id: "s1",
+      spentOn: names.today,
+      spentAt: "13:01",
+      currency: "LKR",
+      amountMinor: 65_000,
+      note: "Green Leaf",
+      cardId: null,
+      placeId: "pl-wallet",
+    };
+    expect(sameSpend(one("lunch 650 from wallet at 13:05"), [bank])).toBe(bank);
+    expect(sameSpend(one("lunch 650 from wallet at 15:05"), [bank])).toBeNull();
   });
 });
