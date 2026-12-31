@@ -108,17 +108,6 @@ export function askDataOf(
   };
 }
 
-/** Ids of everything entered, to know a card saved from another place (its form, another phone). */
-export const entryIds = (data: Ready): Set<string> =>
-  new Set([
-    ...data.spends.map((s) => s.id),
-    ...data.commitments.flatMap((c) => c.payments.map((p) => p.id)),
-    ...data.incomes.map((i) => i.id),
-    ...data.people.map((p) => p.id),
-    ...data.pots.map((p) => p.id),
-    ...data.conversions.map((c) => c.id),
-  ]);
-
 // Kept on this phone, ids only: cards saved that the server may not have heard of, cards whose own page was
 // opened, and whether he has been told where his words go.
 const keyOf = (userId: string) => `setaside.helper.${userId}`;
@@ -316,6 +305,11 @@ export function useHelperAsks(userId: string, ready: boolean) {
       /** The card's own page was opened, so it may be entered by hand. */
       opened: (id: string) => {
         keepFor(userId, (k) => ({ ...k, opened: [...k.opened.filter((x) => x !== id), id] }));
+        setLocal(kept(userId));
+      },
+      /** Its page was left with nothing entered (SAB-205). */
+      notOpened: (id: string) => {
+        keepFor(userId, (k) => ({ ...k, opened: k.opened.filter((x) => x !== id) }));
         setLocal(kept(userId));
       },
       wasOpened: (id: string) => local.opened.includes(id),
