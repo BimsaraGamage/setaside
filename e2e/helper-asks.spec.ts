@@ -85,10 +85,13 @@ const spend = (t: Taken, note: string, amount: number, more: object = {}) => ({
 });
 const cards = (say: string, entries: object[]) => ({ kind: "cards", say, entries });
 
-const openTell = async (page: Page) => {
+const openTell = async (page: Page, helper = true) => {
   await page.getByRole("button", { name: "Add a spend" }).click();
   await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Tell it" }).click();
-  return page.getByRole("dialog", { name: "Tell it" });
+  const tell = page.getByRole("dialog", { name: "Tell it" });
+  // The longer box: the phone has heard of the helper. Read before that, a sentence never goes to the laptop.
+  await expect(tell.getByLabel("What happened")).toHaveAttribute("maxlength", helper ? "1000" : "300");
+  return tell;
 };
 /** Pictures for the pull request: only when asked for. */
 const shot = async (page: Page, name: string) => {
@@ -381,7 +384,7 @@ test("the laptop is off, then its Claude use is used up; three readings, then th
 
 test("an account with no helper sees nothing of it, and can say what is not right", async ({ page }) => {
   await signInFreshToToday(page);
-  const tell = await openTell(page);
+  const tell = await openTell(page, false);
   await expect(tell).not.toContainText("laptop");
   await tell.getByLabel("What happened").fill("lunch 900");
   await tell.getByRole("button", { name: "Read it" }).click();
@@ -675,10 +678,12 @@ test("two cards from the laptop, Change on one: both back after Back, and the ot
   await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: /^Save/ }).click();
   await expect(tell).toBeHidden();
   await expect(page.getByTestId("helper-ask")).toHaveCount(0);
-  const now = (await (await page.request.get("/api/current")).json()) as {
-    incomes: { amountMinor: number }[];
-    spends: { amountMinor: number }[];
-  };
-  expect(now.incomes.filter((i) => i.amountMinor === 70_000)).toHaveLength(1);
-  expect(now.spends.map((s) => s.amountMinor)).toEqual([8_000]);
+  // Tell it is hidden from Change on, so the save may still be on its way.
+  const now = async () =>
+    (await (await page.request.get("/api/current")).json()) as {
+      incomes: { amountMinor: number }[];
+      spends: { amountMinor: number }[];
+    };
+  await expect.poll(async () => (await now()).spends.map((s) => s.amountMinor)).toEqual([8_000]);
+  expect((await now()).incomes.filter((i) => i.amountMinor === 70_000)).toHaveLength(1);
 });
