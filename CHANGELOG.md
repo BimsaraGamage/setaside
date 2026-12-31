@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.99](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.98...setaside-v0.1.99) (2026-12-31)
+
+
+### Bug Fixes
+
+* **tell-it:** keep the other cards when Change opens one card's form ([#335](https://github.com/BimsaraGamage/setaside/issues/335)) ([443e14c](https://github.com/BimsaraGamage/setaside/commit/443e14c1e574e606d869322261b3fc881ec64021))
+
 ## [0.1.98](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.97...setaside-v0.1.98) (2026-12-30)
 
 
