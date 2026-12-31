@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { addPlaces, signInFreshToToday, signInToToday } from "./helpers";
 
 // Journey: Tell it (SAB-120/121). A sentence in plain words becomes a card to confirm;
@@ -417,4 +417,129 @@ test("tell it a move twice: it says which, skips it, and other places or amounts
   await expect(move.getByRole("button", { name: "Save" })).toBeDisabled();
   await expect(move).toContainText("Couldn't check if this move is in already.", { timeout: 10_000 });
   await expect(move.getByRole("button", { name: "Save" })).toBeEnabled();
+});
+
+// SAB-205: Change opens one card's form; the other cards wait, and Tell it comes back with them.
+const tellCards = async (page: Page, words: string, count: number) => {
+  await page.getByRole("button", { name: "Add a spend" }).click();
+  await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Tell it" }).click();
+  const tell = page.getByRole("dialog", { name: "Tell it" });
+  await tell.getByLabel("What happened").fill(words);
+  await tell.getByRole("button", { name: "Read it" }).click();
+  await expect(tell.getByRole("group")).toHaveCount(count);
+  return tell;
+};
+const spendsIn = async (page: Page) =>
+  ((await (await page.request.get("/api/current")).json()) as { spends: { amountMinor: number }[] }).spends
+    .map((s) => s.amountMinor)
+    .sort((a, b) => a - b);
+
+test("tell it two spends, Change on one: the other card is still there after Save, and after Close", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  const tell = await tellCards(page, "kottu 530\nbank charge 25", 2);
+  const [first, second] = [tell.getByRole("group").nth(0), tell.getByRole("group").nth(1)];
+  const sheet = page.getByRole("dialog", { name: "Add a spend" });
+
+  // Closed without saving: both cards as they were.
+  await first.getByRole("button", { name: "Change" }).click();
+  await expect(sheet.getByTestId("sheet-amount")).toHaveText("Rs 530");
+  await expect(tell).toBeHidden();
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(tell.getByLabel("What happened")).toHaveValue("kottu 530\nbank charge 25");
+  for (const c of [first, second]) await expect(c.getByRole("button")).toHaveText(["Save", "Change"]);
+  await expect(tell.getByRole("button", { name: "Save both" })).toBeVisible();
+  expect(await spendsIn(page)).toEqual([]);
+
+  // Saved in the form: that card says so, the other is still to save.
+  await first.getByRole("button", { name: "Change" }).click();
+  await sheet.getByRole("button", { name: /^Save/ }).click();
+  await expect(first).toContainText("Saved");
+  await expect(first.getByRole("button")).toHaveCount(0);
+  await expect(second.getByRole("button")).toHaveText(["Save", "Change"]);
+  await expect(sheet).toBeHidden();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/change-saved.png` });
+  expect(await spendsIn(page)).toEqual([53_000]);
+
+  // Undo takes it out: its card can be saved again.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(first.getByRole("button")).toHaveText(["Save", "Change"]);
+  await tell.getByRole("button", { name: "Save both" }).click();
+  await expect(tell).toBeHidden();
+  expect(await spendsIn(page)).toEqual([2_500, 53_000]);
+
+  // The last card saved in its form: nothing is left, so Tell it stays closed.
+  await tellCards(page, "plain tea 60\nshort eats 90", 2);
+  await first.getByRole("button", { name: "Save" }).click();
+  await expect(first).toContainText("Saved");
+  await second.getByRole("button", { name: "Change" }).click();
+  await sheet.getByRole("button", { name: /^Save/ }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole("status")).toContainText("Spend saved");
+  await expect(tell).toBeHidden();
+  expect(await spendsIn(page)).toEqual([2_500, 6_000, 9_000, 53_000]);
+});
+
+test("tell it, Change on a card with a page of its own: Tell it is back after Back, and after Save", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  await addPlaces(page, [
+    ["Lotus Bank", "50,000"],
+    ["Purse", "2,000"],
+  ]);
+  const tell = await tellCards(page, "lent 2,000 to Felix\nmoved 5,000 from Lotus Bank to Purse\nbun 80", 3);
+  const [lent, move, bun] = [0, 1, 2].map((n) => tell.getByRole("group").nth(n)) as [
+    Locator,
+    Locator,
+    Locator,
+  ];
+
+  // Its page, and back with nothing entered.
+  await lent.getByRole("button", { name: "Change" }).click();
+  await expect(page).toHaveURL(/#Lend$/);
+  await expect(tell).toBeHidden();
+  await page.getByRole("link", { name: "← Back" }).click();
+  for (const c of [lent, move, bun]) await expect(c.getByRole("button")).toHaveText(["Save", "Change"]);
+
+  // Entered there: its card is saved, the others wait.
+  await lent.getByRole("button", { name: "Change" }).click();
+  await page.getByLabel("To whom").fill("Felix");
+  await page.getByLabel("Amount (LKR)").fill("2000");
+  await page.getByRole("button", { name: "Lend" }).click();
+  await expect(lent).toContainText("Saved");
+  await expect(bun.getByRole("button")).toHaveText(["Save", "Change"]);
+
+  // Split with others, from a spend's form: its page is not covered, and Back brings the cards.
+  await bun.getByRole("button", { name: "Change" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add a spend" });
+  await sheet.getByRole("link", { name: "Split with others" }).click();
+  await expect(page.getByRole("heading", { name: "Split a bill" })).toBeVisible();
+  await expect(tell).toBeHidden();
+  await page.getByRole("link", { name: "← Back" }).click();
+  await expect(bun.getByRole("button")).toHaveText(["Save", "Change"]);
+
+  // Move money stays on its page after it saved.
+  await move.getByRole("button", { name: "Change" }).click();
+  await expect(page).toHaveURL(/#Places$/);
+  await page.getByRole("button", { name: "Move money" }).click();
+  const moving = page.getByRole("region", { name: "Move money" });
+  await moving.getByLabel("From").selectOption({ label: "Lotus Bank" });
+  await moving.getByLabel("To").selectOption({ label: "Purse" });
+  await moving.getByLabel("Amount (LKR)").fill("5000");
+  await moving.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(move).toContainText("Saved");
+  await expect(lent).toContainText("Saved");
+  await bun.getByRole("button", { name: "Save" }).click();
+  await expect(tell).toBeHidden();
+
+  const now = (await (await page.request.get("/api/current")).json()) as {
+    people: unknown[];
+    places: { movedMinor: number }[];
+  };
+  expect(now.people).toHaveLength(1);
+  // Out of the bank: the move, the loan and the bun, each once.
+  expect(now.places.map((p) => p.movedMinor).sort((a, b) => a - b)).toEqual([-708_000, 500_000]);
+  expect(await spendsIn(page)).toEqual([8_000]);
 });

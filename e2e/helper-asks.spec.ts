@@ -632,3 +632,53 @@ test("a move said twice: the laptop is told of the first, and the card says it i
   );
   await expect(card).toContainText(said);
 });
+
+// SAB-205: the laptop's cards wait too while Change has one's form open.
+test("two cards from the laptop, Change on one: both back after Back, and the other still there after Save", async ({
+  page,
+  request,
+}) => {
+  await signInFreshToToday(page);
+  const laptop = await laptopOf(page, request);
+  await laptop.seen(null);
+  await page.reload();
+  const tell = await openTell(page);
+  await tell.getByLabel("What happened").fill("split bill for the lights in 3 parts, 2 of them for later");
+  await tell.getByRole("button", { name: "Read it" }).click();
+  await laptop.answers((t) =>
+    cards("Money in, and a bun.", [spend(t, "From Sam", 700, { kind: "income" }), spend(t, "Bun", 80)]),
+  );
+  const [income, bun] = [tell.getByRole("group").nth(0), tell.getByRole("group").nth(1)];
+  await expect(income.getByRole("button")).toHaveText(["Save", "Change"]);
+
+  // Back with nothing entered: as they were, with no word about the form.
+  await income.getByRole("button", { name: "Change" }).click();
+  await expect(page).toHaveURL(/#AddIncome$/);
+  await page.getByRole("link", { name: "← Back" }).click();
+  for (const c of [income, bun]) await expect(c.getByRole("button")).toHaveText(["Save", "Change"]);
+  await expect(tell).not.toContainText("You opened its form");
+  await expect(tell.getByRole("button", { name: "Save both" })).toBeVisible();
+
+  // Entered on its page, then taken out with Undo, then entered from the card.
+  await income.getByRole("button", { name: "Change" }).click();
+  await page.getByLabel("Amount (LKR)").fill("700");
+  await page.getByRole("button", { name: "Add income" }).click();
+  await expect(income).toContainText("Saved");
+  await expect(bun.getByRole("button")).toHaveText(["Save", "Change"]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(income.getByRole("button", { name: "Save" })).toBeVisible();
+  await income.getByRole("button", { name: "Save" }).click();
+  await expect(income).toContainText("Saved");
+
+  // The spend sheet, saved: nothing is left.
+  await bun.getByRole("button", { name: "Change" }).click();
+  await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: /^Save/ }).click();
+  await expect(tell).toBeHidden();
+  await expect(page.getByTestId("helper-ask")).toHaveCount(0);
+  const now = (await (await page.request.get("/api/current")).json()) as {
+    incomes: { amountMinor: number }[];
+    spends: { amountMinor: number }[];
+  };
+  expect(now.incomes.filter((i) => i.amountMinor === 70_000)).toHaveLength(1);
+  expect(now.spends.map((s) => s.amountMinor)).toEqual([8_000]);
+});

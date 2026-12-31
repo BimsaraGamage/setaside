@@ -66,6 +66,7 @@ export function SpendSheet({
   offline = false,
   prefill,
   onTell,
+  onSplit,
   onClose,
 }: {
   data: Ready;
@@ -78,6 +79,8 @@ export function SpendSheet({
   onTell?: () => void;
   /** The server can't be reached: a saved spend waits for a connection (spec 11). */
   offline?: boolean;
+  /** Split with others was tapped: its page opens next. */
+  onSplit?: () => void;
   onClose: () => void;
 }) {
   const spendCur = data.settings.spendingCurrency;
@@ -240,7 +243,14 @@ export function SpendSheet({
             )}
             {!editing && !offline && (
               // A shared bill (SAB-91): its own page makes the spend and what each person owes.
-              <a className="btn ghost link" href="#Split" onClick={onClose}>
+              <a
+                className="btn ghost link"
+                href="#Split"
+                onClick={() => {
+                  onSplit?.();
+                  onClose();
+                }}
+              >
                 Split with others
               </a>
             )}
