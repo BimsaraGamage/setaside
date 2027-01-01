@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.100](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.99...setaside-v0.1.100) (2027-01-01)
+
+
+### Bug Fixes
+
+* **tell-it:** keep the time typed for a spend ([#337](https://github.com/BimsaraGamage/setaside/issues/337)) ([c3bf970](https://github.com/BimsaraGamage/setaside/commit/c3bf9701cb43cf7639f334fbdd4cbed1bb81548e))
+* **worker:** practise salary day at start-up, so its first request is light ([#340](https://github.com/BimsaraGamage/setaside/issues/340)) ([7c21fc1](https://github.com/BimsaraGamage/setaside/commit/7c21fc1ee83c4a24c7c513a8d1e7f4c44379c732))
+
 ## [0.1.99](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.98...setaside-v0.1.99) (2026-12-31)
 
 
