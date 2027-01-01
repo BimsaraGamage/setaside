@@ -192,17 +192,19 @@ export function Today({
 
   return (
     <>
-      <header className="top">
-        <div>
-          <h1>Setaside</h1>
-          <p className="tiny mute">
-            Cycle {dayLabel(cycle.startedOn, false)} → salary {dayLabel(cycle.expectedSalaryOn)}
-          </p>
-        </div>
-        <a className="btn link" href="#SalaryDay">
-          Salary arrived
-        </a>
-      </header>
+      <div className="fit">
+        <header className="top">
+          <div>
+            <h1>Setaside</h1>
+            <p className="tiny mute">
+              Cycle {dayLabel(cycle.startedOn, false)} → salary {dayLabel(cycle.expectedSalaryOn)}
+            </p>
+          </div>
+          <a className="btn link" href="#SalaryDay">
+            Salary arrived
+          </a>
+        </header>
+      </div>
 
       <ZoneSwitchCard home={settings.homeTimeZone} asked={settings.askedTimeZone} actions={zone} />
 
