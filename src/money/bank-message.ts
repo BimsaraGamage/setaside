@@ -290,12 +290,12 @@ function hasOwnLine(text: string): boolean {
 }
 
 /**
- * A bank message pasted into Tell it (SAB-123): an ATM withdrawal → Move money from the bank into
+ * One bank message pasted into Tell it (SAB-123): an ATM withdrawal → Move money from the bank into
  * the cash place (and its fee as a spend); a spend message → a spend. Null for plain words, or a
  * bank message that is neither, so the plain-words reader goes on. Null too for several messages,
  * or his own words beside one (SAB-196): a part is never read alone.
  */
-export function readToldBank(text: string, names: TellNames): Told[] | null {
+function readOneBank(text: string, names: TellNames): Told[] | null {
   if (!isBankText(text)) return null;
   if (severalMovements(plainMessage(text)) || hasOwnLine(text)) return null;
   const mine = [names.spendingCurrency, ...(names.salaryCurrency ? [names.salaryCurrency] : [])];
@@ -376,4 +376,65 @@ export function readToldBank(text: string, names: TellNames): Told[] | null {
       unsure,
     },
   ];
+}
+
+/** "Dear Cardholder," on a line of its own: the message starts in the next one. */
+const GREETING = /^\W*dear\b[^\d]{0,40}$/i;
+
+/**
+ * The messages of a block with no blank line in it: each on one line, a greeting before and its
+ * balance after it allowed. Null when a line could belong to either neighbour, or to none.
+ */
+function messagesIn(block: string[]): string[] | null {
+  const out: string[] = [];
+  let greeting = "";
+  for (const line of block) {
+    if (isBankText(line) && movedAmounts(line).length === 1) {
+      out.push(greeting + line);
+      greeting = "";
+    } else if (!greeting && GREETING.test(line)) greeting = `${line}\n`;
+    else if (!greeting && out.length && BALANCE_LINE.test(line) && MONEY.test(line))
+      out.push(`${out.pop()}\n${line}`);
+    else return null;
+  }
+  return greeting ? null : out;
+}
+
+/**
+ * Several bank messages pasted together (SAB-213), one reading each. Only when every one of them
+ * reads alone as a purchase that names its shop or as a withdrawal: a transfer, money in, a charge
+ * or his own words may belong with the message beside it, and the same message twice may be one
+ * payment, so then the whole paste is left.
+ */
+function readSeveralBank(text: string, names: TellNames): Told[] | null {
+  const blocks = text
+    .split(/\n\s*\n/)
+    .map((b) =>
+      b
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean),
+    )
+    .filter((b) => b.length);
+  const messages: string[] = [];
+  for (const block of blocks) {
+    const whole = block.join("\n");
+    const found = severalMovements(plainMessage(whole)) ? messagesIn(block) : [whole];
+    if (!found) return null;
+    messages.push(...found);
+  }
+  if (messages.length < 2 || new Set(messages.map(plainMessage)).size < messages.length) return null;
+  const out: Told[] = [];
+  for (const message of messages) {
+    const told = readOneBank(message, names);
+    const first = told?.[0];
+    if (!told || !first || (first.kind === "spend" && !first.note)) return null;
+    out.push(...told);
+  }
+  return out;
+}
+
+/** Bank messages pasted into Tell it: one (SAB-123), or several that each read alone (SAB-213). */
+export function readToldBank(text: string, names: TellNames): Told[] | null {
+  return readOneBank(text, names) ?? readSeveralBank(text, names);
 }

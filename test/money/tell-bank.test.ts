@@ -134,7 +134,8 @@ describe("several bank messages, or his own words beside one (SAB-196)", () => {
     ["two debits", [BUS, TEA]],
     ["two debits with a blank line", [BUS, "", TEA]],
     ["two equal debits", [TEA, TEA]],
-    ["two card purchases", [CARD, CARD.replace("450.00", "990.00")]],
+    ["the same card purchase twice", [CARD, CARD]],
+    ["the same card purchase twice, a blank line between", [CARD, "", CARD]],
     ["a debit, then its charge in a message of its own", [BUS, "A/C xx12 debited for charges LKR 30.00"]],
     ["a credit then a debit", ["Your A/C xx12 has been credited with LKR 9,000.00", BUS]],
     ["a debit then a credit", [BUS, "Your A/C xx12 has been credited with LKR 9,000.00"]],
@@ -249,7 +250,7 @@ describe("a pasted phone reload (SAB-201)", () => {
     expect(r).toMatchObject({ on: "2026-12-19", at: "10:20" });
   });
 
-  it("two reloads, or his own line beside one, are left unread", () => {
+  it("the same reload twice, or his own line beside one, are left unread", () => {
     expect(readToldBank(`${reload()}\n${reload()}`, names)).toBeNull();
     expect(readToldBank(`${reload()}\nthis was for nimal`, names)).toBeNull();
   });
@@ -366,5 +367,87 @@ describe("a pasted card purchase (SAB-181)", () => {
     ["27/12/2026 14:15:30", "14:15"],
   ])("the time in %s is %s", (when, at) => {
     expect(readToldBank(msg("credit card", when), on27)?.[0]).toMatchObject({ at });
+  });
+});
+
+describe("several bank messages that each read alone (SAB-213)", () => {
+  const on1: TellNames = { ...names, today: "2027-01-01", cycleStartedOn: "2026-12-23" };
+  const buy = (shop: string, amount: string, time: string, card = "credit card #4321") =>
+    `Dear Cardholder, Purchase at ${shop} COLOMBO LK for LKR ${amount} on 01/01/27 ${time} has been authorised on your ${card} Card AVL BAL 90,000.00`;
+  const FUEL = buy("GREEN FUEL", "1,000.00", "02:10 PM");
+  const LEAF = buy("LEAF MARKET", "2,000.00", "03:20 PM");
+  const fuel = {
+    kind: "spend",
+    amountMinor: 100_000,
+    currency: "LKR",
+    on: "2027-01-01",
+    at: "14:10",
+    placeId: null,
+    potId: null,
+    cardId: "card-visa",
+    note: "Green Fuel Colombo",
+    oneOff: false,
+    unsure: [],
+  };
+  const leaf = { ...fuel, amountMinor: 200_000, at: "15:20", note: "Leaf Market Colombo" };
+  const RELOAD =
+    "Yr A/C **1234 Debited  Rs. 1,250.00:[EZ/MOBITEL RELOAD-0110000000] on 31-12 10:20:00\nAs of available bal :Rs. 20,000.00 -0110000000";
+  const CASH = "ATM withdrawal Rs 3,000.00 from Lotus Bank A/C ***01 on 31/12/2026 09:05";
+
+  it.each([
+    ["a blank line between", `${FUEL}\n\n${LEAF}`],
+    ["a blank line with spaces, as some phones copy it", `\n${FUEL}\r\n \r\n${LEAF}\n`],
+    ["one after the other", `${FUEL}\n${LEAF}`],
+    ["the greeting on its own line", `${FUEL}\n${LEAF}`.replaceAll("Cardholder, ", "Cardholder,\n")],
+    ["wrapped", `${FUEL}\n\n${LEAF}`.replaceAll(" has been", "\nhas been")],
+  ])("%s: one card each, with its own amount, shop, day, time and card", (_why, text) => {
+    expect(readToldBank(text, on1)).toEqual([fuel, leaf]);
+  });
+
+  it("each card is its own: two named cards, and two buys of one price at one shop", () => {
+    const two = { ...on1, cards: [...names.cards, { id: "card-amex", name: "Amex", currency: "LKR" }] };
+    const text = `${buy("GREEN FUEL", "1,000.00", "02:10 PM", "Visa credit card")}\n\n${buy("LEAF MARKET", "2,000.00", "03:20 PM", "Amex credit card")}`;
+    expect(readToldBank(text, two)).toEqual([fuel, { ...leaf, cardId: "card-amex" }]);
+    const again = FUEL.replace("02:10", "02:40");
+    expect(readToldBank(`${FUEL}\n\n${again}`, on1)).toEqual([fuel, { ...fuel, at: "14:40" }]);
+  });
+
+  it("a purchase, a reload with its balance line and a withdrawal together, in their order", () => {
+    for (const gap of ["\n", "\n\n"])
+      expect(readToldBank([FUEL, RELOAD, CASH, LEAF].join(gap), on1)).toEqual([
+        fuel,
+        expect.objectContaining({
+          amountMinor: 125_000,
+          note: "Mobitel Reload",
+          on: "2026-12-31",
+          at: "10:20",
+        }),
+        expect.objectContaining({ kind: "move", amountMinor: 300_000, on: "2026-12-31" }),
+        leaf,
+      ]);
+  });
+
+  it.each([
+    ["his own words after them", [FUEL, "", LEAF, "", "the fuel was for nimal"]],
+    ["his own words between them", [FUEL, "nimal 500", LEAF]],
+    ["his own spend beside them", [FUEL, "", LEAF, "", "tea 200"]],
+    ["a payment that failed", [FUEL, "", LEAF.replace("authorised", "declined")]],
+    [
+      "a payment given back",
+      [FUEL, "", "Purchase at GREEN FUEL for LKR 1,000.00 on your credit card #4321 reversed"],
+    ],
+    ["money in", [FUEL, "", "Your A/C xx12 has been credited with LKR 9,000.00"]],
+    [
+      "a transfer, which names no shop",
+      [FUEL, "", "Yr A/C **5678 Debited Rs. 20.00:[EZ/FT/100000000002/FROM SAM]"],
+    ],
+    ["a currency he does not use", [FUEL, "", LEAF.replace("LKR", "EUR")]],
+    ["a detail line that could be of either", [FUEL, "Date: 31/12/2026 10:15", LEAF]],
+    ["two in one line", [`${FUEL} ${LEAF}`]],
+    ["the same one twice among others", [FUEL, "", LEAF, "", FUEL]],
+  ])("%s: the whole paste is left, no part is dropped", (_why, lines) => {
+    const text = lines.join("\n");
+    expect(readToldBank(text, on1)).toBeNull();
+    expect(readTold(text, on1)).toMatchObject({ unread: true });
   });
 });

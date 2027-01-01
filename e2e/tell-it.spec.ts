@@ -566,3 +566,28 @@ test("tell it two spends, each with its time: shown, kept by Change, and saved",
   await expect(page.locator("main")).toContainText("00:01");
   await expect(page.locator("main")).toContainText("00:02");
 });
+
+// SAB-213: two card messages pasted together are read on the phone, a card each with its own time.
+test("tell it two pasted card messages: a card each, with its own shop and time, both saved", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  const today = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Colombo" }).format(new Date());
+  const buy = (shop: string, amount: string, time: string) =>
+    `Dear Cardholder, Purchase at ${shop} COLOMBO LK for LKR ${amount} on ${today} ${time} has been authorised on your credit card #4321 Card AVL BAL 90,000.00`;
+  const paste = `${buy("GREEN FUEL", "1,000.00", "12:01 AM")}\n\n${buy("LEAF MARKET", "2,000.00", "12:02 AM")}`;
+  const tell = await tellCards(page, paste, 2);
+  const [fuel, leaf] = [tell.getByRole("group").nth(0), tell.getByRole("group").nth(1)];
+  for (const words of ["Green Fuel Colombo", "Rs 1,000", "Today 00:01"])
+    await expect(fuel).toContainText(words);
+  for (const words of ["Leaf Market Colombo", "Rs 2,000", "Today 00:02"])
+    await expect(leaf).toContainText(words);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/two-messages.png` });
+  await tell.getByRole("button", { name: "Save both" }).click();
+  await expect(tell).toBeHidden();
+  expect((await spendsIn(page)).sort((a, b) => a - b)).toEqual([100_000, 200_000]);
+
+  await page.goto("/#Spends");
+  await expect(page.locator("main")).toContainText("00:01");
+  await expect(page.locator("main")).toContainText("00:02");
+});
