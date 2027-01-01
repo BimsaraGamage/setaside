@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.102](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.101...setaside-v0.1.102) (2027-01-01)
+
+
+### Features
+
+* **cards:** card limit, and what is left to use on each card ([#344](https://github.com/BimsaraGamage/setaside/issues/344)) ([8cdf3dd](https://github.com/BimsaraGamage/setaside/commit/8cdf3ddd4f101226c66628e1f6a56e9b9bd196a3)), refs [#174](https://github.com/BimsaraGamage/setaside/issues/174)
+* **tell-it:** offer the pots on a spend card when none was said ([#345](https://github.com/BimsaraGamage/setaside/issues/345)) ([823b055](https://github.com/BimsaraGamage/setaside/commit/823b05549c5a617489255386a79335701c57a3f1))
+
 ## [0.1.101](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.100...setaside-v0.1.101) (2027-01-01)
 
 
