@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.101](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.100...setaside-v0.1.101) (2027-01-01)
+
+
+### Features
+
+* **tell-it:** read several pasted bank messages on the phone ([#342](https://github.com/BimsaraGamage/setaside/issues/342)) ([43bc943](https://github.com/BimsaraGamage/setaside/commit/43bc943f605c2e1a601faa104f8173066122a2a6)), refs [#341](https://github.com/BimsaraGamage/setaside/issues/341)
+
 ## [0.1.100](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.99...setaside-v0.1.100) (2027-01-01)
 
 
