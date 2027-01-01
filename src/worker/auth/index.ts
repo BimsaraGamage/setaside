@@ -50,7 +50,7 @@ export function googleConfigured(env: Env): boolean {
   return Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 }
 
-function createAuth(env: Env, origin: string) {
+export function createAuth(env: Env, origin: string) {
   const secret = env.BETTER_AUTH_SECRET || (import.meta.env.DEV ? LOCAL_DEV_SECRET : undefined);
   if (!secret) throw new Error("BETTER_AUTH_SECRET is not set (see docs/self-hosting.md)");
   const allowed = parseAllowedEmails(env.ALLOWED_EMAILS);

@@ -1,8 +1,6 @@
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
 import { createMiddleware } from "hono/factory";
-import * as schema from "./db/schema";
-import type { SignedIn } from "./user-check";
+import { dbOf, type SignedIn } from "./user-check";
 
 /** Every agent key starts with this, so a leaked one is easy to spot (ADR 0005). */
 export const KEY_START = "sa_agent_";
@@ -50,7 +48,7 @@ export const agentCheck = createMiddleware<SignedIn>(async (c, next) => {
   c.set("userId", id);
   // An agent has no name or email of its own; no agent route reads them.
   c.set("user", { id, name: "", email: "" });
-  c.set("db", drizzle(c.env.DB, { schema }));
+  c.set("db", dbOf(c.env.DB));
   c.set("mine", (table) => eq(table.userId, id));
   await next();
 });

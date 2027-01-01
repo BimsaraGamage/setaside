@@ -1,3 +1,4 @@
+import { env as workerEnv } from "cloudflare:workers";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { Hono, type MiddlewareHandler } from "hono";
@@ -33,6 +34,7 @@ import { spends } from "./spends";
 import { splits } from "./splits";
 import { tellWhatWorks } from "./told-works";
 import { type SignedIn, userCheck } from "./user-check";
+import { warmUp } from "./warm-up";
 
 export type Bindings = Env;
 
@@ -110,6 +112,9 @@ const app = new Hono<{ Bindings: Bindings }>()
 
 export type AppType = typeof app;
 export { app };
+
+// Live: the first request's one-off work is done while the Worker starts (SAB-208).
+if (!import.meta.env.DEV) void warmUp(app, workerEnv);
 
 export default {
   fetch: app.fetch,
