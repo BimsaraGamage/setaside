@@ -72,6 +72,8 @@ describe("spends (item 4, spec 7)", () => {
         placeId: null,
         toFinish: false,
         splitId: null,
+        bankLeftMinor: null,
+        bankLeftAt: null,
         createdAt: expect.any(Number),
       },
     ]);
@@ -191,6 +193,8 @@ describe("spends (item 4, spec 7)", () => {
         placeId: null,
         toFinish: false,
         splitId: null,
+        bankLeftMinor: null,
+        bankLeftAt: null,
         createdAt: expect.any(Number),
       },
     ]);

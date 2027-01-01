@@ -14,6 +14,7 @@ let n = 0;
 const spend = (rupees: number, spentOn: string, spentAt: string | null, o: Partial<CheckSpend> = {}) => ({
   id: `s${++n}`,
   cardId: "visa",
+  currency: "LKR",
   amountMinor: rupees * 100,
   spentOn,
   spentAt,

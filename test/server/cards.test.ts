@@ -98,6 +98,8 @@ describe("cards (item 18)", () => {
         limitMinor: null,
         earlierMinor: 0,
         lastSpend: null,
+        bankBefore: null,
+        paidBefore: null,
       },
     ]);
     expect(

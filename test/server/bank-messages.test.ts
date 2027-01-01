@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { suggestSalaryDay, todayIn } from "../../src/money";
+import { addDays, suggestSalaryDay, todayIn } from "../../src/money";
 import {
   askMessage,
   type BankAsk,
@@ -457,5 +457,137 @@ describe("a bank message shared from the phone (SAB-118)", () => {
     });
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe("/?shared=lost");
+  });
+});
+
+describe("what the bank says is left on the card (SAB-212)", () => {
+  /** A made-up purchase on his only card that says what is left, its day and time as the bank writes them. */
+  const bought = (shop: string, minutesAgo = 1) => {
+    const at = new Date(Date.now() - minutesAgo * 60_000);
+    const day = todayIn(TZ, at.getTime());
+    const time = at.toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+    const said = `${day.split("-").reverse().join("/")} ${time}`;
+    const text = `Purchase at ${shop} for LKR 650.00 on ${said} has been authorised on your credit card #4321 Card AVL BAL 90,000.00`;
+    return { text, at: `${day} ${time}` };
+  };
+  const left = (at: string) => ({ bankLeftMinor: 9_000_000, bankLeftAt: at });
+  const none = { bankLeftMinor: null, bankLeftAt: null };
+  const post = (cookie: string, spend: object) =>
+    call("/api/spends", { method: "POST", body: JSON.stringify(spend) }, cookie);
+  const patch = (cookie: string, id: string, change: object) =>
+    call(`/api/spends/${id}`, { method: "PATCH", body: JSON.stringify(change) }, cookie);
+  type Now = {
+    spends: { id: string; bankLeftMinor: number | null; bankLeftAt: string | null }[];
+    cards: { bankBefore: unknown; paidBefore: unknown; earlierMinor: number }[];
+  };
+  const current = async (cookie: string) => (await call("/api/current", {}, cookie)).json<Now>();
+
+  it("forwarded: waits with the ask, kept once Add saves the spend", async () => {
+    const u = await setUp();
+    const m = bought("TEA HUT");
+    expect((await sms(u.key, "LOTUSBANK", m.text)).status).toBe(201);
+    expect((await current(u.cookie)).spends).toEqual([]);
+    const [ask] = await asks(u.cookie);
+    expect(ask?.spend).toMatchObject({ cardId: u.visa, ...left(m.at) });
+    expect((await post(u.cookie, ask?.spend ?? {})).status).toBe(201);
+    expect((await current(u.cookie)).spends).toMatchObject([left(m.at)]);
+    // Only the amount and when: no words of the message, no card digits.
+    const row = await env.DB.prepare("select * from spend where user_id = ?").bind(u.id).first();
+    expect(wordsOf(row)).not.toMatch(/4321|authorised|AVL/);
+  });
+
+  it("shared: the moment is the message's own; with no day in it there is none", async () => {
+    const u = await setUp();
+    const m = bought("TEA HUT", 90);
+    const { ask } = await (await share(u.cookie, m.text)).json<{ ask: BankAsk }>();
+    expect(ask.spend).toMatchObject(left(m.at));
+    const undated = m.text.replace(/ on \S+ \S+ has/, " has").replace("650", "750");
+    expect((await (await share(u.cookie, undated)).json<{ ask: BankAsk }>()).ask.spend).toMatchObject(none);
+  });
+
+  it("skipped, or typed by hand before it came: nothing of it is kept", async () => {
+    const u = await setUp();
+    await sms(u.key, "LOTUSBANK", bought("TEA HUT").text);
+    const [ask] = await asks(u.cookie);
+    const mark = JSON.stringify({ mark: "not_needed" });
+    await call(`/api/day-check/${ask?.eventId}/mark`, { method: "POST", body: mark }, u.cookie);
+    const { id, spentOn, amountMinor, note } = ask?.spend ?? {};
+    await post(u.cookie, { id: crypto.randomUUID(), spentOn, amountMinor, note, cardId: u.visa });
+    await sms(u.key, "LOTUSBANK", bought("TEA HUT", 2).text);
+    const { results } = await env.DB.prepare(
+      "select bank_left_minor as bankLeftMinor, bank_left_at as bankLeftAt from day_event where user_id = ?",
+    )
+      .bind(u.id)
+      .all();
+    expect(id).toBeTruthy();
+    expect(results[0]).toEqual(none);
+    expect((await current(u.cookie)).spends).toMatchObject([none]);
+  });
+
+  it("goes with its card: another card empties it, an Undo brings it back; other changes keep it", async () => {
+    const u = await setUp();
+    const now = Date.now();
+    const amex = crypto.randomUUID();
+    await env.DB.prepare(
+      "insert into card (id, user_id, name, currency, archived, created_at, updated_at) values (?, ?, 'Amex', 'LKR', 0, ?, ?)",
+    )
+      .bind(amex, u.id, now, now)
+      .run();
+    const at = `${todayIn(TZ, now)} 00:01`;
+    const id = crypto.randomUUID();
+    const body = { id, spentOn: todayIn(TZ, now), amountMinor: 100, cardId: u.visa, ...left(at) };
+    expect((await post(u.cookie, body)).status).toBe(201);
+    const kept = async () => (await current(u.cookie)).spends[0];
+    expect((await patch(u.cookie, id, { amountMinor: 200 })).status).toBe(200);
+    expect(await kept()).toMatchObject(left(at));
+    expect((await patch(u.cookie, id, { cardId: amex })).status).toBe(200);
+    expect(await kept()).toMatchObject(none);
+    expect((await patch(u.cookie, id, { cardId: u.visa, ...left(at) })).status).toBe(200);
+    expect(await kept()).toMatchObject(left(at));
+    expect((await patch(u.cookie, id, { cardId: null, ...left(at) })).status).toBe(200);
+    expect(await kept()).toMatchObject(none);
+  });
+
+  it("a wrong or missing figure never stops the spend", async () => {
+    const u = await setUp();
+    const spentOn = todayIn(TZ, Date.now());
+    for (const wrong of [
+      {},
+      { bankLeftMinor: -5, bankLeftAt: spentOn },
+      { bankLeftMinor: "5", bankLeftAt: spentOn },
+      { bankLeftMinor: 5, bankLeftAt: "yesterday" },
+      { bankLeftMinor: 5 },
+    ]) {
+      const body = { id: crypto.randomUUID(), spentOn, amountMinor: 100, cardId: u.visa, ...wrong };
+      expect((await post(u.cookie, body)).status).toBe(201);
+    }
+    for (const s of (await current(u.cookie)).spends) expect(s).toMatchObject(none);
+  });
+
+  it("after a salary day the card still has its newest figure and bill payment", async () => {
+    const u = await setUp();
+    const today = todayIn(TZ, Date.now());
+    const add = (amountMinor: number, bankLeftMinor: number, bankLeftAt: string) =>
+      post(u.cookie, {
+        id: crypto.randomUUID(),
+        spentOn: today,
+        amountMinor,
+        cardId: u.visa,
+        bankLeftMinor,
+        bankLeftAt,
+      });
+    // Entered last, but with no time: not newer than one of that day with a time.
+    await add(100, 777, `${today} 09:30`);
+    await add(200, 888, today);
+    expect((await current(u.cookie)).cards).toMatchObject([{ bankBefore: null, paidBefore: null }]);
+    const now = Date.now() + 1000;
+    await env.DB.prepare(
+      "insert into cycle (id, user_id, started_on, expected_salary_on, created_at, updated_at) values (?, ?, ?, ?, ?, ?)",
+    )
+      .bind(crypto.randomUUID(), u.id, addDays(today, 1), addDays(today, 30), now, now)
+      .run();
+    expect((await current(u.cookie)).cards).toMatchObject([
+      { earlierMinor: 300, bankBefore: { minor: 777, at: `${today} 09:30` }, paidBefore: null },
+    ]);
   });
 });

@@ -1,6 +1,7 @@
 import type { Minor } from "./amount";
 import { type CardBillEntry, type CardEntry, cardBalanceMinor, isCardBill } from "./card";
 import { addDays, type Day, daysBetween } from "./days";
+import type { SpendEntry } from "./spend";
 
 /**
  * What the bank said was left on a card (SAB-212), kept with the saved spend its message was about: the amount and
@@ -12,15 +13,13 @@ export interface BankLeft {
 }
 
 /** A spend as the check needs it. */
-export type CheckSpend = BankLeft & {
-  id: string;
-  spentOn: Day;
-  spentAt?: string | null;
-  amountMinor: Minor;
-  cardId?: string | null;
-  /** When it was entered; none while it is not sent yet. */
-  createdAt?: number;
-};
+export type CheckSpend = SpendEntry &
+  BankLeft & {
+    id: string;
+    spentAt?: string | null;
+    /** When it was entered; none while it is not sent yet. */
+    createdAt?: number;
+  };
 
 /** A card as the check needs it, with the newest of each from the cycles before this one. */
 export type CheckCard = Pick<CardEntry, "id" | "earlierMinor"> & {

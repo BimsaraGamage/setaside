@@ -1,4 +1,4 @@
-import type { CardSpent, CardTotal } from "./cards";
+import type { CardPaid, CardSpent } from "./cards";
 import type { commitment, cycle, dayChoice, income, recurringCommitment, settings, split } from "./db/schema";
 import type { PersonDebtRows } from "./people";
 import type { PlanRows } from "./plans";
@@ -27,7 +27,8 @@ const CUR = `with cur as (select id, created_at from cycle where user_id = ?1 or
 const LAST = `with last as (select id from cycle where user_id = ?1 order by started_on desc, created_at desc limit 1 offset 1)`;
 const CUR_ID = `(select id from cur)`;
 /** What a payment covers of its commitment: its amount in the same currency, else what it covers. */
-const COVERED = `sum(case when cp.currency = k.currency then cp.amount_minor else coalesce(cp.covers_minor, 0) end)`;
+const COVERS = `case when cp.currency = k.currency then cp.amount_minor else coalesce(cp.covers_minor, 0) end`;
+const COVERED = `sum(${COVERS})`;
 const PAYMENTS_OF = (kind: string) =>
   `from commitment_payment cp join commitment k on k.id = cp.commitment_id where cp.user_id = ?1 and k.user_id = ?1 and k.kind = '${kind}'`;
 
@@ -120,6 +121,7 @@ const SQL = {
     from income where user_id = ?1 and cycle_id = ${CUR_ID}`,
   spends: `${CUR} select id, spent_on as spentOn, spent_at as spentAt, currency, amount_minor as amountMinor, note, pot_id as potId,
       card_id as cardId, one_off as oneOff, place_id as placeId, to_finish as toFinish, split_id as splitId,
+      bank_left_minor as bankLeftMinor, bank_left_at as bankLeftAt,
       created_at as createdAt
     from spend where user_id = ?1 and cycle_id = ${CUR_ID} order by spent_on desc, spent_at desc, id desc`,
   // `recurring_id` keeps naming a template that was removed on Every cycle (SAB-144), so its Undo links it
@@ -175,9 +177,11 @@ const SQL = {
   // Cards with what they owed before this cycle (item 18): the rows of `cardLines`.
   cards: `select id, name, currency, archived, limit_minor as limitMinor from card where user_id = ?1 order by created_at, id`,
   cardsSpent: `${CUR} select card_id as cardId, sum(amount_minor) as total,
-      max(spent_on || ' ' || created_at) as lastSpend from spend
+      max(spent_on || ' ' || created_at) as lastSpend,
+      max(bank_left_at || char(9) || created_at || char(9) || bank_left_minor) as lastBankLeft from spend
     where user_id = ?1 and cycle_id <> ${CUR_ID} and card_id is not null group by card_id`,
-  cardsPaid: `${CUR} select k.card_id as cardId, ${COVERED} as total ${PAYMENTS_OF("card_bill")}
+  cardsPaid: `${CUR} select k.card_id as cardId, ${COVERED} as total,
+      max(cp.paid_on || char(9) || ${COVERS}) as lastPaid ${PAYMENTS_OF("card_bill")}
       and k.cycle_id <> ${CUR_ID} and k.card_id is not null
     group by k.card_id`,
   // Instalment plans (item 19): the rows of `planLines`.
@@ -276,6 +280,8 @@ export interface TodayRows {
     placeId: string | null;
     toFinish: Bit;
     splitId: string | null;
+    bankLeftMinor: number | null;
+    bankLeftAt: string | null;
     createdAt: number;
   };
   commitments: Omit<typeof commitment.$inferSelect, "userId" | "cycleId" | "createdAt" | "updatedAt">;
@@ -329,7 +335,7 @@ export interface TodayRows {
   };
   cards: { id: string; name: string; currency: string; archived: Bit; limitMinor: number | null };
   cardsSpent: CardSpent;
-  cardsPaid: CardTotal;
+  cardsPaid: CardPaid;
   plans: PlanRows["plans"][number];
   plansPaid: PlanRows["paid"][number];
   planExtras: Row<PlanRows["extras"][number], "paysOff">;
