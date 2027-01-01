@@ -87,13 +87,13 @@ h3 {
   font-weight: 700;
   margin: 0 0 0.25rem;
 }
-/* A long name goes to the next line, never past the edge. */
+/* A long name goes to the next line, never past the edge; only a word too long for a whole line is broken. */
 h1,
 h2,
 h3,
 p,
 .li > .grow {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 p {
   margin: 0 0 1rem;
@@ -184,7 +184,8 @@ p {
 .li {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.75rem;
   width: 100%;
   min-height: 3rem;
   padding: 0.5rem 0;
@@ -204,8 +205,19 @@ h3 + .li {
 .grow {
   flex: 1;
 }
-.li > .grow {
-  min-width: 0;
+/* Words beside an amount, a date or a button keep whole: at very large text, when the longest word does not fit
+   beside it, the rest of the row goes to the next line (SAB-217). `max-width` lets a word longer than the whole
+   row break. */
+:is(.li, .row) > .grow {
+  max-width: 100%;
+}
+/* A wide button before the main one folds its words before it takes a line of its own. */
+.row > .btn:not(.grow):has(~ .btn.grow) {
+  flex: 1000 1 min-content;
+  max-width: max-content;
+}
+:where(.li, .row, .env-row) > .grow ~ :where(:not(.grow, .switch, .btn)) {
+  margin-left: auto;
 }
 
 .bad {
@@ -213,6 +225,7 @@ h3 + .li {
 }
 .row {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
 }
 /* A choice group has no box of the browser's own (a card's box comes from .card), and may shrink to its card,
@@ -245,7 +258,7 @@ textarea {
 }
 .li select {
   min-height: 2.5rem;
-  max-width: 55%;
+  max-width: max(55%, min(100%, 7rem));
 }
 .first-use {
   padding-top: 3rem;
@@ -566,6 +579,12 @@ header.top {
   justify-content: space-between;
   gap: 0.5rem;
 }
+/* Very large text: the button goes under the name. */
+@container (max-width: 14rem) {
+  header.top {
+    flex-wrap: wrap;
+  }
+}
 a.btn.link.grow,
 .sheet a.btn.link {
   justify-content: center;
@@ -812,11 +831,12 @@ a.paper {
   border-radius: 0.25rem 0.25rem 0 0;
   background: #fffdf6;
   color: var(--ink);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
+/* The sides stop growing with the text, so the words keep the room. */
 .env.hero .env-note {
-  margin-inline: 1rem;
-  padding: 1.1rem 1.25rem calc(0.75rem + var(--dip));
+  margin-inline: min(1rem, 5vw);
+  padding: 1.1rem min(1.25rem, 6.25vw) calc(0.75rem + var(--dip));
 }
 .env-pocket {
   position: relative;
@@ -826,13 +846,14 @@ a.paper {
   border-radius: 0 0 0.625rem 0.625rem;
   background: var(--c);
   clip-path: polygon(0 0, 50% var(--dip), 100% 0, 100% 100%, 0 100%);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 /* A pile of envelopes, one over the edge of the next: a row each. */
 .env-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.75rem;
   width: 100%;
   min-height: 5rem;
@@ -847,8 +868,8 @@ a.paper {
   text-decoration: none;
 }
 .env-row > .grow {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 .env-row:last-child {
   min-height: 4.25rem;
@@ -912,6 +933,7 @@ a.paper {
 /* The link is the row but for its switch, up to the row's own edges. */
 .env-row > a.grow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   align-self: stretch;
   gap: 0.75rem;
@@ -923,7 +945,7 @@ a.paper {
   outline-offset: -5px;
 }
 .env-row > a > .grow {
-  min-width: 0;
+  max-width: 100%;
 }
 .env-row b {
   line-height: 1.25;
@@ -983,7 +1005,8 @@ a.paper {
 }
 .usual-pots {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Two side by side; one under the other at very large text. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(8rem, 40%)), 1fr));
   gap: 0.75rem;
 }
 /* One of them opened: its envelope, and what is in it on a slip under it. */
@@ -1056,7 +1079,8 @@ main.with-tabs .env.hero .big {
 /* Two envelopes side by side. */
 .pair {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Two side by side; one under the other at very large text. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(8rem, 40%)), 1fr));
   gap: 0.75rem;
 }
 /* The name is read after its amount ("Rs 560 left of Rs 15,000, Transport") but seen first. */
@@ -1114,7 +1138,7 @@ a.btn.link.wide {
   margin: 0.5rem 0 0;
 }
 .goal-front > .grow {
-  min-width: 0;
+  max-width: 100%;
 }
 .pc {
   flex: none;
@@ -1634,7 +1658,8 @@ p.li {
 }
 .step-pots {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Two side by side; one under the other at very large text. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(8rem, 40%)), 1fr));
   gap: 0.75rem;
 }
 .step-pots > .stack {

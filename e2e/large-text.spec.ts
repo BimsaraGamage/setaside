@@ -144,3 +144,62 @@ test('"Bank says" is whole at 200% text on a 320 px phone: Today, Money, the car
   await page.getByTestId("today-card").getByRole("link", { name: /Visa/ }).click();
   await whole("bank-check", "card");
 });
+
+/** Words drawn on more than one line, in the page's text. */
+const brokenWords = (page: Page) =>
+  page.evaluate(() => {
+    const broken: string[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+      if (node.parentElement?.closest("script, style, option")) continue;
+      for (const word of node.data.matchAll(/[^\s\u00a0]+/g)) {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const lines = [...range.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top));
+        if (new Set(lines).size > 1) broken.push(word[0]);
+      }
+    }
+    return broken;
+  });
+
+test("at 200% text on a 320 px screen words stay whole and the button or date goes under them", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await signInFreshToToday(page);
+  const today = new Date().toLocaleDateString("sv");
+  const bill = await page.request.post("/api/commitments", {
+    data: {
+      id: crypto.randomUUID(),
+      name: "House rent",
+      plannedMinor: 3_500_000,
+      dueOn: today,
+      recurringId: crypto.randomUUID(),
+    },
+  });
+  expect(bill.ok()).toBe(true);
+  await page.reload();
+  const name = page.getByRole("heading", { name: "Setaside" });
+  const button = page.getByRole("link", { name: "Salary arrived" });
+  await expect(button).toBeVisible();
+  const under = async () => {
+    const [a, b] = [await name.boundingBox(), await button.boundingBox()];
+    return b!.y >= a!.y + a!.height;
+  };
+  expect(await under(), "beside the name at normal size").toBe(false);
+
+  await textSize(page, 200);
+  expect(await under(), "under the name at 200%").toBe(true);
+  for (const hash of ["Today", "Plan", "EveryCycle", "Money", "Past", "Settings"]) {
+    await page.evaluate((h) => {
+      location.hash = h;
+    }, hash);
+    await expect(page.getByRole("heading").first()).toBeVisible();
+    if (hash === "Settings") await expect(page.getByLabel("Usual pay day")).toBeVisible();
+    if (hash === "EveryCycle") await expect(page.getByText("House rent")).toBeVisible();
+    await expect.poll(() => brokenWords(page), { message: `${hash}: broken words` }).toEqual([]);
+    expect(await sideways(page), `${hash}: sideways scroll`).toBe(0);
+    await shot(page, `words-${hash}`);
+  }
+});
