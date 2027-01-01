@@ -324,7 +324,7 @@ export function CardPage({
         <p className="error">Not done. A card with spends or bills can't be deleted: stop using it.</p>
       )}
 
-      <div className="row">
+      <div className="row wrap">
         <button
           type="button"
           className="btn grow"
