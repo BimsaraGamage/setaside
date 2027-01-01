@@ -247,3 +247,33 @@ test("set a card's limit, go over it, undo and take it off; free money never mov
   await main.getByRole("link", { name: "Today" }).click();
   await expect(page.getByTestId("free-money")).toHaveText("Rs 89,500");
 });
+
+// His problem was not finding the figure: it must not slide down as the day's spends grow.
+test("the card is on Today's first screen with four spends today", async ({ page }) => {
+  const main = page.getByRole("navigation", { name: "Main" });
+  await signInFreshToToday(page);
+  await main.getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: "+ Add a card" }).click();
+  await page.getByLabel("Name").fill("Visa");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Visa added");
+  await main.getByRole("link", { name: "Today" }).click();
+  const spends = page.getByRole("region", { name: "Today's spends" });
+  for (const [i, amount] of ["500", "120", "340", "75"].entries()) {
+    await page.getByRole("button", { name: "Add a spend" }).click();
+    await typeAmount(page, amount);
+    await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Save" }).click();
+    await expect(spends.getByRole("button")).toHaveCount(i + 1);
+  }
+  await page.reload();
+  await expect(spends.getByRole("button")).toHaveCount(4);
+
+  // All of it, down to the line with what is left, is above the tabs without scrolling.
+  expect(await page.evaluate("window.scrollY")).toBe(0);
+  const card = await page.getByTestId("today-card").boundingBox();
+  const tabs = await main.boundingBox();
+  const first = await spends.boundingBox();
+  if (!card || !tabs || !first) throw new Error("not drawn");
+  expect(card.y + card.height).toBeLessThanOrEqual(tabs.y);
+  expect(card.y + card.height).toBeLessThanOrEqual(first.y);
+});
