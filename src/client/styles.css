@@ -297,10 +297,11 @@ main.with-tabs p {
   display: grid;
   justify-items: center;
   gap: 0.15rem;
-  padding: 0.6rem 0.25rem 0.55rem;
+  padding: 0.6rem 0 0.55rem;
   color: var(--mute);
   text-decoration: none;
-  font-size: 0.78rem;
+  /* Grows with the phone's text size, but only as far as five words fit side by side (SAB-216). */
+  font-size: min(0.78rem, 4.5vw);
   font-weight: 600;
 }
 /* Line drawings: the tab bar's, and Back's arrow. */
@@ -413,6 +414,7 @@ main.with-tabs > * {
   transform: translateX(-50%);
   width: min(30rem, calc(100vw - 2rem));
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
   padding: 0.5rem 0.5rem 0.5rem 1rem;
@@ -531,9 +533,10 @@ a.btn.add {
   background: var(--chip);
   font-size: 0.85rem;
   font-weight: 600;
-  /* Always a one-line pill: never stretched or wrapped by its row. */
+  /* A one-line pill, never stretched or squeezed by its row; two lines only where a whole row is too narrow. */
   flex-shrink: 0;
-  white-space: nowrap;
+  width: max-content;
+  max-width: 100%;
 }
 .verdict.ok {
   background: var(--ok-soft);
@@ -567,7 +570,8 @@ a.btn.link.grow,
 .sheet a.btn.link {
   justify-content: center;
 }
-.row.wrap {
+.row.wrap,
+.row.may-wrap {
   flex-wrap: wrap;
 }
 /* Each choice keeps its words on one line and moves to the next line when there is no room. */
@@ -1070,7 +1074,7 @@ p + .pile {
 .env-pocket .verdict {
   padding: 0;
   background: none;
-  white-space: normal;
+  width: auto;
 }
 .env-row.plain {
   background: var(--card);
