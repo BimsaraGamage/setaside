@@ -172,7 +172,7 @@ export function Plan({ data, actions }: { data: Ready; actions: CycleActions }) 
       <PlanPots data={data} />
       <NextCycleCard data={data} />
       <ThisCycleCard data={data} today={today} actions={actions} />
-      <div className="row">
+      <div className="row may-wrap">
         <a className="btn link grow" href="#EveryCycle">
           Every cycle
         </a>
