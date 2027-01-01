@@ -23,13 +23,23 @@ export interface SignedIn {
   };
 }
 
+const makeDb = (d1: D1Database) => drizzle(d1, { schema });
+const dbs = new WeakMap<D1Database, ReturnType<typeof makeDb>>();
+
+/** Drizzle on a D1 binding, kept: making one works out every table's relations again (SAB-208). */
+export function dbOf(d1: D1Database): ReturnType<typeof makeDb> {
+  let db = dbs.get(d1);
+  if (!db) dbs.set(d1, (db = makeDb(d1)));
+  return db;
+}
+
 export const userCheck = createMiddleware<SignedIn>(async (c, next) => {
   const found = await getAuth(c.env, c.req.raw).api.getSession({ headers: c.req.raw.headers });
   if (!found) return c.json({ error: "signed_out" }, 401);
   const { id, name, email } = found.user;
   c.set("userId", id);
   c.set("user", { id, name, email });
-  c.set("db", drizzle(c.env.DB, { schema }));
+  c.set("db", dbOf(c.env.DB));
   c.set("mine", (table) => eq(table.userId, id));
   await next();
 });
