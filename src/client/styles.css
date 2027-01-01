@@ -1142,6 +1142,156 @@ a.btn.link.wide {
   display: none;
 }
 
+/* A credit card drawn as the card itself (SAB-211). White reads on its three colours, light and dark. */
+.plastic {
+  --card-dark: #17365c;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: space-between;
+  gap: 0.75rem;
+  min-height: 11.5rem;
+  padding: 1rem 1.1rem;
+  border-radius: 0.9rem;
+  background: #2f5f95;
+  box-shadow: 0 2px 6px rgb(42 23 48 / 0.35);
+  overflow: hidden;
+}
+.plastic,
+a.plastic {
+  color: #fff;
+  text-decoration: none;
+}
+.plastic.green {
+  --card-dark: #17402b;
+  background: #2f6b4a;
+}
+.plastic.plum {
+  --card-dark: #472552;
+  background: #75517f;
+}
+/* The chip goes under the name rather than squeeze it into bits of words. */
+.plastic > .row {
+  flex-wrap: wrap;
+}
+.plastic .grow {
+  flex-basis: 6rem;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.plastic .sum > b {
+  font-size: clamp(1.1rem, calc(165cqi / var(--chars)), 2.1rem);
+}
+.chip-gold {
+  flex: none;
+  width: 2.2rem;
+  height: 1.6rem;
+  border: 1px solid rgb(0 0 0 / 0.25);
+  border-radius: 0.3rem;
+  background: #f3c562;
+}
+/* Yellow is used, the dark rest is left; the words under it say it too. */
+.stripe {
+  height: 1rem;
+  margin: 0 -1.1rem;
+  background: var(--card-dark);
+}
+.stripe > span {
+  display: block;
+  height: 100%;
+  background: #f3c562;
+}
+.stripe.over {
+  border-block: 2px solid #fff;
+}
+.stripe.over > span {
+  background: #d3362b;
+}
+/* What is left and the limit: side by side, or under each other when they do not fit. */
+.plastic .ends {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+.ends b,
+.slot-front b {
+  font-size: 1.1rem;
+}
+.over-limit {
+  padding: 0.25rem 0.6rem;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #a82222;
+  font-weight: 750;
+}
+/* Not in use: only its outline, like an envelope put away. */
+.plastic.off {
+  min-height: 0;
+  border: 1.5px dashed var(--off);
+  background: var(--bg);
+  color: var(--off);
+  box-shadow: none;
+}
+.plastic.off .chip-gold {
+  border-color: var(--off);
+  background: none;
+}
+/* Today's card, standing in a pocket. */
+.slot > .plastic {
+  min-height: 9.5rem;
+  margin: 0 0.75rem;
+  padding-bottom: 1.75rem;
+  border-radius: 0.9rem 0.9rem 0 0;
+}
+.slot > .plastic:focus-visible {
+  outline-color: #fff;
+  outline-offset: -5px;
+}
+.slot-front {
+  --ink: var(--paper-ink);
+  --acc: #5b2a6b;
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  margin-top: -1rem;
+  padding: 1.25rem 0.875rem 0.4rem;
+  border-radius: 0 0 0.625rem 0.625rem;
+  background: var(--sun);
+  color: var(--ink);
+  clip-path: polygon(0 0, 50% 1rem, 100% 0, 100% 100%, 0 100%);
+}
+.slot-front > a {
+  display: flex;
+  align-items: center;
+  min-height: 3rem;
+  margin-left: auto;
+  color: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.slot-front > span {
+  margin: 0.6rem 0;
+}
+.slot-front > .btn {
+  min-height: 2.75rem;
+  margin: 0.25rem 0;
+}
+.slot-front :focus-visible {
+  outline-offset: -3px;
+}
+.under-card {
+  margin: 0;
+}
+.limit-form p {
+  margin: 0;
+  text-align: left;
+}
+
 /* Money and its pages (SAB-163). */
 /* The big amount on a hero's note: --chars is how long it is, so a long one gets smaller, not broken in two. */
 .sum {

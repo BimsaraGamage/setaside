@@ -558,6 +558,8 @@ export const card = sqliteTable(
     name: text("name").notNull(),
     currency: text("currency").notNull(),
     archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+    /** The card limit in its currency (SAB-211); null: none set. Only shown, no money rule reads it. */
+    limitMinor: integer("limit_minor"),
     ...appTimestamps,
   },
   (t) => [index("card_user_id_idx").on(t.userId)],

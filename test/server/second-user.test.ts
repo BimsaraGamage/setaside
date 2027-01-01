@@ -209,14 +209,14 @@ const probes: Record<string, Probe> = {
     },
   }),
   "DELETE /api/conversions/:id": (o) => ({ path: `/api/conversions/${firstRow(o, "conversion")}` }),
-  // Aimed at the first user's card: must not take it over, rename, stop or delete it.
+  // Aimed at the first user's card: must not take it over, rename, set its limit, stop or delete it.
   "POST /api/cards": (o) => ({
     path: "/api/cards",
     init: { body: JSON.stringify({ id: firstRow(o, "card"), name: "x" }) },
   }),
   "PATCH /api/cards/:id": (o) => ({
     path: `/api/cards/${firstRow(o, "card")}`,
-    init: { body: JSON.stringify({ name: "x", archived: true }) },
+    init: { body: JSON.stringify({ name: "x", archived: true, limitMinor: 1 }) },
   }),
   "DELETE /api/cards/:id": (o) => ({ path: `/api/cards/${firstRow(o, "card")}` }),
   // Aimed at the first user's place and its balance: must not take over, change, reorder, set or delete.

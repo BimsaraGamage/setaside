@@ -180,3 +180,70 @@ test("card spends after the bill show as not in a bill yet and can be added to i
   await main.getByRole("link", { name: "Today" }).click();
   await expect(nextUp).not.toContainText("not in a bill yet");
 });
+
+// SAB-211 (GitHub #174): an optional limit shows the credit left, and moves no money number.
+test("set a card's limit, go over it, undo and take it off; free money never moves", async ({ page }) => {
+  const main = page.getByRole("navigation", { name: "Main" });
+  await signInFreshToToday(page);
+  await expect(page.getByTestId("today-card")).toHaveCount(0);
+
+  await main.getByRole("link", { name: "Money" }).click();
+  await page.getByRole("link", { name: "+ Add a card" }).click();
+  await page.getByLabel("Name").fill("Visa");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Visa added");
+  await main.getByRole("link", { name: "Today" }).click();
+  await page.getByRole("button", { name: "Add a spend" }).click();
+  await typeAmount(page, "500");
+  const spend = page.getByRole("dialog", { name: "Add a spend" });
+  await spend.getByLabel("Card").check();
+  await spend.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Spend saved");
+  await expect(page.getByTestId("free-money")).toHaveText("Rs 89,500");
+
+  // From Today: the sheet says what the limit leaves before it is saved.
+  const card = page.getByTestId("today-card");
+  await expect(page.getByTestId("today-card-balance")).toHaveText("Rs 500");
+  await card.getByRole("button", { name: "Set the limit" }).click();
+  const sheet = page.getByRole("dialog", { name: "Card limit" });
+  await sheet.getByLabel("Limit (LKR)").fill("0");
+  await expect(sheet.getByRole("button", { name: "Save" })).toBeDisabled();
+  await sheet.getByLabel("Limit (LKR)").fill("2000");
+  await expect(sheet.getByTestId("limit-leaves")).toHaveText("You owe Rs 500, so Rs 1,500 is left to use.");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Visa limit Rs 2,000");
+  await expect(card).toContainText("Rs 1,500 left to use");
+  await expect(card.getByTestId("more-cards")).toHaveCount(0);
+  await expect(page.getByTestId("free-money")).toHaveText("Rs 89,500");
+
+  // The card opens its page; a lower limit is over, and Undo puts the old one back.
+  await card.getByRole("link", { name: /Visa/ }).click();
+  await expect(page.getByTestId("card-limit")).toHaveText("Rs 2,000");
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  await sheet.getByLabel("Limit (LKR)").fill("400");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByTestId("card-left-Visa")).toHaveText("Over the limit by Rs 100");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByTestId("card-left-Visa")).toHaveText("Rs 1,500 left to use");
+
+  // Empty takes it off.
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  await sheet.getByLabel("Limit (LKR)").fill("");
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("No limit on Visa");
+  await expect(page.getByRole("button", { name: "Set the limit" })).toBeVisible();
+
+  // A second card: one tap from Today to all of them.
+  await page.getByRole("link", { name: "← Back" }).click();
+  await main.getByRole("link", { name: "Money" }).click();
+  await expect(page.getByRole("link", { name: /Visa/ })).toContainText("No limit set");
+  await page.getByRole("link", { name: "+ Add another card" }).click();
+  await page.getByLabel("Name").fill("Amex");
+  await page.getByRole("button", { name: "Save" }).click();
+  await main.getByRole("link", { name: "Today" }).click();
+  await expect(card.getByRole("link", { name: /Visa/ })).toBeVisible();
+  await card.getByRole("link", { name: "+1 card" }).click();
+  await expect(page.getByTestId("card-balance-Amex")).toHaveText("Rs 0");
+  await main.getByRole("link", { name: "Today" }).click();
+  await expect(page.getByTestId("free-money")).toHaveText("Rs 89,500");
+});

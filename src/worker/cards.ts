@@ -14,6 +14,8 @@ const newCard = z.object({
   name,
   /** Either of the user's currencies (spec 8); none: the spending currency. Fixed once made. */
   currency: z.string().optional(),
+  /** The card limit (SAB-211); none from a phone that does not know limits yet. */
+  limitMinor: z.number().nullable().optional(),
 });
 
 const changeCard = z
@@ -21,6 +23,8 @@ const changeCard = z
     name,
     /** "Stop using this card", or use it again. */
     archived: z.boolean(),
+    /** The card limit; null takes it off. */
+    limitMinor: z.number().nullable(),
   })
   .partial();
 
@@ -33,12 +37,16 @@ export async function cardLines(c: { var: SignedIn["Variables"] }, cycleId: stri
   const { db, mine } = c.var;
   const cards = await db.query.card.findMany({
     where: mine(card),
-    columns: { id: true, name: true, currency: true, archived: true },
+    columns: { id: true, name: true, currency: true, archived: true, limitMinor: true },
     orderBy: [card.createdAt, card.id],
   });
   if (cards.length === 0) return [];
   const spent = await db
-    .select({ cardId: spend.cardId, total: sql<number>`sum(${spend.amountMinor})` })
+    .select({
+      cardId: spend.cardId,
+      total: sql<number>`sum(${spend.amountMinor})`,
+      lastSpend: sql<string>`max(${spend.spentOn} || ' ' || ${spend.createdAt})`,
+    })
     .from(spend)
     .where(and(mine(spend), ne(spend.cycleId, cycleId), sql`${spend.cardId} is not null`))
     .groupBy(spend.cardId);
@@ -64,19 +72,25 @@ export async function cardLines(c: { var: SignedIn["Variables"] }, cycleId: stri
 
 /** What one card spent or had paid before the cycle, per card. */
 export type CardTotal = { cardId: string | null; total: number };
+/** With its newest spend there, "<day> <when entered, ms>": which card is big on Today (`cardInHand`). */
+export type CardSpent = CardTotal & { lastSpend: string | null };
 
 /** Card lines from the cards and their totals before the cycle (also Today's one batch, `today-read.ts`). */
 export function cardLinesOf(
-  cards: { id: string; name: string; currency: string; archived: boolean }[],
-  spent: CardTotal[],
+  cards: { id: string; name: string; currency: string; archived: boolean; limitMinor: number | null }[],
+  spent: CardSpent[],
   paid: CardTotal[],
 ) {
   const sum = (rows: CardTotal[], id: string) => Number(rows.find((r) => r.cardId === id)?.total ?? 0);
-  return cards.map((k) => ({ ...k, earlierMinor: sum(spent, k.id) - sum(paid, k.id) }));
+  return cards.map((k) => ({
+    ...k,
+    earlierMinor: sum(spent, k.id) - sum(paid, k.id),
+    lastSpend: spent.find((r) => r.cardId === k.id)?.lastSpend ?? null,
+  }));
 }
 
 /**
- * Cards (backlog item 18, spec 9 and 10): add, rename, stop using, use again,
+ * Cards (backlog item 18, spec 9 and 10): add, rename, set the limit, stop using, use again,
  * and delete while nothing uses it. A card's balance is only ever worked out
  * (`cardLines` and the money rules); card bills are commitments (commitments.ts).
  */
@@ -109,7 +123,7 @@ export const cards = new Hono<SignedIn>()
     if (problems.length) return c.json({ error: "invalid" as const, problems }, 400);
     await db
       .update(card)
-      .set({ name: next.name, archived: next.archived })
+      .set({ name: next.name, archived: next.archived, limitMinor: next.limitMinor })
       .where(and(mine(card), eq(card.id, id)));
     return c.json({ ok: true as const });
   })

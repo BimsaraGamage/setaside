@@ -16,6 +16,8 @@ import {
   todayView,
   toFinishLabel,
 } from "../money";
+import { TodayCard } from "./CardLook";
+import type { CardActions } from "./Cards";
 import { dayLabel, entriesOf, inDaysLabel, potEntry, type Ready, type Spend, useToday } from "./data";
 import { canSend } from "./FreeMoney";
 import { TodayGoalsOver } from "./Goals";
@@ -150,6 +152,7 @@ export function Today({
   cycle: cycleActions,
   zone,
   reminders,
+  cards,
   staleSince = null,
   children,
 }: {
@@ -164,6 +167,7 @@ export function Today({
   cycle: CycleActions;
   zone: ZoneActions;
   reminders: ReminderActions;
+  cards: CardActions;
 }) {
   const { settings, cycle } = data;
   const today = useToday(settings.homeTimeZone);
@@ -303,6 +307,8 @@ export function Today({
           <PaymentRows made={paidToday} />
         </section>
       )}
+
+      <TodayCard data={data} actions={cards} />
 
       <section className="rows" aria-label="Free money">
         <BeforeGoalsLine data={data} />
