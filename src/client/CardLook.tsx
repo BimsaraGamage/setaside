@@ -1,7 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { cardCredit, cardInHand, formatMoney, isCardLimit, parseAmount } from "../money";
+import { cardCredit, cardInHand, dayLabel, formatMoney, isCardLimit, parseAmount } from "../money";
 import type { CardActions } from "./Cards";
-import { type Card, cardBalance, type Ready } from "./data";
+import { bankCheck, type Card, cardBalance, type Ready, useToday } from "./data";
 import { Money, Sum } from "./Paper";
 import { toText } from "./SpendSheet";
 
@@ -33,6 +33,109 @@ function Left({ data, card, words }: { data: Ready; card: Card; words: string })
       </b>{" "}
       {words}
     </span>
+  );
+}
+
+/** "Bank says Rs 3,200 less". */
+const bankSays = (card: Card, byMinor: number) => (
+  <>
+    Bank says <Money>{formatMoney(Math.abs(byMinor), card.currency)}</Money> {byMinor < 0 ? "less" : "more"}
+  </>
+);
+
+/** Today's and Money's few words (SAB-212): only when the bank's figure differs or is old. */
+function BankWords({ data, card }: { data: Ready; card: Card }) {
+  const today = useToday(data.settings.homeTimeZone);
+  const check = card.limitMinor ? bankCheck(data, card, today) : null;
+  if (check?.state !== "differs" && check?.state !== "old") return null;
+  return (
+    <span className="small bank-words" data-testid={`card-bank-${card.name}`}>
+      {check.state === "differs"
+        ? bankSays(card, check.byMinor)
+        : `Last checked with the bank ${dayLabel(check.on, false)}`}
+    </span>
+  );
+}
+
+/**
+ * The card's own page: what is left against the bank's figure (SAB-212). On a difference it only offers where to
+ * look: the spends, or the limit that makes both the same. With no limit set it offers the one it works out.
+ */
+export function BankCheck({
+  data,
+  card: k,
+  actions,
+  onSpends,
+}: {
+  data: Ready;
+  card: Card;
+  actions: CardActions;
+  onSpends: () => void;
+}) {
+  const today = useToday(data.settings.homeTimeZone);
+  const [limiting, setLimiting] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const check = bankCheck(data, k, today);
+  const sheet = limiting !== null && (
+    <LimitSheet data={data} card={k} actions={actions} start={limiting} onClose={() => setLimiting(null)} />
+  );
+  if (!check || (!k.limitMinor && check.state !== "offer")) return sheet || null;
+  const quiet = (words: string) => (
+    <p className="small mute under-card" data-testid="bank-check">
+      {words}
+    </p>
+  );
+  const day = "on" in check ? dayLabel(check.on, false) : "";
+  let body: ReactNode;
+  if (check.state === "never") body = quiet("Worked out from what you entered");
+  else if (check.state === "same") body = quiet(`Same as the bank, ${day}`);
+  else if (check.state === "old") body = quiet(`Last checked with the bank ${day}`);
+  else if (check.state === "offer") {
+    const use = async () => {
+      setBusy(true);
+      setFailed(!(await actions.setLimit(k, check.limitMinor)));
+      setBusy(false);
+    };
+    body = (
+      <section className="card stack" aria-label="Limit from the bank's message">
+        <p className="bank-says" data-testid="bank-check">
+          Looks like your limit is <Money>{formatMoney(check.limitMinor, k.currency)}</Money>.
+        </p>
+        <p className="tiny mute">What you owe and what the bank said was left on {day}, together.</p>
+        {failed && <p className="error">Not saved. Check the connection and try again.</p>}
+        <button type="button" className="btn wide" disabled={busy} onClick={use}>
+          Use it
+        </button>
+      </section>
+    );
+  } else {
+    const { limitMinor } = check;
+    body = (
+      <section className="card stack" aria-label="Checked with the bank">
+        <p className="bank-says" data-testid="bank-check">
+          <b>{bankSays(k, check.byMinor)}</b>
+        </p>
+        <p className="tiny mute">
+          From its message on {day}, with what you entered since.{" "}
+          {check.byMinor < 0 ? "A spend may be missing here." : "A spend may be in twice."}
+        </p>
+        <button type="button" className="btn wide" onClick={onSpends}>
+          Check the spends
+        </button>
+        {limitMinor !== null && (
+          <button type="button" className="btn wide" onClick={() => setLimiting(limitMinor)}>
+            The limit changed
+          </button>
+        )}
+      </section>
+    );
+  }
+  return (
+    <>
+      {body}
+      {sheet}
+    </>
   );
 }
 
@@ -84,6 +187,7 @@ export function CardFace({ data, card, href }: { data: Ready; card: Card; href?:
       <span>
         {href ? "of" : "Limit"} {limit}
       </span>
+      {href && <BankWords data={data} card={card} />}
     </>
   ) : (
     "No limit set"
@@ -123,27 +227,30 @@ export function TodayCard({ data, actions }: { data: Ready; actions: CardActions
             {over > 0 && `, ${others.length === 1 ? "" : `${over} `}over the limit`} ›
           </a>
         )}
+        <BankWords data={data} card={card} />
       </div>
       {setting && <LimitSheet data={data} card={card} actions={actions} onClose={() => setSetting(false)} />}
     </section>
   );
 }
 
-/** Set, change or take off a card's limit; says what it leaves before it is saved. */
+/** Set, change or take off a card's limit; says what it leaves before it is saved. `start`: filled in with this one. */
 export function LimitSheet({
   data,
   card: k,
   actions,
+  start = k.limitMinor,
   onClose,
 }: {
   data: Ready;
   card: Card;
   actions: CardActions;
+  start?: number | null;
   onClose: () => void;
 }) {
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => field.current?.focus(), []);
-  const [text, setText] = useState(k.limitMinor ? toText(k.limitMinor, k.currency) : "");
+  const [text, setText] = useState(start ? toText(start, k.currency) : "");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const money = (m: number) => formatMoney(m, k.currency);

@@ -248,7 +248,24 @@ export function SpendSheet({
 
   const save = () => {
     const spentAt = timePick === undefined ? timeIn(zone, Date.now()) : timePick;
-    const d = { spentOn, spentAt, amountMinor, note: draft.note, potId, cardId, placeId, oneOff, toFinish };
+    // The bank's figure is of the card its message named: it stays only with that card (SAB-212).
+    const from = editing ?? prefill;
+    const left =
+      cardId && from?.cardId === cardId && from.bankLeftAt
+        ? { bankLeftMinor: from.bankLeftMinor, bankLeftAt: from.bankLeftAt }
+        : {};
+    const d = {
+      spentOn,
+      spentAt,
+      amountMinor,
+      note: draft.note,
+      potId,
+      cardId,
+      placeId,
+      oneOff,
+      toFinish,
+      ...left,
+    };
     // The next spend starts on this place (a card spend leaves the choice as it was).
     if (cardId === null && placeChoices.length > 0 && !missed) rememberPlace(data.places, cur, placeId);
     return run(() =>

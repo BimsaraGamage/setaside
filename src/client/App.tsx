@@ -266,6 +266,8 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
         placeId: s.placeId,
         oneOff: false,
         toFinish: false,
+        bankLeftMinor: s.bankLeftMinor,
+        bankLeftAt: s.bankLeftAt,
       });
       await bank.reload();
     },

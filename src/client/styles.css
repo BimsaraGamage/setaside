@@ -1287,6 +1287,18 @@ a.plastic {
 .under-card {
   margin: 0;
 }
+/* A few quiet words about the bank's figure, on a line of their own (SAB-212). */
+.bank-words,
+.slot-front > .bank-words {
+  flex-basis: 100%;
+  margin: 0 0 0.6rem;
+}
+.ends > .bank-words {
+  margin: 0;
+}
+.bank-says {
+  margin: 0;
+}
 .limit-form p {
   margin: 0;
   text-align: left;

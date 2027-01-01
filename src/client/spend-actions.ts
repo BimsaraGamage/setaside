@@ -20,6 +20,7 @@ export const draftOf = (s: Spend): SpendDraft => ({
   placeId: s.placeId ?? null,
   oneOff: s.oneOff,
   toFinish: s.toFinish ?? false,
+  ...(s.bankLeftAt ? { bankLeftMinor: s.bankLeftMinor, bankLeftAt: s.bankLeftAt } : {}),
 });
 
 /** What the toast says after a new spend was put in the queue and sent (or not yet). */
