@@ -344,6 +344,8 @@ describe("a pasted card purchase (SAB-181)", () => {
         note: "Tea Hut Colombo",
         oneOff: false,
         unsure: [],
+        bankLeftMinor: 9_000_000,
+        bankLeftAt: "2026-12-27 14:15",
       },
     ]);
     expect(readToldBank(text, two)?.[0]).toMatchObject({
@@ -388,8 +390,16 @@ describe("several bank messages that each read alone (SAB-213)", () => {
     note: "Green Fuel Colombo",
     oneOff: false,
     unsure: [],
+    bankLeftMinor: 9_000_000,
+    bankLeftAt: "2027-01-01 14:10",
   };
-  const leaf = { ...fuel, amountMinor: 200_000, at: "15:20", note: "Leaf Market Colombo" };
+  const leaf = {
+    ...fuel,
+    amountMinor: 200_000,
+    at: "15:20",
+    note: "Leaf Market Colombo",
+    bankLeftAt: "2027-01-01 15:20",
+  };
   const RELOAD =
     "Yr A/C **1234 Debited  Rs. 1,250.00:[EZ/MOBITEL RELOAD-0110000000] on 31-12 10:20:00\nAs of available bal :Rs. 20,000.00 -0110000000";
   const CASH = "ATM withdrawal Rs 3,000.00 from Lotus Bank A/C ***01 on 31/12/2026 09:05";
@@ -409,7 +419,10 @@ describe("several bank messages that each read alone (SAB-213)", () => {
     const text = `${buy("GREEN FUEL", "1,000.00", "02:10 PM", "Visa credit card")}\n\n${buy("LEAF MARKET", "2,000.00", "03:20 PM", "Amex credit card")}`;
     expect(readToldBank(text, two)).toEqual([fuel, { ...leaf, cardId: "card-amex" }]);
     const again = FUEL.replace("02:10", "02:40");
-    expect(readToldBank(`${FUEL}\n\n${again}`, on1)).toEqual([fuel, { ...fuel, at: "14:40" }]);
+    expect(readToldBank(`${FUEL}\n\n${again}`, on1)).toEqual([
+      fuel,
+      { ...fuel, at: "14:40", bankLeftAt: "2027-01-01 14:40" },
+    ]);
   });
 
   it("a purchase, a reload with its balance line and a withdrawal together, in their order", () => {

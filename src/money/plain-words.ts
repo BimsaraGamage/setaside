@@ -83,6 +83,9 @@ export type Told =
       oneOff: boolean;
       /** The time of day, "HH:MM", when a bank message (SAB-123) or the words (SAB-204) say it; else the save time. */
       at?: string | null;
+      /** What the bank message says is left on the card, and when it was written (SAB-212). */
+      bankLeftMinor?: number | null;
+      bankLeftAt?: string | null;
     })
   | (Base & { kind: "payment"; commitmentId: string })
   | (Base & { kind: "income"; note: string | null })
