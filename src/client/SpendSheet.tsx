@@ -41,6 +41,43 @@ const showPicked = (line: HTMLElement | null) => {
     line.scrollLeft = picked.offsetLeft + picked.offsetWidth - line.clientWidth + 48;
 };
 
+/** One line that slides sideways: Free money or a pot. On the spend sheet, and on a card Tell it shows (SAB-215). */
+export function PotsLine({
+  pots,
+  potId,
+  onPick,
+  disabled,
+}: {
+  pots: { id: string; name: string }[];
+  potId: string | null;
+  onPick: (potId: string | null) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <fieldset className="pots-line" aria-label="Spend from" ref={showPicked} disabled={disabled}>
+      <button
+        type="button"
+        className="btn paper plum"
+        aria-pressed={potId === null}
+        onClick={() => onPick(null)}
+      >
+        Free money
+      </button>
+      {pots.map((p) => (
+        <button
+          key={p.id}
+          type="button"
+          className={`btn paper ${paperOf(p.name)}`}
+          aria-pressed={potId === p.id}
+          onClick={() => onPick(p.id)}
+        >
+          {p.name}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
 /** Minor units back to the text the number pad shows ("1850.5"). */
 export function toText(minor: number, currency: string): string {
   const digits = minorDigits(currency);
@@ -343,29 +380,7 @@ export function SpendSheet({
             </div>
           </Envelope>
 
-          {choices.length > 0 && (
-            <fieldset className="pots-line" aria-label="Spend from" ref={showPicked}>
-              <button
-                type="button"
-                className="btn paper plum"
-                aria-pressed={potId === null}
-                onClick={() => setPotId(null)}
-              >
-                Free money
-              </button>
-              {choices.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`btn paper ${paperOf(p.name)}`}
-                  aria-pressed={potId === p.id}
-                  onClick={() => setPotId(p.id)}
-                >
-                  {p.name}
-                </button>
-              ))}
-            </fieldset>
-          )}
+          {choices.length > 0 && <PotsLine pots={choices} potId={potId} onPick={setPotId} />}
 
           <label className="field">
             <span className="sr">Note</span>

@@ -26,7 +26,7 @@ import type { PeopleActions } from "./People";
 import type { PlaceActions } from "./Places";
 import type { PotActions } from "./pot-actions";
 import type { SavingsActions } from "./Savings";
-import { dayName, toText } from "./SpendSheet";
+import { dayName, PotsLine, toText } from "./SpendSheet";
 import { draftOf, type SpendActions, type SpendDraft } from "./spend-actions";
 import type { Toaster } from "./toast";
 import { trail } from "./trail";
@@ -144,7 +144,30 @@ export interface ToldItem {
   told: Told | null;
   /** The laptop's card. */
   card?: HelperCard;
+  /** A spend said with no pot, as it was read: its card offers the pots (SAB-215). */
+  read?: Told;
 }
+
+/** Pots tapped on cards, by the card's id; null is Free money. */
+export type PotPicks = Record<string, string | null>;
+
+/** The pots a spend can go to: in use, in its currency. */
+const potsFor = (e: Told, data: Ready) => data.pots.filter((p) => !p.archived && p.currency === e.currency);
+
+/** A spend said with no pot, in the pot tapped on its card; once it is in, in the one it was saved in. */
+export function withPot(item: ToldItem, picks: PotPicks, data: Ready): ToldItem {
+  const e = item.told;
+  if (e?.kind !== "spend" || e.potId) return item;
+  const saved = data.spends.find((s) => s.id === item.id);
+  const picked = saved ? saved.potId : picks[item.id];
+  if (picked === undefined) return { ...item, read: e };
+  // A pot stopped since the tap is no choice any more.
+  const potId = saved || potsFor(e, data).some((p) => p.id === picked) ? picked : null;
+  return { ...item, read: e, told: { ...e, potId, unsure: e.unsure.filter((f) => f !== "potId") } };
+}
+
+/** The card as it was read, without the pot tapped on it. */
+export const asRead = (item: ToldItem): ToldItem => (item.read ? { ...item, told: item.read } : item);
 
 export const itemOfCard = (card: HelperCard, names: CardNames): ToldItem => ({
   id: card.id,
@@ -551,7 +574,7 @@ const sameChange = (c: HelperCard | undefined, data: Ready) =>
 function changeNote(item: ToldItem, was: ToldItem | "new" | undefined, data: Ready, today: string) {
   if (!was) return null;
   if (was === "new") return "New";
-  const now = wordsOf(item, data, today);
+  const now = wordsOf(asRead(item), data, today);
   const old = wordsOf(was, data, today);
   const gone = [old.title, ...old.detail].filter((x) => ![now.title, ...now.detail].includes(x));
   return gone.length ? `Changed, was ${gone.join(", ")}` : "Changed";
@@ -570,6 +593,7 @@ export function ToldCards({
   onUndone,
   onSkip,
   onChange,
+  onPot,
   children,
 }: {
   data: Ready;
@@ -588,6 +612,8 @@ export function ToldCards({
   onSkip: (id: string, all: boolean) => void;
   /** Change tapped: with a page to go to, or null when a sheet opens instead. */
   onChange: (item: ToldItem, page: string) => void;
+  /** A pot, or null for Free money, tapped on a spend said with no pot. Nothing is saved yet. */
+  onPot: (id: string, potId: string | null) => void;
   /** Beside Save all: "Not right?" and Remove. */
   children?: React.ReactNode;
 }) {
@@ -667,6 +693,7 @@ export function ToldCards({
           const hasPage = !isChange(item) || item.card?.currency === data.settings.salaryCurrency;
           const note = changeNote(item, changed?.(item), data, today);
           const paper = e && "potId" in e ? (nameOf(data.pots, e.potId) ?? title) : title;
+          const pots = item.read && !isDone ? potsFor(item.read, data) : [];
           const skipAll = open.every((o) => o.id === item.id);
           const skip = (like || wasOpened(item.id)) && (
             <button
@@ -715,6 +742,14 @@ export function ToldCards({
                 <p className="small">
                   Is this the {formatMoney(counted, e.currency)} counted already as money not entered?
                 </p>
+              )}
+              {pots.length > 0 && e?.kind === "spend" && (
+                <PotsLine
+                  pots={pots}
+                  potId={e.potId}
+                  onPick={(potId) => onPot(item.id, potId)}
+                  disabled={busy}
+                />
               )}
               {isDone ? (
                 <p className="small">Saved</p>

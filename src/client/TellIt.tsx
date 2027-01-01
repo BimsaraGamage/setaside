@@ -9,11 +9,13 @@ import { loadMoves } from "./moves";
 import { Envelope } from "./Paper";
 import { dayName } from "./SpendSheet";
 import {
+  asRead,
   cardNamesOf,
   cardPage,
   isChange,
   itemOfCard,
   namesOf,
+  type PotPicks,
   type SpendPrefill,
   sendTellMiss,
   spendOfEdit,
@@ -21,6 +23,7 @@ import {
   type TellActions,
   ToldCards,
   type ToldItem,
+  withPot,
   wordsOf,
 } from "./ToldCards";
 import { STATUS_WORDS } from "./YourFeedback";
@@ -66,6 +69,8 @@ export interface TellKept {
   text: string;
   read: Read;
   saved: string[];
+  /** Pots tapped on the cards (SAB-215). */
+  picks: PotPicks;
   askId: string | null;
   /** The card whose form was opened. */
   item: ToldItem;
@@ -115,6 +120,8 @@ export function TellIt({
   const [text, setWords] = useState(() => kept?.text ?? (helper.on && !openAt ? helper.draft("") : ""));
   const [read, setRead] = useState<Read>(kept?.read ?? { state: "idle" });
   const [marked, setSaved] = useState<string[]>(kept?.saved ?? []);
+  const [picks, setPicks] = useState<PotPicks>(kept?.picks ?? {});
+  const onPot = (id: string, potId: string | null) => setPicks((p) => ({ ...p, [id]: potId }));
   const [askId, setAskId] = useState(kept ? kept.askId : (openAt ?? null));
   const entered = kept?.entered ?? [];
   const saved = [...marked, ...entered.filter((x) => x.still(data)).map((x) => x.id)];
@@ -208,7 +215,8 @@ export function TellIt({
   /** Change: the entry's own form, filled in where the form can take it. */
   const change = (item: ToldItem, page: string, of?: HelperAsk) => {
     const e = item.told;
-    const what = `read it wrong, Change tapped (read as: ${wordsOf(item, data, today).title})`;
+    // What was read, not the pot tapped on the card since.
+    const what = `read it wrong, Change tapped (read as: ${wordsOf(asRead(item), data, today).title})`;
     // The laptop's reading is filed once an ask: the ask's own id. Dollars changed are read right: only their page saves them.
     if (of && !isChange(item)) void sendTellMiss(of.text, what, of.id);
     else if (!of) {
@@ -219,7 +227,7 @@ export function TellIt({
     // The other cards wait here while the form is open; one card alone is done with.
     const keep: TellKept | undefined =
       ids.length > 1
-        ? { text, read, saved: marked, askId, item, ids, entered, unsure, reported: reported.current }
+        ? { text, read, saved: marked, picks, askId, item, ids, entered, unsure, reported: reported.current }
         : undefined;
     // Saved under the card's own id, so the card and its form never make two spends.
     if (e?.kind === "spend")
@@ -270,7 +278,7 @@ export function TellIt({
   let shown: ReactNode;
   if (ask) {
     const names = cardNamesOf(data);
-    const items = ask.cards.map((c) => itemOfCard(c, names));
+    const items = ask.cards.map((c) => withPot(itemOfCard(c, names), picks, data));
     const isSaved = (id: string) => helper.isSaved(ask.id, id);
     const waiting = isWaiting(ask);
     const stop = ask.state === "waiting" ? helper.stop : null;
@@ -494,6 +502,7 @@ export function TellIt({
               if (all) onClose();
             }}
             onChange={(item, page) => change(item, page, ask)}
+            onPot={onPot}
           >
             {notRight}
             {removeBtn}
@@ -510,6 +519,7 @@ export function TellIt({
     );
   } else {
     const done = read.state !== "idle";
+    const items = read.state === "cards" ? read.items.map((i) => withPot(i, picks, data)) : [];
     shown = (
       <>
         <Envelope
@@ -566,7 +576,7 @@ export function TellIt({
               canRead={helper.on}
               onRead={(words) =>
                 read.state === "cards"
-                  ? askLaptop(text.trim(), { items: read.items, words })
+                  ? askLaptop(text.trim(), { items, words })
                   : askLaptop(`${text.trim()}\n${words}`)
               }
               onFeedback={(words) => sendTellMiss(text, words)}
@@ -609,7 +619,7 @@ export function TellIt({
               <ToldCards
                 data={data}
                 today={today}
-                items={read.items}
+                items={items}
                 isSaved={(id) => saved.includes(id)}
                 wasOpened={(id) => unsure.includes(id)}
                 actions={actions}
@@ -626,6 +636,7 @@ export function TellIt({
                   if (all) onClose();
                 }}
                 onChange={(item, page) => change(item, page)}
+                onPot={onPot}
               >
                 {notRight}
               </ToldCards>
