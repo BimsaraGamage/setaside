@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.103](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.102...setaside-v0.1.103) (2027-01-01)
+
+
+### Features
+
+* **cards:** check what is left on a card with the bank's message ([#347](https://github.com/BimsaraGamage/setaside/issues/347)) ([c12d3c3](https://github.com/BimsaraGamage/setaside/commit/c12d3c30ad12c64c35c4230d95a0f689d13b1806))
+
 ## [0.1.102](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.101...setaside-v0.1.102) (2027-01-01)
 
 
