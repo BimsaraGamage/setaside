@@ -43,6 +43,7 @@ Working terms from charting (2026-11-10), sharpened by tickets 04, 11, 08 and 10
 - **Card balance**: what is owed on one credit card: card spends add to it, card payments take it down. Its money is held, not part of free money or the leftover.
 - **Card limit**: the most the bank lets one credit card owe, as the user typed it. Optional.
 - **Credit left**: the card limit less the card balance: what the bank would still lend on that card. Never free money. Avoid: available money, card balance.
+- **Bank's figure**: what the bank's message said was left on a card, with its day and time. Only compared with credit left; changes nothing by itself. Avoid: balance.
 - **Place**: somewhere the user's money sits: a bank account or cash in hand, in one currency. Its balance is what the user last typed (Set balance), moved by the entries saved since that name it (money paid from it, money that landed in it, Move money). For spending or Kept aside. Avoid: account (that is the person's sign-in account), wallet.
 - **To find** (also: the gap): how much less the places of a currency hold than the app counts there. Mostly spends not entered; the part past free money is savings. Not the same as **short**: more set aside than there is, with nothing missing. Avoid: missing, difference.
 - **Can spend** (of a place): the part of a place's balance that is free money; free money is shared out to For spending places first.

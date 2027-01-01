@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  type CardCheck,
   type CommitmentState,
   cardBalanceMinor,
+  cardCheck,
   currentZoneName,
   currentZoneNames,
   type DayChoiceEntry,
@@ -156,6 +158,9 @@ export interface Card {
   limitMinor?: number | null;
   /** The newest spend of ended cycles, "<day> <when entered, ms>": which card is big on Today. */
   lastSpend?: string | null;
+  /** The newest bank figure and bill payment of ended cycles (SAB-212); missing on a copy saved before them. */
+  bankBefore?: { minor: number; at: string } | null;
+  paidBefore?: { minor: number; on: string } | null;
 }
 
 /** An instalment plan (item 19, spec 9) with what is paid so far, all cycles. */
@@ -398,6 +403,9 @@ export interface Spend {
   toFinish?: boolean;
   /** The split bill it is my share of (SAB-91). */
   splitId?: string | null;
+  /** What the bank's message said was left on the card, and when (SAB-212). */
+  bankLeftMinor?: number | null;
+  bankLeftAt?: string | null;
   /** When it was entered (ms since 1970); none while it is not sent yet. */
   createdAt?: number;
   /** Made on this phone and not sent yet (item 24). */
@@ -413,6 +421,19 @@ export type Ready = Current & {
 /** A card's balance now (spec 9): what it owed before this cycle, plus this cycle's card spends, less its bills' payments. */
 export function cardBalance(data: Pick<Ready, "spends" | "commitments">, card: Card): number {
   return cardBalanceMinor(card, data.spends, data.commitments);
+}
+
+/**
+ * A card in use against the bank's figure (SAB-212); null on a copy saved before this, which can't tell.
+ * It changes no figure.
+ */
+export function bankCheck(
+  data: Pick<Ready, "spends" | "commitments" | "cycle">,
+  card: Card,
+  today: string,
+): CardCheck | null {
+  if (card.archived || card.bankBefore === undefined) return null;
+  return cardCheck(card, data.spends, data.commitments, { today, cycleStartedOn: data.cycle.startedOn });
 }
 
 /** The verdict chip's words (spec 7): "On track", "Runs out on Tue 24 Nov", "Used up", "Over by Rs 1,000". */

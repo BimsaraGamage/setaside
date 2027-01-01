@@ -73,20 +73,34 @@ export async function cardLines(c: { var: SignedIn["Variables"] }, cycleId: stri
 /** What one card spent or had paid before the cycle, per card. */
 export type CardTotal = { cardId: string | null; total: number };
 /** With its newest spend there, "<day> <when entered, ms>": which card is big on Today (`cardInHand`). */
-export type CardSpent = CardTotal & { lastSpend: string | null };
+export type CardSpent = CardTotal & {
+  lastSpend: string | null;
+  /** Its newest bank figure there (SAB-212): "<when>\t<entered, ms>\t<minor>". A day with no time sorts before one with. */
+  lastBankLeft?: string | null;
+};
+/** With its newest bill payment there: "<day>\t<minor>". */
+export type CardPaid = CardTotal & { lastPaid?: string | null };
 
 /** Card lines from the cards and their totals before the cycle (also Today's one batch, `today-read.ts`). */
 export function cardLinesOf(
   cards: { id: string; name: string; currency: string; archived: boolean; limitMinor: number | null }[],
   spent: CardSpent[],
-  paid: CardTotal[],
+  paid: CardPaid[],
 ) {
   const sum = (rows: CardTotal[], id: string) => Number(rows.find((r) => r.cardId === id)?.total ?? 0);
-  return cards.map((k) => ({
-    ...k,
-    earlierMinor: sum(spent, k.id) - sum(paid, k.id),
-    lastSpend: spent.find((r) => r.cardId === k.id)?.lastSpend ?? null,
-  }));
+  return cards.map((k) => {
+    const before = spent.find((r) => r.cardId === k.id);
+    const [at, , left] = before?.lastBankLeft?.split("\t") ?? [];
+    const [on, covered] = paid.find((r) => r.cardId === k.id)?.lastPaid?.split("\t") ?? [];
+    return {
+      ...k,
+      earlierMinor: sum(spent, k.id) - sum(paid, k.id),
+      lastSpend: before?.lastSpend ?? null,
+      // For the check with the bank's figure (`cardCheck`).
+      bankBefore: at ? { minor: Number(left), at } : null,
+      paidBefore: on ? { minor: Number(covered), on } : null,
+    };
+  });
 }
 
 /**

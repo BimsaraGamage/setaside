@@ -26,6 +26,9 @@ export interface SpendDraft {
   oneOff: boolean;
   /** A spend to finish (SAB-76); none (a draft queued before it) means finished. */
   toFinish?: boolean;
+  /** What the bank's message said was left on the card, and when (SAB-212). */
+  bankLeftMinor?: number | null;
+  bankLeftAt?: string | null;
 }
 
 export interface PaymentDraft {

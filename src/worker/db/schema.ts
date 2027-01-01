@@ -223,6 +223,10 @@ export const spend = sqliteTable(
     toFinish: integer("to_finish", { mode: "boolean" }).notNull().default(false),
     /** My share of a split bill (SAB-91): its entries share this id (`person_debt.split_id`). */
     splitId: text("split_id"),
+    /** What the bank's message said was left on its card (SAB-212): only checked against, in no figure. */
+    bankLeftMinor: integer("bank_left_minor"),
+    /** When that message was written: "YYYY-MM-DD HH:MM", or only the day. */
+    bankLeftAt: text("bank_left_at"),
     ...appTimestamps,
   },
   (t) => [
@@ -999,6 +1003,9 @@ export const dayEvent = sqliteTable(
     note: text("note"),
     placeId: text("place_id"),
     cardId: text("card_id"),
+    /** As on the spend Add makes (SAB-212); emptied when he skips the message. */
+    bankLeftMinor: integer("bank_left_minor"),
+    bankLeftAt: text("bank_left_at"),
     ...appTimestamps,
   },
   (t) => [

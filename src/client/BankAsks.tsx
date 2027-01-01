@@ -22,6 +22,8 @@ export function askPrefill(ask: BankAsk): SpendPrefill {
     note: s.note ?? undefined,
     placeId: s.placeId ?? undefined,
     cardId: s.cardId ?? undefined,
+    bankLeftMinor: s.bankLeftMinor,
+    bankLeftAt: s.bankLeftAt,
     // A message in another currency (not the spending one): he types the amount the sheet counts in.
     amountText: ask.canAdd ? toText(s.amountMinor, ask.currency) : undefined,
   };

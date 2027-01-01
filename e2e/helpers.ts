@@ -94,3 +94,23 @@ export async function addPlaces(page: Page, places: [name: string, holds: string
   await page.getByRole("link", { name: "← Back" }).click();
   await main.getByRole("link", { name: "Today" }).click();
 }
+
+/** What Android does on Share › Setaside: a form POST of the text to the share target, as a page load. */
+export async function shareFromPhone(page: Page, text: string) {
+  // e2e is type-checked without the DOM types, so the page part is plain script text.
+  await page.evaluate(`(() => {
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = "/api/share";
+    form.enctype = "application/x-www-form-urlencoded";
+    for (const [name, value] of [["title", ""], ["text", ${JSON.stringify(text)}]]) {
+      const input = document.createElement("input");
+      input.type = "hidden";
+      input.name = name;
+      input.value = value;
+      form.append(input);
+    }
+    document.body.append(form);
+    form.submit();
+  })()`);
+}

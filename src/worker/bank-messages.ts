@@ -91,6 +91,9 @@ export interface BankAsk {
     note: string | null;
     placeId: string | null;
     cardId: string | null;
+    /** What the bank says is left on that card, and when (SAB-212). */
+    bankLeftMinor: number | null;
+    bankLeftAt: string | null;
   };
   /** False when it can't be added as it is (not in the spending currency): Change fills it in. */
   canAdd: boolean;
@@ -149,6 +152,8 @@ interface Incoming {
   text: string;
   from: string;
   at: number;
+  /** Shared in the app: `at` is when he shared it, not when it came. */
+  shared?: boolean;
 }
 
 type Taken =
@@ -177,17 +182,19 @@ async function takeMessage(d1: D1Database, userId: string, sms: Incoming): Promi
   if (had) return { saved: false, why: "already", eventId: had.id };
   const places = (placesR?.results ?? []) as unknown as Names[];
   const cards = (cardsR?.results ?? []) as unknown as Names[];
-  const read = readBankMessage(sms.text, sender, {
-    spendingCurrency: settings.spendingCurrency,
-    places,
-    cards,
-  });
-  if (!read) return { saved: false, why: "not_a_spend" };
-
-  const reading = withLastAnswer(read, lastR?.results[0] as LastAnswer | undefined, places, cards);
   const when = Number.isFinite(sms.at) && sms.at > 0 ? sms.at : Date.now();
   const day = todayIn(settings.homeTimeZone, when);
   const time = timeIn(settings.homeTimeZone, when);
+  const read = readBankMessage(
+    sms.text,
+    sender,
+    { spendingCurrency: settings.spendingCurrency, places, cards },
+    // A shared message came at some earlier moment: its own words tell when, or nothing does.
+    { today: day, stamp: sms.shared ? null : `${day} ${time}` },
+  );
+  if (!read) return { saved: false, why: "not_a_spend" };
+
+  const reading = withLastAnswer(read, lastR?.results[0] as LastAnswer | undefined, places, cards);
   const [eventsR, entriesR] = await d1.batch([
     d1.prepare(EVENTS_OF).bind(userId, day),
     d1.prepare(ENTRIES_OF).bind(userId, day),
@@ -210,12 +217,15 @@ async function takeMessage(d1: D1Database, userId: string, sms: Incoming): Promi
   );
   const recorded = check.rows.some((r) => r.eventId === eventId && r.state !== "missing");
   const spendId = await spendIdOf(ref, userId);
+  // Kept only to go with the spend Add makes; one that is in already gets none.
+  const bankLeftMinor = recorded ? null : (reading.bankLeftMinor ?? null);
+  const bankLeftAt = recorded ? null : (reading.bankLeftAt ?? null);
   const now = Date.now();
   await d1
     .prepare(
       `insert into day_event (id, user_id, ref, kind, day, at, title, amount_minor, currency, sender, asks,
-        spend_id, note, place_id, card_id, created_at, updated_at)
-      values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16)
+        spend_id, note, place_id, card_id, created_at, updated_at, bank_left_minor, bank_left_at)
+      values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16, ?17, ?18)
       on conflict (user_id, ref) do nothing`,
     )
     .bind(
@@ -235,6 +245,8 @@ async function takeMessage(d1: D1Database, userId: string, sms: Incoming): Promi
       reading.placeId,
       reading.cardId,
       now,
+      bankLeftMinor,
+      bankLeftAt,
     )
     .run();
   if (recorded) return { saved: true, ask: null };
@@ -251,6 +263,8 @@ async function takeMessage(d1: D1Database, userId: string, sms: Incoming): Promi
       note: reading.shop,
       placeId: reading.placeId,
       cardId: reading.cardId,
+      bankLeftMinor,
+      bankLeftAt,
       spendingCurrency: settings.spendingCurrency,
     }),
   };
@@ -295,6 +309,7 @@ export const bankShare = new Hono<SignedIn>().post(
     const taken = await takeMessage(d1, userId, {
       text: c.req.valid("json").text,
       from: SHARED_SENDER,
+      shared: true,
       at: Date.now(),
     });
     if (!taken.saved) {
@@ -341,6 +356,8 @@ interface AskRow {
   note: string | null;
   placeId: string | null;
   cardId: string | null;
+  bankLeftMinor: number | null;
+  bankLeftAt: string | null;
   spendingCurrency: string;
 }
 
@@ -360,6 +377,8 @@ function askOf(r: AskRow): BankAsk {
       note: r.note,
       placeId: r.placeId,
       cardId: r.cardId,
+      bankLeftMinor: r.bankLeftMinor,
+      bankLeftAt: r.bankLeftAt,
     },
     canAdd: r.currency === r.spendingCurrency,
   };
@@ -368,6 +387,7 @@ function askOf(r: AskRow): BankAsk {
 /** Open messages to add: asked, not skipped or marked, and no spend from Add yet. */
 const OPEN_ASKS = `select e.id, e.day, e.at, e.title, e.amount_minor as amountMinor, e.currency,
     e.spend_id as spendId, e.note, e.place_id as placeId, e.card_id as cardId,
+    e.bank_left_minor as bankLeftMinor, e.bank_left_at as bankLeftAt,
     (select spending_currency from settings where user_id = ?1) as spendingCurrency
   from day_event e
   where e.user_id = ?1 and e.asks = 1 and e.mark is null

@@ -1,31 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { keepForOffline, signInFreshToToday } from "./helpers";
+import { keepForOffline, shareFromPhone, signInFreshToToday } from "./helpers";
 
 // Journey: Share › Setaside (SAB-118). On the phone, a bank SMS shared into the installed app lands on
 // the manifest's share target; the service worker keeps the text for a moment and opens the app, which
 // reads it and opens the spend sheet filled in. Made-up shops and amounts only.
 
 test.use({ serviceWorkers: "allow" });
-
-/** What Android does on Share › Setaside: a form POST of the text to the share target, as a page load. */
-async function shareFromPhone(page: import("@playwright/test").Page, text: string) {
-  // e2e is type-checked without the DOM types, so the page part is plain script text.
-  await page.evaluate(`(() => {
-    const form = document.createElement("form");
-    form.method = "POST";
-    form.action = "/api/share";
-    form.enctype = "application/x-www-form-urlencoded";
-    for (const [name, value] of [["title", ""], ["text", ${JSON.stringify(text)}]]) {
-      const input = document.createElement("input");
-      input.type = "hidden";
-      input.name = name;
-      input.value = value;
-      form.append(input);
-    }
-    document.body.append(form);
-    form.submit();
-  })()`);
-}
 
 test("share a bank SMS: the spend sheet opens filled in; shared again it says so", async ({ page }) => {
   const manifest = await (await page.request.get("/manifest.webmanifest")).json();

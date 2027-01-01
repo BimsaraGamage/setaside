@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   CARD_NAME_MAX,
   cardBillFillMinor,
@@ -8,7 +8,7 @@ import {
   stillToPayMinor,
 } from "../money";
 import { api } from "./api";
-import { CardFace, LimitSheet } from "./CardLook";
+import { BankCheck, CardFace, LimitSheet } from "./CardLook";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
 import { clearCardBillDraft, readCardBillDraft, saveCardBillDraft } from "./card-bill-draft";
 import type { CommitmentActions } from "./commitment-actions";
@@ -141,6 +141,7 @@ export function CardPage({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [limiting, setLimiting] = useState(false);
+  const spendsHead = useRef<HTMLHeadingElement>(null);
   const problems = checkCard({ name, currency: cur }, currencyContext(data));
 
   async function run(job: () => Promise<boolean>, leave = false) {
@@ -221,6 +222,16 @@ export function CardPage({
           " On the stripe, yellow is used and the rest is left. What is left is the bank's money, never free money."}
       </p>
 
+      <BankCheck
+        data={data}
+        card={k}
+        actions={actions}
+        onSpends={() => {
+          spendsHead.current?.focus({ preventScroll: true });
+          spendsHead.current?.scrollIntoView({ block: "start" });
+        }}
+      />
+
       {k.limitMinor ? (
         <section className="card" aria-label="Limit">
           <div className="li wrap">
@@ -264,7 +275,9 @@ export function CardPage({
       </section>
 
       <section className="card" aria-labelledby="card-spends-h">
-        <h3 id="card-spends-h">Card spends this cycle</h3>
+        <h3 id="card-spends-h" ref={spendsHead} tabIndex={-1}>
+          Card spends this cycle
+        </h3>
         {spends.length === 0 && <p className="tiny mute">None yet.</p>}
         {spends.map((s) => (
           <SpendRow
@@ -311,7 +324,7 @@ export function CardPage({
         <p className="error">Not done. A card with spends or bills can't be deleted: stop using it.</p>
       )}
 
-      <div className="row">
+      <div className="row wrap">
         <button
           type="button"
           className="btn grow"

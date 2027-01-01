@@ -6,6 +6,7 @@
 export * from "./amount";
 export * from "./bank-message";
 export * from "./card";
+export * from "./card-check";
 export * from "./commitment";
 export * from "./conversion";
 export * from "./cycle";

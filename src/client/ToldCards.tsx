@@ -56,7 +56,10 @@ export async function sendTellMiss(text: string, what: string, id = newId()): Pr
 
 /** What a spend card's Change opens: the spend sheet with the entry filled in. */
 export type SpendPrefill = Partial<
-  Pick<SpendDraft, "spentOn" | "note" | "potId" | "cardId" | "placeId" | "oneOff">
+  Pick<
+    SpendDraft,
+    "spentOn" | "note" | "potId" | "cardId" | "placeId" | "oneOff" | "bankLeftMinor" | "bankLeftAt"
+  >
 > & {
   /** The amount as typed (the form reads it in the spend's currency). */
   amountText?: string;
@@ -244,6 +247,8 @@ async function saveTold(
         placeId,
         oneOff: e.oneOff,
         toFinish: e.amountMinor === null,
+        bankLeftMinor: e.bankLeftMinor,
+        bankLeftAt: e.bankLeftAt,
       });
     }
     case "payment": {
@@ -389,6 +394,8 @@ export const spendPrefill = (
   cardId: e.cardId,
   placeId: e.placeId ?? undefined,
   oneOff: e.oneOff,
+  bankLeftMinor: e.bankLeftMinor,
+  bankLeftAt: e.bankLeftAt,
 });
 
 const unsure = (e: Told, field: string) => (e.unsure.includes(field) ? " ?" : "");

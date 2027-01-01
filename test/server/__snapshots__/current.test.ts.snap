@@ -5,30 +5,39 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
   "cards": [
     {
       "archived": false,
+      "bankBefore": null,
       "currency": "LKR",
       "earlierMinor": 119000,
       "id": "full-card-visa",
       "lastSpend": "2026-10-26 1790000000000",
       "limitMinor": null,
       "name": "Visa",
+      "paidBefore": {
+        "minor": 30000,
+        "on": "2026-11-16",
+      },
     },
     {
       "archived": true,
+      "bankBefore": null,
       "currency": "USD",
       "earlierMinor": 0,
       "id": "full-card-amex",
       "lastSpend": null,
       "limitMinor": null,
       "name": "Amex",
+      "paidBefore": null,
     },
     {
       "archived": false,
+      "bankBefore": null,
       "currency": "LKR",
       "earlierMinor": 0,
       "id": "full-card-none",
       "lastSpend": null,
       "limitMinor": null,
       "name": "Unused",
+      "paidBefore": null,
     },
   ],
   "commitments": [
@@ -914,6 +923,8 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
   "spends": [
     {
       "amountMinor": 64000,
+      "bankLeftAt": null,
+      "bankLeftMinor": null,
       "cardId": "full-card-amex",
       "createdAt": 1790000000000,
       "currency": "LKR",
@@ -929,6 +940,8 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
     },
     {
       "amountMinor": 2000,
+      "bankLeftAt": null,
+      "bankLeftMinor": null,
       "cardId": null,
       "createdAt": 1790000000000,
       "currency": "USD",
@@ -944,6 +957,8 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
     },
     {
       "amountMinor": 75000,
+      "bankLeftAt": null,
+      "bankLeftMinor": null,
       "cardId": null,
       "createdAt": 1790000000000,
       "currency": "LKR",
@@ -959,6 +974,8 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
     },
     {
       "amountMinor": 50000,
+      "bankLeftAt": null,
+      "bankLeftMinor": null,
       "cardId": "full-card-visa",
       "createdAt": 1790000000000,
       "currency": "LKR",
@@ -974,6 +991,8 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
     },
     {
       "amountMinor": 185000,
+      "bankLeftAt": null,
+      "bankLeftMinor": null,
       "cardId": null,
       "createdAt": 1790000000000,
       "currency": "LKR",

@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import * as z from "zod";
-import { checkSpend, moveIntoCycle } from "../money";
+import { type BankLeft, checkSpend, isBankLeft, moveIntoCycle } from "../money";
 import { spend } from "./db/schema";
 import { json } from "./json";
 import { bool } from "./today-read";
@@ -25,6 +25,18 @@ const placeId = z.uuid().nullish();
 /** Time of day, "HH:MM" in the home time zone (SAB-109); `checkSpend` checks its shape. */
 const spentAt = z.string().nullish();
 
+/** What the bank's message said was left on the card (SAB-212). A wrong one is dropped, never the spend. */
+const bankLeft = {
+  bankLeftMinor: z.number().nullish().catch(null),
+  bankLeftAt: z.string().nullish().catch(null),
+};
+const NO_BANK_LEFT = { bankLeftMinor: null, bankLeftAt: null };
+/** The bank figure to keep with a spend: only a fit one, only on a card. */
+function bankLeftOf(b: BankLeft, cardId: string | null) {
+  const { bankLeftMinor = null, bankLeftAt = null } = b;
+  return cardId && isBankLeft(bankLeftMinor, bankLeftAt) ? { bankLeftMinor, bankLeftAt } : NO_BANK_LEFT;
+}
+
 const newSpend = z.object({
   id: z.uuid(),
   spentOn: z.string(),
@@ -40,6 +52,7 @@ const newSpend = z.object({
   toFinish: z.boolean().optional(),
   /** Sent from the phone's unsent queue (item 24): a spend from an ended cycle moves into this one. */
   queued: z.boolean().optional(),
+  ...bankLeft,
 });
 
 const changeSpend = z
@@ -53,6 +66,7 @@ const changeSpend = z
     placeId,
     oneOff: z.boolean(),
     toFinish: z.boolean(),
+    ...bankLeft,
   })
   .partial();
 
@@ -74,7 +88,8 @@ const HOLDERS_OF_SPEND = (table: "pot" | "card" | "place") =>
 
 /** The signed-in user's spend with this id. */
 const SPEND = `select id, cycle_id as cycleId, spent_on as spentOn, spent_at as spentAt, amount_minor as amountMinor,
-    currency, note, pot_id as potId, card_id as cardId, one_off as oneOff, place_id as placeId, to_finish as toFinish
+    currency, note, pot_id as potId, card_id as cardId, one_off as oneOff, place_id as placeId, to_finish as toFinish,
+    bank_left_minor as bankLeftMinor, bank_left_at as bankLeftAt
   from spend where user_id = ?1 and id = ?2`;
 
 interface SpendRow {
@@ -90,6 +105,8 @@ interface SpendRow {
   oneOff: number;
   placeId: string | null;
   toFinish: number;
+  bankLeftMinor: number | null;
+  bankLeftAt: string | null;
 }
 
 /** The holder with this id, as the one-item list `checkSpend` takes; none when there is no such one. */
@@ -136,6 +153,7 @@ export const addSpend = new Hono<SignedIn>().post("/spends", json(newSpend), asy
     placeId: b.cardId ? null : (b.placeId ?? null),
     oneOff: b.oneOff ?? false,
     toFinish: b.toFinish ?? false,
+    ...bankLeftOf(b, b.cardId ?? null),
     // A spend is in its pot's currency (a salary-currency pot's, spec 8), else the spending currency.
     currency: inPot[0]?.currency ?? now.settings.spendingCurrency,
   };
@@ -195,9 +213,12 @@ export const spends = new Hono<SignedIn>()
     const nextCardId = b.cardId === undefined ? old.cardId : b.cardId;
     // Put on a card, it leaves its place (spec 6).
     const nextPlaceId = nextCardId ? null : b.placeId === undefined ? old.placeId : b.placeId;
+    // The figure is of the card its message was about: another card has none, unless it is sent along (an Undo).
+    const keptLeft = nextCardId === old.cardId ? old : NO_BANK_LEFT;
     const next = {
       ...old,
       ...b,
+      ...bankLeftOf(b.bankLeftAt === undefined ? keptLeft : b, nextCardId),
       potId: nextPotId,
       cardId: nextCardId,
       placeId: nextPlaceId,
@@ -228,6 +249,8 @@ export const spends = new Hono<SignedIn>()
         placeId: next.placeId,
         oneOff: next.oneOff,
         toFinish: next.toFinish,
+        bankLeftMinor: next.bankLeftMinor,
+        bankLeftAt: next.bankLeftAt,
       })
       .where(and(mine(spend), eq(spend.id, id)));
     return c.json({ ok: true as const });

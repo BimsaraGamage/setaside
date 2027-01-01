@@ -131,7 +131,8 @@ export const dayCheckRoutes = new Hono<SignedIn>()
     const { mark } = c.req.valid("json");
     const done = await db
       .update(dayEvent)
-      .set({ mark })
+      // Skipped: nothing of the message stays (SAB-212).
+      .set(mark === "not_needed" ? { mark, bankLeftMinor: null, bankLeftAt: null } : { mark })
       .where(and(mine(dayEvent), eq(dayEvent.id, c.req.param("id"))))
       .returning({ id: dayEvent.id });
     if (!done.length) return c.json({ error: "not_found" as const }, 404);

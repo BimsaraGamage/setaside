@@ -37,6 +37,9 @@ export interface BankReading {
   placeId: string | null;
   /** The card named in the sender or message. */
   cardId: string | null;
+  /** What the bank says is left on that card, and when (SAB-212); only with `cardId`. */
+  bankLeftMinor?: number;
+  bankLeftAt?: string;
 }
 
 /** Longest shop name kept. */
@@ -128,8 +131,47 @@ function minorOf(digits: string, currency: string): number | null {
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
-/** The spend this bank message most likely is, or null when it is not a spend. */
-export function readBankMessage(message: string, from: string, names: BankNames): BankReading | null {
+/** "Card AVL BAL 90,000.00", "Avl Limit: LKR 9,000.00", "available balance is Rs 500": what is left, not "balance". */
+const LEFT =
+  /\b(?:avl|avail|available)\b\.?\s*(?:card\s+)?(?:credit\s+)?(?:(?:bal(?:ance)?|limit|credit)\b\.?)?\s*(?:is|of)?\s*(?:[:=]|-(?=\s))?\s*(?:(rs|lkr|usd|[a-z]{3})\b\.?|\$)?\s*(-?\d[\d,]*(?:\.\d+)?)/gi;
+
+/**
+ * What the bank says is left on the card (SAB-212). With no currency it is the purchase's own, which is the
+ * card's. Only from a message about a card: an account's or a debit card's balance is his own money. Null when
+ * it says none, or two.
+ */
+function cardLeft(text: string, currency: string): number | null {
+  if (!/\bcard\b/i.test(text) || /\b(?:a\/c|acc(?:oun)?t|debit\s*card)\b/i.test(text)) return null;
+  const all = [...text.matchAll(LEFT)];
+  const [found] = all;
+  if (!found?.[2] || all.length > 1) return null;
+  const sign = found[0].includes("$") ? "USD" : found[1]?.toUpperCase();
+  if (sign && (sign === "RS" ? "LKR" : sign) !== currency) return null;
+  const digits = found[2].replaceAll(",", "");
+  return /^0+(?:\.0+)?$/.test(digits) ? 0 : minorOf(digits, currency);
+}
+
+/** When a message was written: the day and time it says, else the forwarder's stamp. Null when neither tells the day. */
+function saidAt(text: string, when: { today: Day; stamp?: string | null }): string | null {
+  const day = dayIn(text, when.today);
+  const stamp = when.stamp ?? null;
+  if (!day) return stamp;
+  if (day > when.today) return null;
+  const time = timeIn(text);
+  if (time) return `${day} ${time}`;
+  return stamp?.startsWith(day) ? stamp : day;
+}
+
+/**
+ * The spend this bank message most likely is, or null when it is not a spend. `when` also reads what is left on
+ * the card; `stamp` is the phone's own "YYYY-MM-DD HH:MM" for a forwarded message.
+ */
+export function readBankMessage(
+  message: string,
+  from: string,
+  names: BankNames,
+  when?: { today: Day; stamp?: string | null },
+): BankReading | null {
   const text = plainMessage(message);
   if (NOT_A_SPEND.test(text)) return null;
   if (!OUT.test(text)) return null;
@@ -150,7 +192,17 @@ export function readBankMessage(message: string, from: string, names: BankNames)
     cardId = mine.length === 1 ? (mine[0]?.id ?? null) : null;
   }
   const placeId = cardId || onCredit ? null : named(names.places, from, text, currency);
-  return { amountMinor, currency, shop, title: shop ?? "Bank payment", placeId, cardId };
+  const left = cardId && when ? cardLeft(text, currency) : null;
+  const leftAt = left !== null && when ? saidAt(text, when) : null;
+  return {
+    amountMinor,
+    currency,
+    shop,
+    title: shop ?? "Bank payment",
+    placeId,
+    cardId,
+    ...(left !== null && leftAt ? { bankLeftMinor: left, bankLeftAt: leftAt } : {}),
+  };
 }
 
 // ── Pasted into Tell it (SAB-123) ──────────────────────────────────────────────
@@ -349,7 +401,7 @@ function readOneBank(text: string, names: TellNames): Told[] | null {
     return out;
   }
 
-  const spend = readBankMessage(text, "", names);
+  const spend = readBankMessage(text, "", names, { today: names.today });
   if (!spend || !mine.includes(spend.currency)) return null;
   const plain = plainMessage(text);
   const said = dayIn(plain, names.today);
@@ -374,6 +426,7 @@ function readOneBank(text: string, names: TellNames): Told[] | null {
       note: spend.shop,
       oneOff: false,
       unsure,
+      ...(spend.bankLeftAt ? { bankLeftMinor: spend.bankLeftMinor, bankLeftAt: spend.bankLeftAt } : {}),
     },
   ];
 }
