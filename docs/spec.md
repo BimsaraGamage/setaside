@@ -537,7 +537,7 @@ See [ADR 0001](adr/0001-browser-app-thin-api-one-worker.md), [ADR 0002](adr/0002
 
 ### Free-plan limits that shape the build
 
-- Workers: 100,000 requests a day per account, **10 ms CPU per request**, 5 Cron Triggers per account. At a limit requests fail until 00:00 UTC; the free plan never bills.
+- Workers: 100,000 requests a day per account, **10 ms CPU per request**, 5 Cron Triggers per account. At a limit requests fail until 00:00 UTC; the free plan never bills. The first request a new isolate answers pays for all one-off set-up, so the Worker practises one while it starts up (1 s limit of its own), on made-up input and a stand-in database (`src/worker/warm-up.ts`).
 - D1: 5 million rows read and 100,000 rows written a day; 500 MB per database.
 
 ## 16. Testing
