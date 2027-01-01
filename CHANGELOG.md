@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.105](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.104...setaside-v0.1.105) (2027-01-01)
+
+
+### Bug Fixes
+
+* **app:** words stay whole at very large text ([#351](https://github.com/BimsaraGamage/setaside/issues/351)) ([e44976f](https://github.com/BimsaraGamage/setaside/commit/e44976fb320e59ee6d15ab3b295d56ecfbe4b87a))
+
 ## [0.1.104](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.103...setaside-v0.1.104) (2027-01-01)
 
 
