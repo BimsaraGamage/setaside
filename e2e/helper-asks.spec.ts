@@ -682,3 +682,40 @@ test("two cards from the laptop, Change on one: both back after Back, and the ot
   expect(now.incomes.filter((i) => i.amountMinor === 70_000)).toHaveLength(1);
   expect(now.spends.map((s) => s.amountMinor)).toEqual([8_000]);
 });
+
+// SAB-215: a spend the laptop read with no pot offers them too, and the tap is on this phone only.
+test("the laptop's spend with no pot: a tap on its card picks one, before Save", async ({
+  page,
+  request,
+}) => {
+  await signInFreshToToday(page);
+  const laptop = await laptopOf(page, request);
+  await laptop.seen(null);
+  await page.reload();
+  let tell = await openTell(page);
+  await tell.getByLabel("What happened").fill("set aside 5,000 for snacks this month");
+  await tell.getByRole("button", { name: "Read it" }).click();
+  await tell.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(tell).toBeHidden();
+
+  tell = await openTell(page);
+  await tell
+    .getByLabel("What happened")
+    .fill("got back from the trip, hoppers was six fifty and we ate for 900 then paid 200 parking");
+  await tell.getByRole("button", { name: "Read it" }).click();
+  await laptop.answers((t) => cards("Two spends.", [spend(t, "Hoppers", 650), spend(t, "Parking", 200)]));
+  const hoppers = tell.getByRole("group", { name: /^Spend · / }).filter({ hasText: "Hoppers" });
+  await hoppers.getByRole("button", { name: "Snacks" }).click();
+  await expect(hoppers).toHaveAccessibleName("Spend · Snacks");
+  await tell.getByRole("button", { name: "Save both" }).click();
+  await expect(tell).toBeHidden();
+  const now = (await (await page.request.get("/api/current")).json()) as {
+    pots: { id: string; name: string }[];
+    spends: { note: string; potId: string | null }[];
+  };
+  const snacks = now.pots.find((p) => p.name === "Snacks")?.id;
+  expect(Object.fromEntries(now.spends.map((s) => [s.note, s.potId]))).toEqual({
+    Hoppers: snacks,
+    Parking: null,
+  });
+});

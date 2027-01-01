@@ -1739,6 +1739,15 @@ body:has(.spend-sheet) .toast {
   gap: 0.3rem;
   overflow-wrap: anywhere;
 }
+/* On a card: to its edges and no further, and a pot of the card's own colour still shows its edge. */
+.told .pots-line {
+  margin: 0 -0.875rem;
+  padding: 0.35rem 0.875rem;
+  scroll-padding: 0 0.875rem;
+}
+.told .pots-line .btn {
+  border: 1.5px solid var(--line);
+}
 .told .row {
   flex-wrap: wrap;
   margin-top: 0.35rem;

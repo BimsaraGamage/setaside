@@ -779,3 +779,38 @@ describe("the time said for a spend (SAB-204)", () => {
     expect(sameSpend(one("lunch 650 from wallet at 15:05"), [bank])).toBeNull();
   });
 });
+
+// A pot is never guessed from what was bought: the card offers the pots to tap instead (SAB-215).
+describe("a spend goes to a pot only when its name is said (SAB-209)", () => {
+  const food: TellNames = {
+    ...names,
+    pots: [...names.pots, { id: "pot-eat", name: "eat out", currency: "LKR" }],
+  };
+
+  it("food with no pot said is Free money, and not marked as unsure", () => {
+    const e = one("add 650 egg hoppers from wallet", food);
+    expect(e).toMatchObject({
+      kind: "spend",
+      amountMinor: 65_000,
+      potId: null,
+      note: "Egg hoppers",
+      placeId: "pl-wallet",
+    });
+    expect(e.unsure).not.toContain("potId");
+  });
+
+  it("the pot's name said puts it there", () => {
+    expect(one("eat out 650 egg hoppers from wallet", food)).toMatchObject({
+      kind: "spend",
+      amountMinor: 65_000,
+      potId: "pot-eat",
+      placeId: "pl-wallet",
+    });
+  });
+
+  it("a thing it does not know stays Free money", () => {
+    const e = one("blue widget 650", food);
+    expect(e).toMatchObject({ kind: "spend", potId: null, note: "Blue widget" });
+    expect(e.unsure).not.toContain("potId");
+  });
+});

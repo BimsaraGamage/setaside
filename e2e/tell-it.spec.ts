@@ -591,3 +591,179 @@ test("tell it two pasted card messages: a card each, with its own shop and time,
   await expect(page.locator("main")).toContainText("00:01");
   await expect(page.locator("main")).toContainText("00:02");
 });
+
+// SAB-215: a spend with no pot said offers the pots on its card; a tap picks one before Save.
+const withPots = async (page: Page, pots: [name: string, amount: string][]) => {
+  for (const [name, amount] of pots) {
+    await page.getByRole("button", { name: "Add a spend" }).click();
+    await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Tell it" }).click();
+    const tell = page.getByRole("dialog", { name: "Tell it" });
+    await tell.getByLabel("What happened").fill(`set aside ${amount} for ${name} this month`);
+    await tell.getByRole("button", { name: "Read it" }).click();
+    await tell.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(tell).toBeHidden();
+  }
+};
+const readSpends = async (page: Page, words: string, count: number) => {
+  // A picture without the last message over the card.
+  if (process.env.SHOTS) await expect(page.getByRole("status")).toHaveCount(0, { timeout: 15_000 });
+  await page.getByRole("button", { name: "Add a spend" }).click();
+  await page.getByRole("dialog", { name: "Add a spend" }).getByRole("button", { name: "Tell it" }).click();
+  const tell = page.getByRole("dialog", { name: "Tell it" });
+  await tell.getByLabel("What happened").fill(words);
+  await tell.getByRole("button", { name: "Read it" }).click();
+  const cards = tell.getByRole("group", { name: /^Spend · / });
+  await expect(cards).toHaveCount(count);
+  return { tell, cards };
+};
+type Now = {
+  freeMoneyMinor: number;
+  pots: { id: string; name: string; currency: string }[];
+  spends: { amountMinor: number; potId: string | null; note: string | null }[];
+};
+const now = async (page: Page) => (await (await page.request.get("/api/current")).json()) as Now;
+/** Each spend's note and its pot's name. */
+const spendPots = async (page: Page) => {
+  const { pots, spends } = await now(page);
+  return Object.fromEntries(
+    spends.map((s) => [s.note, pots.find((p) => p.id === s.potId)?.name ?? "Free money"]),
+  );
+};
+
+test("tell it a spend with no pot said: a tap on its card puts it in the pot, before Save", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  await addPlaces(page, [["Wallet", "50,000"]]);
+  await withPots(page, [
+    ["treats", "5,000"],
+    ["fuel", "4,000"],
+  ]);
+  const free = await page.getByTestId("allowance").innerText();
+  const { tell, cards } = await readSpends(page, "add 650 egg hoppers from wallet", 1);
+  const line = cards.getByRole("group", { name: "Spend from" });
+  await expect(line.getByRole("button")).toHaveText(["Free money", "Treats", "Fuel"]);
+  await expect(line.getByRole("button", { name: "Free money" })).toHaveAttribute("aria-pressed", "true");
+  await expect(cards).toHaveAccessibleName("Spend · Free money");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pots-free.png` });
+
+  // A tap picks, another changes it back, and nothing is saved by either.
+  const colour = () => cards.evaluate((c) => c.className);
+  const before = await colour();
+  await line.getByRole("button", { name: "Treats" }).click();
+  await expect(cards).toHaveAccessibleName("Spend · Treats");
+  await expect(line.getByRole("button", { name: "Treats" })).toHaveAttribute("aria-pressed", "true");
+  expect(await colour()).not.toBe(before);
+  await line.getByRole("button", { name: "Free money" }).click();
+  await expect(cards).toHaveAccessibleName("Spend · Free money");
+  expect(await colour()).toBe(before);
+  await line.getByRole("button", { name: "Treats" }).click();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pots-picked.png` });
+  expect((await now(page)).spends).toEqual([]);
+
+  await cards.getByRole("button", { name: "Save" }).click();
+  await expect(tell).toBeHidden();
+  expect(await spendPots(page)).toEqual({ "Egg hoppers": "Treats" });
+  // Out of the pot, not out of free money.
+  await expect(page.getByTestId("allowance")).toHaveText(free, { useInnerText: true });
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Plan" }).click();
+  await expect(page.getByTestId("pot").filter({ hasText: "Treats" })).toContainText(
+    "Rs 4,350 left of Rs 5,000",
+  );
+
+  // In already: the card still says so with a pot picked. A pot said in the words: no line.
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Today" }).click();
+  const again = await readSpends(page, "add 650 egg hoppers from wallet", 1);
+  await expect(again.cards).toContainText("Looks recorded already");
+  await again.cards.getByRole("button", { name: "Fuel" }).click();
+  await expect(again.cards).toHaveAccessibleName("Spend · Fuel");
+  await expect(again.cards).toContainText("Looks recorded already");
+  await tell.getByLabel("What happened").fill("fuel 900");
+  await tell.getByRole("button", { name: "Read it" }).click();
+  await expect(cards).toHaveAccessibleName("Spend · Fuel");
+  await expect(line).toHaveCount(0);
+});
+
+test("tell it two spends: a pot picked on one stays after Change on the other, and each is saved in its own", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  await withPots(page, [["treats", "5,000"]]);
+  const { tell, cards } = await readSpends(page, "kottu 530\nbank charge 25", 2);
+  const [kottu, charge] = [cards.nth(0), cards.nth(1)];
+  await kottu.getByRole("button", { name: "Treats" }).click();
+  await expect(kottu).toHaveAccessibleName("Spend · Treats");
+  await expect(charge).toHaveAccessibleName("Spend · Free money");
+
+  const sheet = page.getByRole("dialog", { name: "Add a spend" });
+  await charge.getByRole("button", { name: "Change" }).click();
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(kottu).toHaveAccessibleName("Spend · Treats");
+  // Its own form opens with the pot picked.
+  await kottu.getByRole("button", { name: "Change" }).click();
+  await expect(sheet.getByRole("button", { name: "Treats" })).toHaveAttribute("aria-pressed", "true");
+  await sheet.getByRole("button", { name: "Close" }).click();
+
+  await tell.getByRole("button", { name: "Save both" }).click();
+  await expect(tell).toBeHidden();
+  expect(await spendPots(page)).toEqual({ Kottu: "Treats", "Bank charge": "Free money" });
+
+  // Saved: its line goes, and it still says its pot.
+  const more = await readSpends(page, "plain tea 60\nshort eats 90", 2);
+  await more.cards.nth(0).getByRole("button", { name: "Treats" }).click();
+  await more.cards.nth(0).getByRole("button", { name: "Save" }).click();
+  await expect(more.cards.nth(0)).toContainText("Saved");
+  await expect(more.cards.nth(0)).toHaveAccessibleName("Spend · Treats");
+  await expect(more.cards.nth(0).getByRole("button")).toHaveCount(0);
+});
+
+test("tell it on a 320 px phone: many pots and a long name slide on the card, which grows no wider", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  await withPots(page, [
+    ["snacks", "500"],
+    ["garden and balcony plants with pots", "500"],
+    ["books", "500"],
+    ["bus", "500"],
+    ["gifts", "500"],
+    ["cinema", "500"],
+  ]);
+  await page.setViewportSize({ width: 320, height: 640 });
+  const { tell, cards } = await readSpends(page, "egg hoppers 650", 1);
+  const line = cards.getByRole("group", { name: "Spend from" });
+  await expect(line.getByRole("button")).toHaveCount(7);
+  const card = (await cards.boundingBox())!;
+  expect(card.x).toBeGreaterThanOrEqual(0);
+  expect(card.x + card.width).toBeLessThanOrEqual(320);
+  const around = (await line.boundingBox())!;
+  expect(around.x).toBeGreaterThanOrEqual(card.x);
+  expect(around.x + around.width).toBeLessThanOrEqual(card.x + card.width);
+  const slides = await line.evaluate((l) => [l.scrollWidth, l.clientWidth] as [number, number]);
+  expect(slides[0]).toBeGreaterThan(slides[1]);
+  expect(await tell.evaluate((t) => t.scrollWidth - t.clientWidth)).toBe(0);
+  for (const b of await cards.getByRole("button").all())
+    expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(43);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pots-320.png` });
+  const last = line.getByRole("button").last();
+  await last.click();
+  await expect(last).toHaveAttribute("aria-pressed", "true");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pots-320-last.png` });
+});
+
+test("tell it a pasted card message: its spend offers the pots too, and is saved in the one tapped", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  await withPots(page, [["treats", "5,000"]]);
+  const today = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Colombo" }).format(new Date());
+  const { tell, cards } = await readSpends(
+    page,
+    `Dear Cardholder, Purchase at LEAF MARKET COLOMBO LK for LKR 650.00 on ${today} 12:01 AM has been authorised on your credit card #4321 Card AVL BAL 90,000.00`,
+    1,
+  );
+  await cards.getByRole("button", { name: "Treats" }).click();
+  await cards.getByRole("button", { name: "Save" }).click();
+  await expect(tell).toBeHidden();
+  expect(await spendPots(page)).toEqual({ "Leaf Market Colombo": "Treats" });
+});
