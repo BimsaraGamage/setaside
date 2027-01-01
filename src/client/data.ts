@@ -152,6 +152,10 @@ export interface Card {
   archived: boolean;
   /** Card spends less card bill payments of ended cycles; this cycle's rows are added on the phone. */
   earlierMinor: number;
+  /** The card limit (SAB-211); null or missing (a copy saved before limits): none set. */
+  limitMinor?: number | null;
+  /** The newest spend of ended cycles, "<day> <when entered, ms>": which card is big on Today. */
+  lastSpend?: string | null;
 }
 
 /** An instalment plan (item 19, spec 9) with what is paid so far, all cycles. */
@@ -394,6 +398,8 @@ export interface Spend {
   toFinish?: boolean;
   /** The split bill it is my share of (SAB-91). */
   splitId?: string | null;
+  /** When it was entered (ms since 1970); none while it is not sent yet. */
+  createdAt?: number;
   /** Made on this phone and not sent yet (item 24). */
   unsent?: boolean;
 }

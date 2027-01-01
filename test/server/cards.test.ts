@@ -13,7 +13,15 @@ interface Current {
   cycle: { id: string };
   incomes: { kind: string; amountMinor: number; toSavingsMinor: number }[];
   spends: { id: string; cardId: string | null }[];
-  cards: { id: string; name: string; currency: string; archived: boolean; earlierMinor: number }[];
+  cards: {
+    id: string;
+    name: string;
+    currency: string;
+    archived: boolean;
+    earlierMinor: number;
+    limitMinor: number | null;
+    lastSpend: string | null;
+  }[];
   commitments: {
     id: string;
     kind: string;
@@ -82,7 +90,15 @@ describe("cards (item 18)", () => {
     const { cookie, addCard } = await setUp();
     const cardId = await addCard(" Visa ");
     expect((await currentOf(cookie)).cards).toEqual([
-      { id: cardId, name: "Visa", currency: "LKR", archived: false, earlierMinor: 0 },
+      {
+        id: cardId,
+        name: "Visa",
+        currency: "LKR",
+        archived: false,
+        limitMinor: null,
+        earlierMinor: 0,
+        lastSpend: null,
+      },
     ]);
     expect(
       (await send("PATCH", `/api/cards/${cardId}`, { name: "Amex", archived: true }, cookie)).status,
@@ -105,6 +121,63 @@ describe("cards (item 18)", () => {
     const cardId = await addCard();
     await spend(100_000, cardId);
     expect((await send("DELETE", `/api/cards/${cardId}`, undefined, cookie)).status).toBe(409);
+  });
+});
+
+describe("card limit (SAB-211, spec 9)", () => {
+  it("is set, kept by a rename from a phone that does not know limits, changed and taken off", async () => {
+    const { cookie, addCard } = await setUp();
+    const cardId = await addCard();
+    const patch = (body: unknown) => send("PATCH", `/api/cards/${cardId}`, body, cookie);
+    const limit = async () => (await currentOf(cookie)).cards[0]?.limitMinor;
+    expect((await patch({ limitMinor: 20_000_000 })).status).toBe(200);
+    expect(await limit()).toBe(20_000_000);
+    expect((await patch({ name: "Amex" })).status).toBe(200);
+    expect(await limit()).toBe(20_000_000);
+    expect((await patch({ limitMinor: null })).status).toBe(200);
+    expect(await limit()).toBeNull();
+  });
+
+  it("can come with a new card, as Undo of a delete adds it back", async () => {
+    const { cookie } = await setUp();
+    const row = { id: id(), name: "Visa", limitMinor: 5_000_000 };
+    expect((await send("POST", "/api/cards", row, cookie)).status).toBe(201);
+    expect((await currentOf(cookie)).cards[0]).toMatchObject({ name: "Visa", limitMinor: 5_000_000 });
+  });
+
+  it("refuses zero, below zero, parts of a cent and words, and changes nothing", async () => {
+    const { cookie, addCard } = await setUp();
+    const cardId = await addCard();
+    for (const limitMinor of [0, -1, 1.5, "200"]) {
+      expect((await send("PATCH", `/api/cards/${cardId}`, { limitMinor }, cookie)).status).toBe(400);
+      expect((await send("POST", "/api/cards", { id: id(), name: "x", limitMinor }, cookie)).status).toBe(
+        400,
+      );
+    }
+    const { cards } = await currentOf(cookie);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]?.limitMinor).toBeNull();
+  });
+
+  it("changes nothing else the phone is told: every other record and number is the same", async () => {
+    const { cookie, addCard, spend } = await setUp(true);
+    const visa = await addCard();
+    await addCard("Dollar card", "USD");
+    await spend(100_000, visa);
+    const before = await currentOf(cookie);
+    expect((await send("PATCH", `/api/cards/${visa}`, { limitMinor: 50_000 }, cookie)).status).toBe(200);
+    const after = await currentOf(cookie);
+    expect(after.cards.find((k) => k.id === visa)?.limitMinor).toBe(50_000);
+    expect({ ...after, cards: after.cards.map((k) => ({ ...k, limitMinor: null })) }).toEqual(before);
+  });
+
+  it("is in the download of the user's data", async () => {
+    const { cookie } = await setUp();
+    await send("POST", "/api/cards", { id: id(), name: "Visa", limitMinor: 5_000_000 }, cookie);
+    const body = await (await call("/api/export", {}, cookie)).json<{
+      records: { card: { limitMinor: number | null }[] };
+    }>();
+    expect(body.records.card.map((k) => k.limitMinor)).toEqual([5_000_000]);
   });
 });
 

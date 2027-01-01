@@ -8,26 +8,27 @@ import {
   stillToPayMinor,
 } from "../money";
 import { api } from "./api";
+import { CardFace, LimitSheet } from "./CardLook";
 import { CurrencyChoice, currenciesOf, currencyContext } from "./CurrencyChoice";
 import { clearCardBillDraft, readCardBillDraft, saveCardBillDraft } from "./card-bill-draft";
 import type { CommitmentActions } from "./commitment-actions";
 import { type Card, cardBalance, dayLabel, type Ready, type Spend, useToday, usualDayWords } from "./data";
 import { newId } from "./id";
 import { BackLink, moveOn } from "./nav";
-import { Envelope, Money, paperOf, Sum } from "./Paper";
+import { Money } from "./Paper";
 import { dayName, toText } from "./SpendSheet";
 import { SpendRow } from "./Spends";
 import type { Toaster } from "./toast";
 
 const ok = async (res: Promise<Response | { ok: boolean }>) => (await res.catch(() => null))?.ok ?? false;
 
-const add = (id: string, d: { name: string; currency: string }) =>
+const add = (id: string, d: { name: string; currency: string; limitMinor?: number | null }) =>
   ok(api.api.cards.$post({ json: { id, ...d } }));
-const change = (id: string, d: { name?: string; archived?: boolean }) =>
+const change = (id: string, d: { name?: string; archived?: boolean; limitMinor?: number | null }) =>
   ok(api.api.cards[":id"].$patch({ param: { id }, json: d }));
 const remove = (id: string) => ok(api.api.cards[":id"].$delete({ param: { id } }));
 
-/** Add, rename, stop using, use again and delete cards; each success shows a toast with Undo. */
+/** Add, rename, set the limit, stop using, use again and delete cards; each success shows a toast with Undo. */
 export function cardActions({ done }: Toaster) {
   return {
     add: (id: string, d: { name: string; currency: string }) =>
@@ -35,6 +36,17 @@ export function cardActions({ done }: Toaster) {
     rename: (k: Card, name: string) =>
       change(k.id, { name }).then((ok) =>
         done(ok, { text: "Card changed", undo: () => change(k.id, { name: k.name }) }),
+      ),
+    /** The card limit (SAB-211); null takes it off. */
+    setLimit: (k: Card, limitMinor: number | null) =>
+      change(k.id, { limitMinor }).then((ok) =>
+        done(ok, {
+          text:
+            limitMinor === null
+              ? `No limit on ${k.name}`
+              : `${k.name} limit ${formatMoney(limitMinor, k.currency)}`,
+          undo: () => change(k.id, { limitMinor: k.limitMinor ?? null }),
+        }),
       ),
     /** "Stop using this card": no longer offered on the spend sheet; its balance stays. */
     stop: (k: Card) =>
@@ -51,7 +63,7 @@ export function cardActions({ done }: Toaster) {
         done(ok, {
           text: `${k.name} deleted`,
           undo: () =>
-            add(k.id, { name: k.name, currency: k.currency }).then(
+            add(k.id, { name: k.name, currency: k.currency, limitMinor: k.limitMinor ?? null }).then(
               (added) => added && (!k.archived || change(k.id, { archived: true })),
             ),
         }),
@@ -61,13 +73,10 @@ export function cardActions({ done }: Toaster) {
 
 export type CardActions = ReturnType<typeof cardActions>;
 
-/** A card balance as shown (spec 9): below zero the card is in credit ("In credit Rs 500"). */
-export function balanceLabel(balance: number, currency: string): string {
-  return balance < 0 ? `In credit ${formatMoney(-balance, currency)}` : formatMoney(balance, currency);
-}
-
-/** Money's card rows (spec 10): each card with its balance, and + Add a card. */
+/** Money's cards (spec 10): each drawn with what he owes and what is left, those not in use as a row, and + Add a card. */
 export function MoneyCards({ data }: { data: Ready }) {
+  const inUse = data.cards.filter((k) => !k.archived);
+  const put = data.cards.filter((k) => k.archived);
   return (
     <section aria-labelledby="cards-h">
       <h3 id="cards-h">Cards</h3>
@@ -76,22 +85,25 @@ export function MoneyCards({ data }: { data: Ready }) {
           Card spends are held for the card bill, so paying the bill takes nothing more.
         </p>
       )}
-      <div className="pile">
-        {data.cards.map((k) => (
-          <a
-            key={k.id}
-            className={`env-row paper ${paperOf(k.name)} link${k.archived ? " off" : ""}`}
-            href={`#Card/${k.id}`}
-          >
-            <span className="grow">
-              {k.name}
-              {k.archived && <span className="tiny block">Not in use</span>}
-            </span>
-            <b data-testid={`card-balance-${k.name}`}>
-              <Money>{balanceLabel(cardBalance(data, k), k.currency)}</Money>
-            </b>
-          </a>
+      <div className="stack">
+        {inUse.map((k) => (
+          <CardFace key={k.id} data={data} card={k} href={`#Card/${k.id}`} />
         ))}
+        {put.length > 0 && (
+          <div className="pile">
+            {put.map((k) => (
+              <a key={k.id} className="env-row paper link off" href={`#Card/${k.id}`}>
+                <span className="grow">
+                  {k.name}
+                  <span className="tiny block">Not in use</span>
+                </span>
+                <b data-testid={`card-balance-${k.name}`}>
+                  <Money>{balanceLabel(cardBalance(data, k), k.currency)}</Money>
+                </b>
+              </a>
+            ))}
+          </div>
+        )}
       </div>
       <a className="btn link add" href="#Card">
         {data.cards.length ? "+ Add another card" : "+ Add a card"}
@@ -100,8 +112,13 @@ export function MoneyCards({ data }: { data: Ready }) {
   );
 }
 
+/** A card balance in one line (spec 9): below zero the card is in credit ("In credit Rs 500"). */
+function balanceLabel(balance: number, currency: string): string {
+  return balance < 0 ? `In credit ${formatMoney(-balance, currency)}` : formatMoney(balance, currency);
+}
+
 /**
- * A card page (spec 10), new or open: name (and currency when new); balance,
+ * A card page (spec 10), new or open: name (and currency when new); the drawn card with its limit,
  * the bill (Pay the bill opens it, or add one filled from the balance), this
  * cycle's card spends and bill payments; Stop using, Delete while unused.
  */
@@ -123,6 +140,7 @@ export function CardPage({
   const [cur, setCur] = useState(editing?.currency ?? data.settings.spendingCurrency);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [limiting, setLimiting] = useState(false);
   const problems = checkCard({ name, currency: cur }, currencyContext(data));
 
   async function run(job: () => Promise<boolean>, leave = false) {
@@ -191,23 +209,36 @@ export function CardPage({
     <>
       {back}
       <h1>{k.name}</h1>
-      <Envelope
-        paper={paperOf(k.name)}
-        size="hero"
-        note={
-          <>
-            <h3>Balance</h3>
-            <Sum data-testid="card-balance">{balanceLabel(balance, k.currency)}</Sum>
-          </>
-        }
-      >
-        <p className="small">
-          {balance < 0
-            ? "In credit: the card owes you this."
-            : "Held for the card bill: already out of free money, and not part of the leftover."}
-          {k.earlierMinor !== 0 && ` Includes ${money(k.earlierMinor)} from earlier cycles.`}
-        </p>
-      </Envelope>
+      <CardFace data={data} card={k} />
+      <p className="tiny mute under-card">
+        {balance < 0
+          ? "In credit: the card owes you this."
+          : "What you owe is held for the card bill: already out of free money, and not part of the leftover."}
+        {k.earlierMinor !== 0 && ` Includes ${money(k.earlierMinor)} from earlier cycles.`}
+        {k.limitMinor &&
+          !k.archived &&
+          balance <= k.limitMinor &&
+          " On the stripe, yellow is used and the rest is left. What is left is the bank's money, never free money."}
+      </p>
+
+      {k.limitMinor ? (
+        <section className="card" aria-label="Limit">
+          <div className="li wrap">
+            <span className="grow">Limit</span>
+            <b data-testid="card-limit">
+              <Money>{money(k.limitMinor)}</Money>
+            </b>
+            <button type="button" className="btn ghost" onClick={() => setLimiting(true)}>
+              Change
+            </button>
+          </div>
+        </section>
+      ) : (
+        <button type="button" className="btn wide" onClick={() => setLimiting(true)}>
+          Set the limit
+        </button>
+      )}
+      {limiting && <LimitSheet data={data} card={k} actions={actions} onClose={() => setLimiting(false)} />}
 
       <section className="card" aria-labelledby="bill-h">
         <h3 id="bill-h">Bill</h3>

@@ -8,6 +8,8 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "currency": "LKR",
       "earlierMinor": 119000,
       "id": "full-card-visa",
+      "lastSpend": "2026-10-26 1790000000000",
+      "limitMinor": null,
       "name": "Visa",
     },
     {
@@ -15,6 +17,8 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "currency": "USD",
       "earlierMinor": 0,
       "id": "full-card-amex",
+      "lastSpend": null,
+      "limitMinor": null,
       "name": "Amex",
     },
     {
@@ -22,6 +26,8 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "currency": "LKR",
       "earlierMinor": 0,
       "id": "full-card-none",
+      "lastSpend": null,
+      "limitMinor": null,
       "name": "Unused",
     },
   ],
@@ -909,6 +915,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
     {
       "amountMinor": 64000,
       "cardId": "full-card-amex",
+      "createdAt": 1790000000000,
       "currency": "LKR",
       "id": "full-sp-c-5",
       "note": "online",
@@ -923,6 +930,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
     {
       "amountMinor": 2000,
       "cardId": null,
+      "createdAt": 1790000000000,
       "currency": "USD",
       "id": "full-sp-c-4",
       "note": null,
@@ -937,6 +945,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
     {
       "amountMinor": 75000,
       "cardId": null,
+      "createdAt": 1790000000000,
       "currency": "LKR",
       "id": "full-sp-c-3",
       "note": "gift",
@@ -951,6 +960,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
     {
       "amountMinor": 50000,
       "cardId": "full-card-visa",
+      "createdAt": 1790000000000,
       "currency": "LKR",
       "id": "full-sp-c-2",
       "note": null,
@@ -965,6 +975,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
     {
       "amountMinor": 185000,
       "cardId": null,
+      "createdAt": 1790000000000,
       "currency": "LKR",
       "id": "full-sp-c-1",
       "note": "dinner",

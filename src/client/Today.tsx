@@ -16,6 +16,8 @@ import {
   todayView,
   toFinishLabel,
 } from "../money";
+import { TodayCard } from "./CardLook";
+import type { CardActions } from "./Cards";
 import { dayLabel, entriesOf, inDaysLabel, potEntry, type Ready, type Spend, useToday } from "./data";
 import { canSend } from "./FreeMoney";
 import { TodayGoalsOver } from "./Goals";
@@ -139,7 +141,7 @@ function ToFinishCard({ data, onOpen }: { data: Ready; onOpen: (spend: Spend) =>
 
 /**
  * Today (spec 10) in the Envelopes look: header, the plum envelope with the daily allowance on its note
- * and Add a spend, the cards that ask something, today's spends, free money and the speed line, whether the
+ * and Add a spend, the credit card used last, the cards that ask something, today's spends, free money and the speed line, whether the
  * places cover it, Next up as a pile of envelopes, the pots with their verdicts.
  */
 export function Today({
@@ -150,6 +152,7 @@ export function Today({
   cycle: cycleActions,
   zone,
   reminders,
+  cards,
   staleSince = null,
   children,
 }: {
@@ -164,6 +167,7 @@ export function Today({
   cycle: CycleActions;
   zone: ZoneActions;
   reminders: ReminderActions;
+  cards: CardActions;
 }) {
   const { settings, cycle } = data;
   const today = useToday(settings.homeTimeZone);
@@ -255,6 +259,8 @@ export function Today({
           </div>
         </Envelope>
       </section>
+
+      <TodayCard data={data} actions={cards} />
 
       {children}
 

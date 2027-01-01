@@ -455,6 +455,7 @@ function SignedIn({ userId, onSignedOut }: { userId: string; onSignedOut: () => 
             cycle={thisCycle}
             zone={zone}
             reminders={reminders}
+            cards={cards}
             staleSince={stale?.since ?? null}
           >
             {shared !== null && (

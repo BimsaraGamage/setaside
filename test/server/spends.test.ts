@@ -72,6 +72,7 @@ describe("spends (item 4, spec 7)", () => {
         placeId: null,
         toFinish: false,
         splitId: null,
+        createdAt: expect.any(Number),
       },
     ]);
   });
@@ -190,6 +191,7 @@ describe("spends (item 4, spec 7)", () => {
         placeId: null,
         toFinish: false,
         splitId: null,
+        createdAt: expect.any(Number),
       },
     ]);
     const ahead = await send("PATCH", `/api/spends/${id}`, { spentOn: addDays(today(), 1) }, cookie);

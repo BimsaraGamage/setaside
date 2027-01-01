@@ -1,0 +1,1 @@
+ALTER TABLE `card` ADD `limit_minor` integer;

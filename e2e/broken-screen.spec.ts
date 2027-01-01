@@ -176,7 +176,10 @@ test("the whole app broken: a plain page, and what waits to be sent is kept", as
 
 test("a broken sheet closes and the screen behind it still works", async ({ page }) => {
   await signInFreshToToday(page);
-  await answerWith(page, { cards: null });
+  // A place's name that can't be drawn: only the sheet shows it. Today reads just its balance.
+  await answerWith(page, {
+    places: [{ id: "p1", name: {}, currency: "LKR", balanceMinor: 0, archived: false }],
+  });
   await page.reload();
   await page.getByRole("button", { name: "Add a spend" }).click();
   const message = page.getByRole("alertdialog", { name: "This didn't open" });

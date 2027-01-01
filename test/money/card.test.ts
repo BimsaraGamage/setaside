@@ -1,15 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
+  appCountsMinor,
   type CardEntry,
   type ClosingEntries,
   type CommitmentEntry,
   type CycleEntries,
   cardBalanceMinor,
   cardBillFillMinor,
+  cardCredit,
+  cardInHand,
   checkCard,
   checkSpend,
   freeMoney,
   heldForCardsMinor,
+  isCardLimit,
   leftoverOf,
   type PaymentEntry,
   type SpendEntry,
@@ -312,5 +316,94 @@ describe("Every cycle day words (SAB-107)", () => {
     expect(usualDayWords(22)).toBe("on the 22nd of each month");
     expect(usualDayWords(31)).toBe("on the 31st of each month, or the month's last day when it is shorter");
     expect(usualDayWords(Number.NaN)).toBe("on its day of the month");
+  });
+});
+
+// SAB-211: an optional card limit and the credit left on the card.
+describe("credit left on a card (spec 9)", () => {
+  it("is the limit less the card balance", () => {
+    expect(cardCredit(20_000_000, 6_240_000)).toEqual({ leftMinor: 13_760_000, overMinor: 0, used: 0.312 });
+  });
+
+  it("is not known without a limit, also on a copy saved before limits", () => {
+    expect(cardCredit(null, 6_240_000)).toBeNull();
+    expect(cardCredit(undefined, 6_240_000)).toBeNull();
+  });
+
+  it("is zero, not over, exactly at the limit", () => {
+    expect(cardCredit(20_000_000, 20_000_000)).toEqual({ leftMinor: 0, overMinor: 0, used: 1 });
+  });
+
+  it("is over by what the balance is past the limit, and never below zero", () => {
+    expect(cardCredit(20_000_000, 20_150_000)).toEqual({ leftMinor: 0, overMinor: 150_000, used: 1 });
+  });
+
+  it("is the limit and the credit on a card in credit", () => {
+    expect(cardCredit(20_000_000, -200_000)).toEqual({ leftMinor: 20_200_000, overMinor: 0, used: 0 });
+  });
+
+  it("a limit is above zero in whole minor units, or none", () => {
+    for (const good of [null, 1, 20_000_000]) expect(isCardLimit(good)).toBe(true);
+    for (const bad of [0, -1, 1.5, Number.NaN, 2 ** 60, "5", undefined]) expect(isCardLimit(bad)).toBe(false);
+    const ctx = { salaryCurrency: "LKR", spendingCurrency: "LKR" };
+    expect(checkCard({ name: "Visa", currency: "LKR", limitMinor: 0 }, ctx)).toEqual(["limit"]);
+    expect(checkCard({ name: "Visa", currency: "LKR", limitMinor: null }, ctx)).toEqual([]);
+    expect(checkCard({ name: "Visa", currency: "LKR" }, ctx)).toEqual([]);
+  });
+
+  it("never adds to money: free money, held for cards and what the app counts stay the same", () => {
+    const bills = [cardBill(1_000_000)];
+    const entries = cycle([cardSpend(6_240_000), cardSpend(50_000, null)], bills);
+    const all = (card: CardEntry) => ({
+      free: freeMoney(entries),
+      setAside: setAsideMinor(bills, SALARY, "LKR"),
+      held: heldForCardsMinor([card], entries.spends, bills, "LKR"),
+      counts: appCountsMinor({ entries, savings: [], cards: [card] }, "LKR"),
+      balance: cardBalanceMinor(card, entries.spends, bills),
+    });
+    for (const limitMinor of [1, 5_000_000, 20_000_000]) {
+      expect(all({ ...CARD, limitMinor } as CardEntry)).toEqual(all(CARD));
+    }
+  });
+});
+
+describe("the card shown big on Today (SAB-210)", () => {
+  const k = (id: string, more: { archived?: boolean; lastSpend?: string | null } = {}) => ({
+    id,
+    archived: false,
+    lastSpend: null,
+    ...more,
+  });
+  const s = (createdAt: number | undefined, spentOn: string, cardId: string | null) => ({
+    createdAt,
+    spentOn,
+    cardId,
+  });
+  const T = 1_794_000_000_000;
+
+  it("is the one with the newest card spend: its day, then when it was entered", () => {
+    const cards = [k("a"), k("b"), k("c")];
+    expect(cardInHand(cards, [s(T, "2026-11-10", "b"), s(T + 1, "2026-11-09", "c")])?.id).toBe("b");
+    expect(cardInHand(cards, [s(T, "2026-11-10", "b"), s(T + 1, "2026-11-10", "c")])?.id).toBe("c");
+    expect(cardInHand(cards, [s(T, "2026-11-10", "b"), s(T + 1, "2026-11-11", null)])?.id).toBe("b");
+  });
+
+  it("counts a spend not sent yet as the newest of its day", () => {
+    const cards = [k("a"), k("b")];
+    expect(cardInHand(cards, [s(T, "2026-11-10", "a"), s(undefined, "2026-11-10", "b")])?.id).toBe("b");
+    expect(cardInHand(cards, [s(T, "2026-11-11", "a"), s(undefined, "2026-11-10", "b")])?.id).toBe("a");
+  });
+
+  it("knows the last spend of the cycles before, so a new cycle keeps the same card", () => {
+    const cards = [k("a", { lastSpend: `2026-10-01 ${T}` }), k("b", { lastSpend: `2026-10-20 ${T}` })];
+    expect(cardInHand(cards, [])?.id).toBe("b");
+    expect(cardInHand(cards, [s(T, "2026-11-10", "a")])?.id).toBe("a");
+  });
+
+  it("is the first added with no card spends, never one not in use, and none with no cards", () => {
+    expect(cardInHand([k("a"), k("b")], [])?.id).toBe("a");
+    expect(cardInHand([k("a", { archived: true }), k("b")], [s(T, "2026-11-10", "a")])?.id).toBe("b");
+    expect(cardInHand([k("a", { archived: true })], [])).toBeNull();
+    expect(cardInHand([], [])).toBeNull();
   });
 });

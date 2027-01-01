@@ -80,10 +80,13 @@ export function Money({ data }: { data: Ready }) {
   const n = data.spends.length;
   const paid = paymentsMade(data.commitments).length;
   const cur = data.settings.spendingCurrency;
+  const cardsFirst = data.cards.some((k) => !k.archived);
   return (
     <>
       <h1>Money</h1>
       <div className="money-tab stack">
+        {/* First, as Today's "+1 card" opens this page for them (SAB-210). */}
+        {cardsFirst && <MoneyCards data={data} />}
         <div className="pile">
           <a className="env-row paper rose link" href="#Spends">
             <span className="grow">Spends</span>
@@ -123,7 +126,7 @@ export function Money({ data }: { data: Ready }) {
             Add income
           </a>
         </div>
-        <MoneyCards data={data} />
+        {!cardsFirst && <MoneyCards data={data} />}
         <MoneyPlans data={data} />
         <MoneyPeople data={data} />
       </div>

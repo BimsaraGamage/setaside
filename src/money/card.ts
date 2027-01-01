@@ -67,12 +67,58 @@ export function cardBillFillMinor(balanceMinor: Minor, otherOpenBills: Commitmen
   return Math.max(0, rest);
 }
 
+/** What a card with a limit has left (SAB-211). Only to look at: it is the bank's money, so no money rule reads it. */
+export interface CardCredit {
+  /** Left to use, zero when at or over the limit; a card in credit has its limit and the credit. */
+  leftMinor: Minor;
+  /** How far the card balance is past the limit. */
+  overMinor: Minor;
+  /** The part of the limit that is used, 0 to 1. */
+  used: number;
+}
+
+/** Credit left (spec 9): the limit less the card balance; null without a limit (also a copy saved before limits). */
+export function cardCredit(limitMinor: Minor | null | undefined, balanceMinor: Minor): CardCredit | null {
+  if (!limitMinor) return null;
+  const left = limitMinor - balanceMinor;
+  return {
+    leftMinor: Math.max(0, left),
+    overMinor: Math.max(0, -left),
+    used: Math.min(1, Math.max(0, balanceMinor / limitMinor)),
+  };
+}
+
+/** A card limit: above zero, in whole minor units of the card's currency; null for none. */
+export function isCardLimit(minor: unknown): minor is Minor | null {
+  return minor === null || (typeof minor === "number" && Number.isSafeInteger(minor) && minor > 0);
+}
+
+/**
+ * The card shown big on Today (SAB-210): the one in use with the newest card spend, by its day and then by when
+ * it was entered (one still waiting on the phone is the newest). No card spends: the first one added. `lastSpend`
+ * is the newest spend of ended cycles as "<day> <when entered, ms>".
+ */
+export function cardInHand<K extends { id: string; archived: boolean; lastSpend?: string | null }>(
+  cards: K[],
+  spends: { spentOn: string; cardId?: string | null; createdAt?: number }[],
+): K | null {
+  const last = (k: K) =>
+    spends.reduce((max, s) => {
+      const key = `${s.spentOn} ${s.createdAt ?? "unsent"}`;
+      return s.cardId === k.id && key > max ? key : max;
+    }, k.lastSpend ?? "");
+  let best: K | null = null;
+  for (const k of cards) if (!k.archived && (!best || last(k) > last(best))) best = k;
+  return best;
+}
+
 export interface CardInput {
   name: string;
   currency: string;
+  limitMinor?: Minor | null;
 }
 
-export type CardProblem = "name" | "currency";
+export type CardProblem = "name" | "currency" | "limit";
 
 export const CARD_NAME_MAX = 40;
 
@@ -82,5 +128,6 @@ export function checkCard(input: CardInput, ctx: Currencies): CardProblem[] {
   const name = input.name.trim();
   if (!name || name.length > CARD_NAME_MAX) out.push("name");
   if (!isUsersCurrency(input.currency, ctx)) out.push("currency");
+  if (!isCardLimit(input.limitMinor ?? null)) out.push("limit");
   return out;
 }

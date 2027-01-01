@@ -1,4 +1,4 @@
-import type { CardTotal } from "./cards";
+import type { CardSpent, CardTotal } from "./cards";
 import type { commitment, cycle, dayChoice, income, recurringCommitment, settings, split } from "./db/schema";
 import type { PersonDebtRows } from "./people";
 import type { PlanRows } from "./plans";
@@ -119,7 +119,8 @@ const SQL = {
       received_on as receivedOn, note, place_id as placeId, person_debt_id as personDebtId
     from income where user_id = ?1 and cycle_id = ${CUR_ID}`,
   spends: `${CUR} select id, spent_on as spentOn, spent_at as spentAt, currency, amount_minor as amountMinor, note, pot_id as potId,
-      card_id as cardId, one_off as oneOff, place_id as placeId, to_finish as toFinish, split_id as splitId
+      card_id as cardId, one_off as oneOff, place_id as placeId, to_finish as toFinish, split_id as splitId,
+      created_at as createdAt
     from spend where user_id = ?1 and cycle_id = ${CUR_ID} order by spent_on desc, spent_at desc, id desc`,
   // `recurring_id` keeps naming a template that was removed on Every cycle (SAB-144), so its Undo links it
   // again; it repeats only while the template is there.
@@ -172,8 +173,9 @@ const SQL = {
       from_place_id as fromPlaceId, to_place_id as toPlaceId
     from conversion where user_id = ?1 and cycle_id = ${CUR_ID} order by done_on desc, created_at desc`,
   // Cards with what they owed before this cycle (item 18): the rows of `cardLines`.
-  cards: `select id, name, currency, archived from card where user_id = ?1 order by created_at, id`,
-  cardsSpent: `${CUR} select card_id as cardId, sum(amount_minor) as total from spend
+  cards: `select id, name, currency, archived, limit_minor as limitMinor from card where user_id = ?1 order by created_at, id`,
+  cardsSpent: `${CUR} select card_id as cardId, sum(amount_minor) as total,
+      max(spent_on || ' ' || created_at) as lastSpend from spend
     where user_id = ?1 and cycle_id <> ${CUR_ID} and card_id is not null group by card_id`,
   cardsPaid: `${CUR} select k.card_id as cardId, ${COVERED} as total ${PAYMENTS_OF("card_bill")}
       and k.cycle_id <> ${CUR_ID} and k.card_id is not null
@@ -274,6 +276,7 @@ export interface TodayRows {
     placeId: string | null;
     toFinish: Bit;
     splitId: string | null;
+    createdAt: number;
   };
   commitments: Omit<typeof commitment.$inferSelect, "userId" | "cycleId" | "createdAt" | "updatedAt">;
   payments: {
@@ -324,8 +327,8 @@ export interface TodayRows {
     fromPlaceId: string | null;
     toPlaceId: string | null;
   };
-  cards: { id: string; name: string; currency: string; archived: Bit };
-  cardsSpent: CardTotal;
+  cards: { id: string; name: string; currency: string; archived: Bit; limitMinor: number | null };
+  cardsSpent: CardSpent;
   cardsPaid: CardTotal;
   plans: PlanRows["plans"][number];
   plansPaid: PlanRows["paid"][number];
