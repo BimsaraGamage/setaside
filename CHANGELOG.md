@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.104](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.103...setaside-v0.1.104) (2027-01-01)
+
+
+### Bug Fixes
+
+* **app:** tab bar labels stay whole at very large text ([#349](https://github.com/BimsaraGamage/setaside/issues/349)) ([0ee3175](https://github.com/BimsaraGamage/setaside/commit/0ee31753ad9b944decf28131422b3684cc6c687f))
+
 ## [0.1.103](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.102...setaside-v0.1.103) (2027-01-01)
 
 
