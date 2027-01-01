@@ -2,6 +2,10 @@ import { defineConfig, devices } from "@playwright/test";
 
 const port = 5173;
 
+// The journeys' made-up messages carry Colombo's date, so they and the browser share its clock on any machine:
+// on a UTC one "today" is another day from 18:30 to midnight.
+process.env.TZ ??= "Asia/Colombo";
+
 export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
