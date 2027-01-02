@@ -18,6 +18,7 @@ interface Place {
   balanceMinor: number | null;
   checkedAt: number | null;
   movedMinor: number;
+  setByMinor: number | null;
 }
 
 const send = (method: string, path: string, body: unknown, cookie: string) =>
@@ -83,6 +84,7 @@ describe("places (ticket SAB-50)", () => {
         balanceMinor: null,
         checkedAt: null,
         movedMinor: 0,
+        setByMinor: null,
       },
     ]);
   });

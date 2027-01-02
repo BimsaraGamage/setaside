@@ -20,6 +20,7 @@ interface Place {
   name: string;
   balanceMinor: number | null;
   movedMinor: number;
+  setByMinor: number | null;
 }
 
 const send = (method: string, path: string, body: unknown, cookie: string) =>
@@ -333,6 +334,44 @@ describe("place balances follow entries (ticket SAB-51)", () => {
       .all();
     expect(read.results).toHaveLength(2);
     expect(read.meta.rows_read).toBeLessThan(20);
+  });
+
+  it("says how far the balance last typed was from what the app had then (SAB-218)", async () => {
+    const { cookie, addPlace, places, spend, move } = await setUp();
+    const bank = await addPlace("Bank", 4_800_000);
+    const hand = await addPlace("In hand", 1_200_000);
+    await addPlace("New", null);
+    const setBy = async () => Object.fromEntries((await places()).map((p) => [p.name, p.setByMinor]));
+    const set = async (amountMinor: number) => {
+      await later();
+      const checkId = id();
+      const r = await send("POST", `/api/places/${hand}/checks`, { id: checkId, amountMinor }, cookie);
+      expect(r.status).toBe(201);
+      await later();
+      return checkId;
+    };
+    // The first balance typed has nothing to be held against.
+    expect(await setBy()).toEqual({ Bank: null, "In hand": null, New: null });
+
+    // Rs 2,000 spent from it and Rs 5,000 moved in: the app has Rs 15,000, and Rs 14,600 is typed.
+    await later();
+    expect((await spend(200_000, { placeId: hand })).status).toBe(201);
+    expect((await move(bank, hand, 500_000)).status).toBe(201);
+    await set(1_460_000);
+    expect(await setBy()).toEqual({ Bank: null, "In hand": -40_000, New: null });
+
+    // What is saved after it changes nothing about it.
+    expect((await spend(100_000, { placeId: hand })).status).toBe(201);
+    expect((await setBy())["In hand"]).toBe(-40_000);
+
+    // Typed as the app has it, then higher; Undo puts the one before back.
+    await set(1_360_000);
+    expect((await setBy())["In hand"]).toBe(0);
+    const higher = await set(1_400_000);
+    expect((await setBy())["In hand"]).toBe(40_000);
+    const undo = await send("DELETE", `/api/places/${hand}/checks/${higher}`, undefined, cookie);
+    expect(undo.status).toBe(200);
+    expect((await setBy())["In hand"]).toBe(0);
   });
 
   it("refuses a move of nothing, to the same place, to another currency's place or with a stopped place", async () => {

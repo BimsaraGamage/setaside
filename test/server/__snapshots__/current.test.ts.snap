@@ -557,6 +557,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "kind": "spending",
       "movedMinor": 0,
       "name": "In hand",
+      "setByMinor": 1100000,
     },
     {
       "alertBelowMinor": null,
@@ -568,6 +569,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "kind": "kept",
       "movedMinor": 0,
       "name": "Lotus",
+      "setByMinor": null,
     },
     {
       "alertBelowMinor": null,
@@ -579,6 +581,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "kind": "kept",
       "movedMinor": 0,
       "name": "Dollar account",
+      "setByMinor": -1033,
     },
     {
       "alertBelowMinor": null,
@@ -590,6 +593,7 @@ exports[`GET /api/current > returns a full month in two currencies, every field 
       "kind": "spending",
       "movedMinor": 0,
       "name": "Old bank",
+      "setByMinor": null,
     },
   ],
   "plans": [

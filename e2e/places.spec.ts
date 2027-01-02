@@ -372,6 +372,65 @@ test("the money to find: the same amount on every screen, closed by adding the m
   await expect(sheet.getByLabel("Paid from").locator("option:checked")).toHaveText("Bank");
 });
 
+// SAB-218: nothing is free, so the whole gap counts as savings; still it was made by the balance just typed.
+test("a balance typed lower than the app had: the gap names that place, and its spend closes it", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  const put = { id: crypto.randomUUID(), kind: "put_in", amountMinor: 10_000_000 };
+  expect((await page.request.post("/api/savings-movements", { data: put })).ok()).toBe(true);
+  const dueOn = await page.evaluate(() => new Date().toLocaleDateString("en-CA"));
+  const rent = { id: crypto.randomUUID(), name: "Rent", plannedMinor: 9_000_000, dueOn };
+  expect((await page.request.post("/api/commitments", { data: rent })).ok()).toBe(true);
+  await page.reload();
+  await page.goto("/#Places");
+  await addPlace(page, "Bank", "185,000");
+  await addPlace(page, "Cash", "5,000");
+  const difference = page.getByTestId("places-difference-LKR");
+  await expect(difference).toContainText("Matches what the app counts");
+  const setCash = async (rupees: string) => {
+    await page.goto("/#Places");
+    await page.getByTestId("place-balance-Cash").click();
+    await page.getByLabel("It holds now (LKR)").fill(rupees);
+    await page.getByRole("button", { name: "Set balance" }).click();
+    await expect(page.getByRole("status")).toContainText("Cash set to");
+    await page.goto("/#Places");
+  };
+  await setCash("4600");
+
+  const gap = page.getByTestId("places-gap-LKR");
+  await expect(difference).toHaveText("Rs 400 to find");
+  await expect(gap).toContainText(
+    "Cash was set Rs 400 lower than the app had. Most likely a spend is not entered yet.",
+  );
+  await expect(gap).toContainText("Cash's balance was set");
+  await expect(gap.getByRole("link", { name: "Check Bank" })).toHaveCount(0);
+  // The spend first, then that place, and Lower savings last.
+  const steps = gap.getByRole("button").or(gap.getByRole("link"));
+  await expect(steps).toHaveText(["Add the spend", "Check Cash", "Lower savings by Rs 400"]);
+
+  // Set lower once more: only the last typed balance is known, so the rest is looked for elsewhere.
+  await setCash("4500");
+  await expect(difference).toHaveText("Rs 500 to find");
+  await expect(gap).toContainText("Cash was set Rs 100 lower than the app had: a part of the gap.");
+  await expect(steps).toHaveText(["Check Bank", "Add the spend", "Lower savings by Rs 500"]);
+
+  // The spend starts on No place, closes the gap, and Cash keeps what was typed.
+  await gap.getByRole("button", { name: "Add the spend" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add a spend" });
+  await expect(sheet.getByLabel("Paid from").locator("option:checked")).toHaveText("No place");
+  for (const d of "500") await sheet.getByRole("button", { name: d, exact: true }).click();
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(difference).toContainText("Matches what the app counts");
+  await expect(page.getByTestId("place-balance-Cash")).toHaveText("Rs 4,500");
+  // Nothing was free, so that spend is honestly Rs 500 too many; savings stay whole.
+  await expect(page.getByTestId("places-short-LKR")).toContainText("Rs 500 short");
+  await page.goto("/#Savings");
+  await expect(page.getByTestId("savings-total")).toHaveText("Rs 100,000");
+  await expect(page.getByTestId("savings-missing-LKR")).toHaveCount(0);
+});
+
 test("an overspend starts from what the places hold, and is corrected, taken and undone (SAB-167)", async ({
   page,
 }) => {
@@ -628,6 +687,62 @@ test("rupees short that the dollars cover: Today says how many dollars, and for 
   for (const width of [320, 411]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.getByTestId("today-cover").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    expect(await page.locator("html").evaluate((e) => e.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
+test("rupees short that the dollars cover in part: the letter says how much, and Today's own over (SAB-218)", async ({
+  page,
+}) => {
+  const id = () => crypto.randomUUID();
+  await signInFresh(page);
+  const { zone, today, expected } = await page.evaluate(() => ({
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    today: new Date().toLocaleDateString("en-CA"),
+    expected: new Date(Date.now() + 9 * 864e5).toLocaleDateString("en-CA"),
+  }));
+  // Rs 40,000 of rent on Rs 10,000: Rs 30,000 short, and the $50 covers Rs 15,000 of it at Rs 300.
+  const rent = { id: id(), recurringId: id(), name: "Rent", currency: "LKR", plannedMinor: 4_000_000 };
+  const firstUse = {
+    settingsId: id(),
+    cycleId: id(),
+    incomeId: id(),
+    salaryIncomeId: id(),
+    countingRateId: id(),
+    salaryCurrency: "USD",
+    spendingCurrency: "LKR",
+    homeTimeZone: zone,
+    askedTimeZone: zone,
+    usualPayDay: 25,
+    heldMinor: 1_000_000,
+    heldSalaryMinor: 50_00,
+    countingRate: "300",
+    expectedSalaryOn: expected,
+    commitments: [{ ...rent, dueOn: today }],
+    pots: [],
+  };
+  const res = await page.request.post("/api/first-use", { data: firstUse });
+  expect(res.ok(), await res.text()).toBe(true);
+  for (const [name, currency, amountMinor] of [
+    ["Bank", "LKR", 1_000_000],
+    ["Dollar account", "USD", 50_00],
+  ]) {
+    const place = { id: id(), name, currency, balance: { id: id(), amountMinor } };
+    expect((await page.request.post("/api/places", { data: place })).ok()).toBe(true);
+  }
+  await page.goto("/#Today");
+  await page.reload();
+  await expect(page.getByTestId("free-money")).toHaveText("-Rs 15,000");
+  await expect(page.getByTestId("today-cover-after-LKR")).toHaveText("Rs 30,000 short");
+  await page.goto("/#Places");
+  const short = page.getByTestId("places-short-LKR");
+  await expect(short).toContainText("Rs 30,000 short");
+  await expect(short.getByTestId("places-short-partly")).toHaveText(
+    "The $50 kept for it covers Rs 15,000 once changed. You are over by Rs 15,000.",
+  );
+  await expect(short.getByRole("link")).toHaveText(["Change dollars", "See what is set aside"]);
+  for (const width of [320, 411]) {
+    await page.setViewportSize({ width, height: 900 });
     expect(await page.locator("html").evaluate((e) => e.scrollWidth)).toBeLessThanOrEqual(width);
   }
 });

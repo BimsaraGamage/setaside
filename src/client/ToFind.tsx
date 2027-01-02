@@ -1,5 +1,7 @@
 import {
   formatMoney,
+  type GapFrom,
+  gapFrom,
   notCountedMinor,
   type PlacesSay,
   type PlaceTotal,
@@ -73,28 +75,38 @@ function Gap({
 }) {
   const { currency, gapMinor, savingsMinor } = say;
   const money = (m: number) => formatMoney(m, currency);
-  const oldest = oldestPlace(data.places, currency);
+  // The typed balances that made the gap (SAB-218): named, and the newest lower one is the place to check.
+  const from = gapFrom(data.places, currency, gapMinor);
+  const explained = from.sets.length > 0 && from.restMinor === 0;
+  const named = from.sets.map((s) => s.place);
+  const toCheck = explained
+    ? from.sets.find((s) => s.byMinor < 0)?.place
+    : // The rest of the gap is somewhere else: first the places not named.
+      (oldestPlace(
+        data.places.filter((p) => !named.includes(p)),
+        currency,
+      ) ?? oldestPlace(data.places, currency));
   // A spend on the sheet is in the spending currency; dollars go out by being changed.
   const spends = currency === data.settings.spendingCurrency;
   const restMinor = gapMinor - savingsMinor;
+  const checkFirst = !explained && (savingsMinor > 0 || (!spends && !say.likelyChanged));
   const enter = !spends ? (
-    <a className={`btn link wide${say.likelyChanged ? " pri" : ""}`} href="#ChangeDollars/gap">
+    <a className={`btn link wide${checkFirst ? "" : " pri"}`} href="#ChangeDollars/gap">
       Change dollars
     </a>
   ) : (
-    <button type="button" className={`btn${savingsMinor > 0 ? "" : " pri"}`} onClick={onAdd}>
+    <button type="button" className={`btn${checkFirst ? "" : " pri"}`} onClick={onAdd}>
       Add the spend
     </button>
   );
-  const checkFirst = savingsMinor > 0 || (!spends && !say.likelyChanged);
-  const check = oldest && (
-    <a className={`btn link wide${checkFirst ? " pri" : ""}`} href={`#Place/${oldest.id}`}>
-      Check {oldest.name}
+  const check = toCheck && (
+    <a className={`btn link wide${checkFirst ? " pri" : ""}`} href={`#Place/${toCheck.id}`}>
+      Check {toCheck.name}
     </a>
   );
   const why = say.likelyChanged
     ? "Most likely dollars were changed and not entered yet."
-    : savingsMinor > 0
+    : savingsMinor > 0 && !explained
       ? restMinor > 0 &&
         `${money(restMinor)} of the gap can be ${spends ? "spends" : "changed dollars"} not entered yet.`
       : spends
@@ -110,22 +122,33 @@ function Gap({
         <Money>{money(gapMinor)}</Money> to find
       </p>
       <p>
-        Your places hold {money(total.totalMinor)}. The app counts {money(total.appMinor)}. {why}
+        Your places hold {money(total.totalMinor)}. The app counts {money(total.appMinor)}.{" "}
+        {from.sets.length > 0 && `${setWords(from, money)} `}
+        {why}
       </p>
-      {oldest && oldest.checkedAt !== null && (
+      {toCheck && toCheck.checkedAt !== null && (
         <p className="tiny mute">
-          {oldest.name}'s balance was set {setDay(data, oldest.checkedAt)}.
+          {toCheck.name}'s balance was set {setDay(data, toCheck.checkedAt)}.
         </p>
       )}
       <div className="two-up">
         {checkFirst ? check : enter}
-        {checkFirst ? restMinor > 0 && enter : check}
+        {checkFirst ? enter : check}
       </div>
       {savingsMinor > 0 && (
         <SavingsPart data={data} actions={savings} currency={currency} missingMinor={savingsMinor} />
       )}
     </section>
   );
+}
+
+/** "Cash was set Rs 400 lower than the app had." When it is not all of the gap, it says so. */
+function setWords({ sets, restMinor }: GapFrom<Place>, money: (m: number) => string): string {
+  const each = sets.map(
+    ({ place, byMinor }, i) =>
+      `${place.name}${i === 0 ? " was set" : ""} ${money(Math.abs(byMinor))} ${byMinor < 0 ? "lower" : "higher"}${i === 0 ? " than the app had" : ""}`,
+  );
+  return `${each.join(", ")}${restMinor > 0 ? ": a part of the gap" : ""}.`;
 }
 
 function setDay(data: Ready, at: number): string {
@@ -160,7 +183,18 @@ function Short({ say, dollars }: { say: PlacesSay; dollars: string }) {
             More is set aside than your places hold. Nothing is missing: more was spent or set aside than came
             in.
           </p>
-          <a className="btn pri link wide" href="#Plan">
+          {say.partly && (
+            <>
+              <p data-testid="places-short-partly">
+                The {formatMoney(say.partly.dollarsMinor, dollars)} kept for it covers{" "}
+                {money(say.partly.coversMinor)} once changed. You are over by {money(say.partly.overMinor)}.
+              </p>
+              <a className="btn pri link wide" href="#ChangeDollars">
+                Change dollars
+              </a>
+            </>
+          )}
+          <a className={`btn link wide${say.partly ? "" : " pri"}`} href="#Plan">
             See what is set aside
           </a>
         </>
