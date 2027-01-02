@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.106](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.105...setaside-v0.1.106) (2027-01-02)
+
+
+### Bug Fixes
+
+* **app:** the gap card names the typed balance that made the gap ([#354](https://github.com/BimsaraGamage/setaside/issues/354)) ([28d46f5](https://github.com/BimsaraGamage/setaside/commit/28d46f53db6f47fad4e2bd7139016e76379abfce)), refs [#353](https://github.com/BimsaraGamage/setaside/issues/353)
+
 ## [0.1.105](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.104...setaside-v0.1.105) (2027-01-01)
 
 
