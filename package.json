@@ -31,11 +31,11 @@
     "helper:try": "node scripts/helper.mjs try"
   },
   "dependencies": {
-    "@better-auth/passkey": "^1.7.31",
-    "@zumer/snapdom": "3.11.0",
+    "@better-auth/passkey": "^1.7.32",
+    "@zumer/snapdom": "3.12.0",
     "better-auth": "^1.7.31",
     "drizzle-orm": "^0.45.4",
-    "hono": "^5.0.5",
+    "hono": "^5.0.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"
@@ -52,7 +52,7 @@
     "drizzle-kit": "^0.31.11",
     "fast-check": "^5.0.1",
     "typescript": "^7.1.2",
-    "vite": "^8.4.5",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2",
     "wrangler": "^4.177.0"
   },
