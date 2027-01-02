@@ -17,6 +17,7 @@ import {
   type TellName,
   type TellNames,
   type Told,
+  takeNone,
 } from "./plain-words";
 
 /** What the reader knows of the user: his places and cards in use. */
@@ -487,7 +488,18 @@ function readSeveralBank(text: string, names: TellNames): Told[] | null {
   return out;
 }
 
-/** Bank messages pasted into Tell it: one (SAB-123), or several that each read alone (SAB-213). */
+/**
+ * Bank messages pasted into Tell it: one (SAB-123), or several that each read alone (SAB-213). "No place"
+ * said beside them puts the spends on none (SAB-219): its bank is known, but he says its balance has it.
+ */
 export function readToldBank(text: string, names: TellNames): Told[] | null {
-  return readOneBank(text, names) ?? readSeveralBank(text, names);
+  const { rest, noPlace } = takeNone(text, names);
+  const told = readOneBank(rest, names) ?? readSeveralBank(rest, names);
+  // A withdrawal is a move between two places: with its fee it stays as the message says.
+  if (!told || !noPlace || told.some((e) => e.kind === "move")) return told;
+  return told.map((e) =>
+    e.kind === "spend" && !e.cardId
+      ? { ...e, placeId: null, noPlace: true, unsure: e.unsure.filter((f) => f !== "placeId") }
+      : e,
+  );
 }

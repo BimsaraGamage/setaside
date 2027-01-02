@@ -99,6 +99,21 @@ describe("readToldBank: a bank message pasted into Tell it", () => {
     ]);
   });
 
+  it("his own words beside it, no place from free money, are kept (SAB-219)", () => {
+    const message =
+      "Your A/C ****9876 has been debited with Rs.560.00 at CORNER BAKERY on 20/12/2026 from Lotus Bank";
+    const spend = { kind: "spend", amountMinor: 56000, note: "Corner Bakery", potId: null };
+    expect(readToldBank(message, names)).toMatchObject([{ ...spend, placeId: "pl-bank" }]);
+    expect(readToldBank(message, names)?.[0]).not.toHaveProperty("noPlace");
+    for (const text of [`${message}\nno place, from free money`, `no place: ${message}`])
+      expect(readToldBank(text, names)).toMatchObject([{ ...spend, placeId: null, noPlace: true }]);
+    // A card spend has no place anyway, and a withdrawal is a move between two.
+    const byCard = readToldBank("Purchase at GREEN LEAF for LKR 1,250.00 on Visa card. no place", names);
+    expect(byCard).toMatchObject([{ cardId: "card-visa" }]);
+    expect(byCard?.[0]).not.toHaveProperty("noPlace");
+    expect(readToldBank(`${ATM}\nno place`, names)).toEqual(readToldBank(ATM, names));
+  });
+
   it("plain words are left to the plain-words reader", () => {
     expect(readToldBank("lunch 900 from purse", names)).toBeNull();
     expect(readToldBank("felix paid me 2,000", names)).toBeNull();

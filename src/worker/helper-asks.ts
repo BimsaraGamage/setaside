@@ -103,6 +103,8 @@ const entry = z.strictObject({
   way: z.enum(["set", "add", "putIn", "takeOut"]).nullable().default(null),
   /** `move` of another currency into the spending one: the amount got, in the spending currency (SAB-197). */
   gotMinor: z.number().int().positive().nullable().default(null),
+  /** He said no place (SAB-219): `placeId` is null and the usual one is not used. */
+  noPlace: z.boolean().default(false),
   /** The recent entry it looks the same as. */
   sameAs: id.nullable(),
   /** Fields to mark `?` on the card. */
@@ -112,10 +114,22 @@ const WAYS: Partial<Record<(typeof ENTRY_KINDS)[number], string[]>> = {
   pot: ["set", "add"],
   savings: ["putIn", "takeOut"],
 };
+/** The kinds that use the usual place when none is said, or name one. */
+const NO_PLACE_KINDS: string[] = [
+  "spend",
+  "payment",
+  "income",
+  "lent",
+  "borrowed",
+  "gotBack",
+  "paidBack",
+  "savings",
+];
 /** Only for the helper's answers: a card says which way when its kind has two, and never else. */
 const answerEntry = entry
   .refine((e) => (WAYS[e.kind] ? WAYS[e.kind]?.includes(e.way ?? "") : e.way === null))
-  .refine((e) => e.gotMinor === null || (e.kind === "move" && e.amountMinor !== null));
+  .refine((e) => e.gotMinor === null || (e.kind === "move" && e.amountMinor !== null))
+  .refine((e) => !e.noPlace || (NO_PLACE_KINDS.includes(e.kind) && !e.placeId && !e.cardId));
 
 const helperAnswer = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("cards"), say: line, entries: z.array(answerEntry).min(1).max(10) }),

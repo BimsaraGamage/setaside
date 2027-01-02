@@ -329,6 +329,18 @@ export const CASES = [
     expect: [{ kind: "pot", amountMinor: 800_000, potId: ID.fuel, way: "set" }],
   },
   {
+    name: "no place",
+    text: "small cash spend 70 yesterday for fuel, out of free money and no place",
+    expect: [{ kind: "spend", amountMinor: 7_000, on: YESTERDAY, potId: null, placeId: null, noPlace: true }],
+  },
+  {
+    name: "corrected to no place",
+    text: "vegetables 1100",
+    lastCards: [card({ amountMinor: 110_000, note: "vegetables", potId: ID.food, placeId: ID.purse })],
+    rounds: [wrong("no place, my balances have it already")],
+    expect: [{ kind: "spend", amountMinor: 110_000, potId: ID.food, placeId: null, noPlace: true }],
+  },
+  {
     name: "more in a pot",
     text: "food pot needs 3000 more please",
     expect: [{ kind: "pot", amountMinor: 300_000, potId: ID.food, way: "add" }],

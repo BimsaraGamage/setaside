@@ -43,6 +43,8 @@ export interface HelperCard {
    * currency. Entered on Change money, never as a move. Missing on cards kept before SAB-197.
    */
   gotMinor: number | null;
+  /** He said no place (SAB-219): the usual one is not used. Missing on cards kept before that. */
+  noPlace: boolean;
 }
 
 /** Names, and which pay back is planned for a person's borrowed money. */
@@ -54,12 +56,13 @@ export type CardNames = Pick<TellNames, "pots"> & {
 /** The entry a card stands for; null when it misses what that entry can't do without. */
 export function toldOfCard(c: HelperCard, names: CardNames): Told | null {
   const { amountMinor, currency, on, placeId, unsure } = c;
-  const base = { amountMinor, currency, on, placeId, unsure };
+  const plain = { amountMinor, currency, on, placeId, unsure };
+  const base = { ...plain, ...(c.noPlace && !placeId ? { noPlace: true as const } : {}) };
   switch (c.kind) {
     case "spend":
       return {
         kind: "spend",
-        ...base,
+        ...(c.cardId ? plain : base),
         placeId: c.cardId ? null : placeId,
         potId: c.potId,
         cardId: c.cardId,
@@ -81,19 +84,19 @@ export function toldOfCard(c: HelperCard, names: CardNames): Told | null {
     case "gotBack":
       return c.personId ? { kind: "gotBack", ...base, personId: c.personId } : null;
     case "move":
-      return c.gotMinor ? null : { kind: "move", ...base, toPlaceId: c.toPlaceId };
+      return c.gotMinor ? null : { kind: "move", ...plain, toPlaceId: c.toPlaceId };
     case "pot": {
       const potName = c.potId ? names.pots.find((p) => p.id === c.potId)?.name : c.note?.trim();
       if (!potName) return null;
       const mode = c.potId && c.way === "add" ? "add" : "set";
-      return { kind: "pot", ...base, potId: c.potId, potName: potName.slice(0, 40), mode };
+      return { kind: "pot", ...plain, potId: c.potId, potName: potName.slice(0, 40), mode };
     }
     case "savings":
       if (c.way !== "putIn" && c.way !== "takeOut") return null;
       return { kind: "savings", ...base, direction: c.way === "putIn" ? "put_in" : "take_out" };
     case "changeSpend":
       return c.spendId && c.amountMinor !== null
-        ? { kind: "edit", ...base, spendId: c.spendId, more: 0 }
+        ? { kind: "edit", ...plain, spendId: c.spendId, more: 0 }
         : null;
   }
 }
@@ -121,6 +124,7 @@ export function cardOfTold(e: Told, ids: { id: string; otherId: string }, names:
     sameAs: null,
     way: null,
     gotMinor: null,
+    noPlace: !!e.noPlace,
     unsure: e.unsure.slice(0, 12),
   };
   switch (e.kind) {
@@ -169,8 +173,10 @@ const FIELDS = [
   "commitmentId",
   "way",
   "gotMinor",
+  "noPlace",
 ] as const;
-const text = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase() : (v ?? null));
+/** `noPlace` left out is the same as false. */
+const text = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase() : v || null);
 const same = (a: HelperCard, b: HelperCard, f: (typeof FIELDS)[number]) => text(a[f]) === text(b[f]);
 
 /**

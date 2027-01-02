@@ -767,3 +767,65 @@ test("tell it a pasted card message: its spend offers the pots too, and is saved
   await expect(tell).toBeHidden();
   expect(await spendPots(page)).toEqual({ "Leaf Market Colombo": "Treats" });
 });
+
+// SAB-219: money the balances miss already. Made-up places and amounts.
+test("tell it a spend from free money and no place: no balance moves, and the place used last stays", async ({
+  page,
+}) => {
+  await signInFreshToToday(page);
+  await addPlaces(page, [
+    ["Lotus Bank", "50,000"],
+    ["Purse", "2,000"],
+  ]);
+  const sheet = page.getByRole("dialog", { name: "Add a spend" });
+  const balances = async (purse: string) => {
+    await page.goto("/#Places");
+    await expect(page.getByTestId("place-balance-Purse")).toHaveText(purse);
+    await expect(page.getByTestId("place-balance-Lotus Bank")).toHaveText("Rs 50,000");
+    await page.goto("/#Today");
+  };
+
+  // The Purse is the place used last.
+  await page.getByRole("button", { name: "Add a spend" }).click();
+  await sheet.getByLabel("Paid from").selectOption({ label: "Purse" });
+  for (const d of "100") await sheet.getByRole("button", { name: d, exact: true }).click();
+  await sheet.getByRole("button", { name: "Save" }).click();
+  await expect(sheet).toHaveCount(0);
+  await balances("Rs 1,900");
+
+  const tell = await tellCards(page, "small cash spend 70 from free money, no place", 1);
+  const card = tell.getByLabel("Spend · Free money");
+  // A picture for the pull request, only when asked for: without the toast of the spend before.
+  if (process.env.SHOTS) {
+    await expect(page.getByText("Spend saved")).toBeHidden({ timeout: 20_000 });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.screenshot({ path: `${process.env.SHOTS}/no-place.png` });
+    await page.emulateMedia({ colorScheme: "light" });
+  }
+  await expect(card).toContainText("No place");
+  await expect(card).toContainText("Small cash spend");
+  await expect(card).not.toContainText("usual place");
+  await expect(card).not.toContainText(/free money no place/i);
+
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(tell).toBeHidden();
+  expect(await spendsIn(page)).toEqual([7_000, 10_000]);
+  await balances("Rs 1,900");
+
+  // Change opens the form on No place; saved there, none moves either.
+  await tellCards(page, "tea 50 no place", 1);
+  await card.getByRole("button", { name: "Change" }).click();
+  await expect(sheet.getByLabel("Paid from").locator("option:checked")).toHaveText("No place");
+  await expect(sheet.getByLabel("Note")).toHaveValue("Tea");
+  await sheet.getByRole("button", { name: /^Save/ }).click();
+  await expect(sheet).toBeHidden();
+  expect(await spendsIn(page)).toEqual([5_000, 7_000, 10_000]);
+  await balances("Rs 1,900");
+
+  // Nothing said: the place used last, still the Purse.
+  await tellCards(page, "bun 200", 1);
+  await expect(card).toContainText("From your usual place");
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(tell).toBeHidden();
+  await balances("Rs 1,700");
+});

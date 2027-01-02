@@ -266,6 +266,21 @@ describe("an ask", () => {
     expect((await me.list()).asks[0]?.cards[0]).toMatchObject({ kind: "move", gotMinor: 500_000 });
   });
 
+  it("takes no place said, only without a place or a card, and only where a place is used (SAB-219)", async () => {
+    const id = await me.ask();
+    const t = (await me.take())!;
+    const send = (over: object) =>
+      me.laptop(`/asks/${id}/answer`, {
+        claim: t.claim,
+        round: 0,
+        answer: { ...cardsAnswer, entries: [{ ...entry, placeId: null, cardId: null, ...over }] },
+      });
+    expect((await send({ kind: "pot", way: "add", noPlace: true })).status).toBe(400);
+    expect((await send({ placeId: entry.placeId ?? "x", noPlace: true })).status).toBe(400);
+    expect((await send({ noPlace: true })).status).toBe(200);
+    expect((await me.list()).asks[0]?.cards[0]).toMatchObject({ placeId: null, noPlace: true });
+  });
+
   it("says which way for a pot and savings, and only for those", async () => {
     const id = await me.ask();
     const t = (await me.take())!;

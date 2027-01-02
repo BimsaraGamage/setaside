@@ -20,6 +20,8 @@ export const KINDS = [
   "savings",
   "changeSpend",
 ];
+/** Kinds he can say "no place" of: the usual place is then not used (SAB-219). */
+const NO_PLACE = ["spend", "payment", "income", "lent", "borrowed", "gotBack", "paidBack", "savings"];
 const WAYS = { pot: ["set", "add"], savings: ["putIn", "takeOut"] };
 const FIELDS = [
   "amountMinor",
@@ -64,6 +66,7 @@ const entryFields = {
   note: text,
   potId: text,
   placeId: text,
+  noPlace: { type: "boolean", description: "true only when the person says no place." },
   toPlaceId: text,
   cardId: text,
   personId: text,
@@ -129,6 +132,8 @@ Kinds:
 Rules:
 - An amount below zero in recent is a refund.
 - Use only ids from DATA. A field that does not apply is null. placeId is where the money came from or went into, null when not said.
+- noPlace: true only when the person says the money is from or into no place ("no place", "not from a place"); placeId is then null. Not said, or paid by a card: false.
+- "from free money" means out of no pot: potId null, even when a pot fits. The words "no place" and "free money" never go in note. But when one of the names in DATA has these words, that one is meant.
 - amount: a plain decimal in the entry's currency, no commas. Only an amount the person wrote, or what is left on the bill or loan it is about. Never work one out: if it takes a sum, amount is null.
 - betweenBalances in DATA, when there: money that left an account between two pasted bank messages, by their balances, and that no message names. When the person says the bank took a charge or fee and gives no amount, that is its amount, with "amount" in unsure. They say nothing of a charge: leave it out, and make no entry for it.
 - A place named loosely or spelled wrong ("walet", "my bank acount") is the nearest one in places; add the field to unsure when it is a guess. If two fit equally, ask.
@@ -183,7 +188,7 @@ const inside = (tag, words, more = "") =>
 export function promptFor(ask) {
   const { data } = ask;
   const { short } = shortIds(data);
-  const row = ({ amountMinor, leftMinor, gotMinor, ...rest }) => ({
+  const row = ({ amountMinor, leftMinor, gotMinor, noPlace, ...rest }) => ({
     ...Object.fromEntries(
       Object.entries(rest)
         .filter(([, v]) => v !== null && v !== undefined)
@@ -194,6 +199,7 @@ export function promptFor(ask) {
       : { amount: plain(amountMinor, rest.currency) }),
     ...(leftMinor === undefined ? {} : { left: plain(leftMinor, rest.currency) }),
     ...(gotMinor ? { got: plain(gotMinor, data.spendingCurrency) } : {}),
+    ...(noPlace ? { noPlace: true } : {}),
   });
   const saved = new Set((ask.saved ?? []).map((s) => s.id));
   const cards = [...(ask.lastCards ?? [])];
@@ -461,6 +467,11 @@ function checkEntry(raw, ask, { long, amounts, between }) {
       e[field] = null;
       unsure.add(field);
     }
+  // Sent only when said: a server from before SAB-219 does not know the field.
+  if (raw.noPlace === true && NO_PLACE.includes(kind) && !e.cardId) {
+    e.noPlace = true;
+    e.placeId = null;
+  }
   // "Recorded already" only of the very same amount.
   if (e.sameAs && (row.sameAs.amountMinor !== e.amountMinor || kind === "changeSpend")) e.sameAs = null;
   e.unsure = [...unsure].slice(0, 12);
