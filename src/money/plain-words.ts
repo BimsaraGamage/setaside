@@ -274,7 +274,6 @@ function saidDay(text: string, today: Day): Day | null {
   return null;
 }
 
-/** Words left out of a note: verbs, little words, days, money words. */
 /** "No place" said, in any of its ways (SAB-219); "no place like home" is a name, "no place to park" a reason. */
 const NO_PLACE =
   /\b(?:(?:from|into|in|to|at|on|with)\s+)?no[\s-]+place\b(?!\s+(?:like|to\s+(?:park|sit|stay|sleep|eat|go|live|put))\b)|\bnot\s+(?:from|into|in|to)\s+(?:a|any)\s+place\b|\bwithout\s+(?:(?:a|any)\s+)?place\b/gi;
@@ -307,6 +306,7 @@ const onlyNone = (text: string, names: TellNames) => {
   return (noPlace || freeMoney) && !norm(rest).trim();
 };
 
+/** Words left out of a note: verbs, little words, days, money words. */
 const FILLER = new Set(
   `paid pay paying spent spend spending bought buy buying got get received receive earned earn
   for by on at in into to from with the a an my of via using some and was were is it this that
