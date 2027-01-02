@@ -233,10 +233,13 @@ async function saveTold(
 ): Promise<boolean> {
   const minor = e.amountMinor ?? 0;
   const { spends, commitments, savings, people, places, pots } = actions;
+  /** The place said, none when he said no place (SAB-219), else the one used last. */
+  const placeOr = (way: "in" | "out" = "out") =>
+    e.noPlace ? null : (e.placeId ?? lastPlace(data.places, e.currency, way));
   switch (e.kind) {
     case "spend": {
       const cardId = e.cardId;
-      const placeId = cardId ? null : (e.placeId ?? lastPlace(data.places, e.currency));
+      const placeId = cardId ? null : placeOr();
       return spends.add(ids.id, e.currency, {
         spentOn: e.on,
         spentAt: e.at ?? (e.on === today ? timeIn(data.settings.homeTimeZone, Date.now()) : null),
@@ -258,7 +261,7 @@ async function saveTold(
         spendingCurrency: data.settings.spendingCurrency,
         countingRate: data.settings.countingRate,
       });
-      const placeId = e.placeId ?? (c.cardId || c.personDebtId ? lastPlace(data.places, e.currency) : null);
+      const placeId = c.cardId || c.personDebtId ? placeOr() : e.placeId;
       return commitments.pay(
         c,
         ids.id,
@@ -272,7 +275,7 @@ async function saveTold(
         minor,
         0,
         e.currency,
-        isCounted ? null : (e.placeId ?? lastPlace(data.places, e.currency, "in")),
+        isCounted ? null : placeOr("in"),
         e.note,
         e.on,
         isCounted ? countedFor(e, data) : [],
@@ -289,7 +292,7 @@ async function saveTold(
           toSavingsMinor: 0,
           payback: e.kind === "borrowed" && e.dueOn ? { plannedMinor: minor, dueOn: e.dueOn } : null,
           backBy: e.kind === "lent" ? (e.dueOn ?? null) : undefined,
-          placeId: e.placeId ?? lastPlace(data.places, e.currency, e.kind === "lent" ? "out" : "in"),
+          placeId: placeOr(e.kind === "lent" ? "out" : "in"),
         },
         ids.id,
         ids.otherId,
@@ -303,8 +306,7 @@ async function saveTold(
     case "gotBack": {
       const p = data.people.find((x) => x.id === e.personId);
       if (!p) return false;
-      const placeId = e.placeId ?? lastPlace(data.places, e.currency, "in");
-      return people.gotBack(p, minor, 0, placeId, null, ids.id);
+      return people.gotBack(p, minor, 0, placeOr("in"), null, ids.id);
     }
     case "pot": {
       if (e.potId === null)
@@ -392,7 +394,8 @@ export const spendPrefill = (
   note: e.note,
   potId: e.potId,
   cardId: e.cardId,
-  placeId: e.placeId ?? undefined,
+  // null opens the form on No place; undefined on the one used last.
+  placeId: e.noPlace ? null : (e.placeId ?? undefined),
   oneOff: e.oneOff,
   bankLeftMinor: e.bankLeftMinor,
   bankLeftAt: e.bankLeftAt,
@@ -413,6 +416,10 @@ function linesOf(e: Told, data: Ready, today: string): { title: string; detail: 
   const amount = e.amountMinor === null ? "No amount yet" : formatMoney(e.amountMinor, e.currency);
   const day = `${dayName(e.on, today)}${unsure(e, "on")}`;
   const place = nameOf(names.places, e.placeId);
+  const none = `No place${unsure(e, "placeId")}`;
+  /** Its place; else `usual`, for the kinds that fall back to the one used last without a word. */
+  const placeLine = (way: "From" | "Into", usual?: string) =>
+    e.noPlace ? [none] : place ? [`${way} ${place}`] : usual ? [usual] : [];
   switch (e.kind) {
     case "spend": {
       const card = nameOf(names.cards, e.cardId);
@@ -424,9 +431,11 @@ function linesOf(e: Told, data: Ready, today: string): { title: string; detail: 
           e.at ? `${dayName(e.on, today)} ${e.at}${unsure(e, "on")}` : day,
           card
             ? `On ${card}${unsure(e, "cardId")}`
-            : place
-              ? `From ${place}${unsure(e, "placeId")}`
-              : `From your usual place${unsure(e, "placeId")}`,
+            : e.noPlace
+              ? none
+              : place
+                ? `From ${place}${unsure(e, "placeId")}`
+                : `From your usual place${unsure(e, "placeId")}`,
           ...(e.note ? [e.note] : []),
           ...(e.oneOff ? ["One-off"] : []),
           ...(e.amountMinor === null ? ["Saved as a spend to finish"] : []),
@@ -440,7 +449,7 @@ function linesOf(e: Told, data: Ready, today: string): { title: string; detail: 
         detail: [
           `${amount}${unsure(e, "amountMinor")}`,
           day,
-          ...(place ? [`From ${place}`] : back ? ["From your usual place"] : []),
+          ...placeLine("From", back ? "From your usual place" : undefined),
           ...(back && e.unsure.includes("amountMinor") ? ["All that is left to pay back"] : []),
         ],
       };
@@ -460,17 +469,17 @@ function linesOf(e: Told, data: Ready, today: string): { title: string; detail: 
     case "income":
       return {
         title: `Extra income${unsure(e, "kind")}`,
-        detail: [amount, day, place ? `Into ${place}` : "Into your usual place", ...(e.note ? [e.note] : [])],
+        detail: [amount, day, ...placeLine("Into", "Into your usual place"), ...(e.note ? [e.note] : [])],
       };
     case "lent":
       return {
         title: `Lent to ${e.personName}`,
-        detail: [amount, "Today", ...(place ? [`From ${place}`] : []), ...giveBack(e, today)],
+        detail: [amount, "Today", ...placeLine("From"), ...giveBack(e, today)],
       };
     case "borrowed":
       return {
         title: `Borrowed from ${e.personName}`,
-        detail: [amount, "Today", ...(place ? [`Into ${place}`] : []), ...giveBack(e, today)],
+        detail: [amount, "Today", ...placeLine("Into"), ...giveBack(e, today)],
       };
     case "pot": {
       const was = data.pots.find((x) => x.id === e.potId)?.amountMinor ?? null;
@@ -504,7 +513,7 @@ function linesOf(e: Told, data: Ready, today: string): { title: string; detail: 
     case "gotBack":
       return {
         title: `Got back from ${nameOf(names.people, e.personId) ?? "?"}`,
-        detail: [amount, "Today", ...(place ? [`Into ${place}`] : [])],
+        detail: [amount, "Today", ...placeLine("Into")],
       };
   }
 }

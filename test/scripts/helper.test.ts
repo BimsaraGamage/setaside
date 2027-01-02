@@ -40,6 +40,7 @@ const raw = (over: object) => ({
   spendId: null,
   commitmentId: null,
   way: null,
+  noPlace: false,
   got: null,
   sameAs: null,
   unsure: [],
@@ -114,6 +115,38 @@ describe("money between two balances (SAB-197)", () => {
     expect(answer.entries[0]).toMatchObject({ amountMinor: 2_500, unsure: ["amountMinor"] });
     expect(check(text, [raw({ amount: "26.00" })]).why).toBe("amount");
     expect(check(text, [raw({ kind: "income", amount: "25.00" })]).why).toBe("amount");
+  });
+});
+
+describe("no place said (SAB-219)", () => {
+  const purse = `pl${DATA.places.findIndex((p: { id: string }) => p.id === ID.purse) + 1}`;
+  const visa = `ca${DATA.cards.findIndex((p: { id: string }) => p.id === ID.visa) + 1}`;
+  const entry = (over: object) =>
+    check("tea 70 no place", [raw({ amount: "70", ...over })]).answer.entries[0];
+
+  it("is sent when said, and then there is no place", () => {
+    expect(entry({ noPlace: true })).toMatchObject({ placeId: null, noPlace: true });
+    expect(entry({ noPlace: true, placeId: purse })).toMatchObject({ placeId: null, noPlace: true });
+    expect(entry({ kind: "income", noPlace: true })).toMatchObject({ noPlace: true });
+  });
+
+  it("is left out when not said, paid by card, or of a kind without it", () => {
+    expect(entry({})).not.toHaveProperty("noPlace");
+    expect(entry({ noPlace: true, cardId: visa })).not.toHaveProperty("noPlace");
+    expect(entry({ kind: "pot", way: "set", note: "tea", noPlace: true })).not.toHaveProperty("noPlace");
+  });
+
+  it("is told to the next round", () => {
+    const next = {
+      lastCards: [card({ amountMinor: 7_000, noPlace: true })],
+      rounds: [correction("yesterday")],
+    };
+    expect(promptFor(askOf({ text: "tea 70", ...next }))).toContain('"noPlace":true');
+    const not = {
+      lastCards: [card({ amountMinor: 7_000, noPlace: false })],
+      rounds: [correction("yesterday")],
+    };
+    expect(promptFor(askOf({ text: "tea 70", ...not }))).not.toContain('"noPlace"');
   });
 });
 

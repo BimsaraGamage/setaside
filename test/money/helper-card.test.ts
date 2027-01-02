@@ -30,6 +30,7 @@ const card = (c: Partial<HelperCard> = {}): HelperCard => ({
   spendId: null,
   way: null,
   gotMinor: null,
+  noPlace: false,
   commitmentId: null,
   sameAs: null,
   unsure: [],
@@ -43,6 +44,8 @@ describe("a laptop card as an entry", () => {
     ["a spend with no amount yet", { amountMinor: null, unsure: ["amountMinor"] }],
     ["a bill", { kind: "payment", commitmentId: "rent" }],
     ["money paid back", { kind: "paidBack", commitmentId: "due", personId: "mina" }],
+    ["a spend from no place", { noPlace: true }],
+    ["money back into no place", { kind: "gotBack", personId: "felix", noPlace: true }],
     ["income", { kind: "income", note: "logo job" }],
     ["money lent", { kind: "lent", personName: "Felix", dueOn: "2026-11-20" }],
     ["money borrowed", { kind: "borrowed", personName: "Felix" }],
@@ -121,5 +124,21 @@ describe("what a correction changed", () => {
 
   it("nothing before (it had asked a question): all new", () => {
     expect(changesOf([fuel], [])).toEqual([{ state: "new" }]);
+  });
+});
+
+describe("no place on a laptop card (SAB-219)", () => {
+  it("a card kept from before says nothing of it, so the usual place is used", () => {
+    const { noPlace: _, ...old } = card();
+    expect(toldOfCard(old as HelperCard, names)).not.toHaveProperty("noPlace");
+    expect(changesOf([card()], [old as HelperCard])).toEqual([{ state: "same" }]);
+  });
+
+  it("is for a card without a place or a card that pays, and a correction to it is a change", () => {
+    expect(toldOfCard(card({ noPlace: true }), names)).toMatchObject({ placeId: null, noPlace: true });
+    expect(toldOfCard(card({ noPlace: true, cardId: "visa" }), names)).not.toHaveProperty("noPlace");
+    expect(toldOfCard(card({ noPlace: true, placeId: "purse" }), names)).not.toHaveProperty("noPlace");
+    const was = card();
+    expect(changesOf([card({ noPlace: true })], [was])).toEqual([{ state: "changed", was }]);
   });
 });

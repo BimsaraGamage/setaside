@@ -814,3 +814,183 @@ describe("a spend goes to a pot only when its name is said (SAB-209)", () => {
     expect(e.unsure).not.toContain("potId");
   });
 });
+
+describe('"no place" and "from free money" said (SAB-219)', () => {
+  it("the ticket's words: No place, Free money, and neither in the note", () => {
+    expect(one("small cash spend 70 yesterday from free money, no place")).toEqual({
+      kind: "spend",
+      amountMinor: 7_000,
+      currency: "LKR",
+      on: "2026-12-15",
+      placeId: null,
+      noPlace: true,
+      potId: null,
+      cardId: null,
+      note: "Small",
+      oneOff: false,
+      unsure: [],
+    });
+  });
+
+  it.each([
+    "tea 70 no place",
+    "tea 70, no place",
+    "tea no-place 70",
+    "No place: tea 70",
+    "tea 70 from no place",
+    "tea 70 not from a place",
+    "tea 70 not from any place",
+    "tea 70 without a place",
+    "tea 70\nno place",
+    "no place\ntea 70",
+    "tea 70; no place",
+  ])("%s", (text) => {
+    expect(one(text)).toMatchObject({
+      kind: "spend",
+      amountMinor: 7_000,
+      placeId: null,
+      noPlace: true,
+      note: "Tea",
+      unsure: [],
+    });
+  });
+
+  it("not said stays not said, so the usual place is used", () => {
+    expect(one("tea 70")).not.toHaveProperty("noPlace");
+    expect(one("tea 70 from wallet")).not.toHaveProperty("noPlace");
+    for (const text of ["no place like home cafe 500", "no place to park fine 500"])
+      expect(one(text), text).not.toHaveProperty("noPlace");
+  });
+
+  it.each([
+    "tea 70 from free money",
+    "tea 70 free money",
+    "tea from my free money 70",
+    "tea 70 out of free money",
+  ])("%s: no pot, out of the note", (text) => {
+    const e = one(text);
+    expect(e).toMatchObject({ kind: "spend", potId: null, placeId: null, note: "Tea", unsure: [] });
+    expect(e).not.toHaveProperty("noPlace");
+  });
+
+  it("free money said wins over a pot's word, which stays in the note", () => {
+    expect(one("fuel 900 from free money from wallet")).toMatchObject({
+      kind: "spend",
+      potId: null,
+      placeId: "pl-wallet",
+      note: "Fuel",
+    });
+    expect(one("fuel 900 not from free money")).toMatchObject({ potId: "pot-fuel" });
+  });
+
+  it("adding to a pot from free money is still that", () => {
+    const e = one("add 500 from free money to fuel, no place");
+    expect(e).toMatchObject({ kind: "pot", potId: "pot-fuel", mode: "add", amountMinor: 50_000 });
+    expect(e).not.toHaveProperty("noPlace");
+  });
+
+  it("a place said too is asked about; a card pays from no place anyway", () => {
+    expect(one("tea 70 from wallet no place")).toMatchObject({
+      placeId: null,
+      noPlace: true,
+      note: "Tea",
+      unsure: ["placeId"],
+    });
+    const e = one("tea 70 visa no place");
+    expect(e).toMatchObject({ cardId: "card-visa", placeId: null, note: "Tea" });
+    expect(e).not.toHaveProperty("noPlace");
+  });
+
+  it("the user's own names win", () => {
+    const own = {
+      ...names,
+      places: [...names.places, { id: "pl-no", name: "No place", currency: "LKR" }],
+      pots: [...names.pots, { id: "pot-free", name: "Free money fun", currency: "LKR" }],
+    };
+    expect(one("tea 70 from no place", own)).toMatchObject({ placeId: "pl-no", note: "Tea" });
+    expect(one("tea 70 from no place", own)).not.toHaveProperty("noPlace");
+    expect(one("tea 70 free money fun", own)).toMatchObject({ potId: "pot-free", note: "Tea" });
+    expect(one("tea 70 from free money", own)).toMatchObject({ potId: null, note: "Tea" });
+  });
+
+  it("money in, people, a bill, a pay back and savings", () => {
+    const back: TellNames = {
+      ...names,
+      owed: [{ id: "pd-mara", name: "Mara", currency: "LKR" }],
+      paybacks: [{ id: "c-mara", name: "Mara", currency: "LKR", dueOn: "2026-12-20", leftMinor: 50_000 }],
+    };
+    const said = { placeId: null, noPlace: true };
+    expect(one("received 500 logo job, no place")).toMatchObject({
+      kind: "income",
+      note: "Logo job",
+      ...said,
+    });
+    expect(one("lent 500 no place to Nimal")).toMatchObject({ kind: "lent", personName: "Nimal", ...said });
+    expect(one("lent 500 to Nimal no place")).toMatchObject({ kind: "lent", personName: "Nimal", ...said });
+    expect(one("borrowed 500 from Nimal into no place")).toMatchObject({
+      kind: "borrowed",
+      personName: "Nimal",
+      ...said,
+    });
+    expect(one("felix paid me back 500 no place")).toMatchObject({ kind: "gotBack", ...said });
+    expect(one("paid rent 500 no place")).toMatchObject({ kind: "payment", commitmentId: "c-rent", ...said });
+    expect(one("paid mara back 500 no place", back)).toMatchObject({
+      kind: "payment",
+      commitmentId: "c-mara",
+      ...said,
+    });
+    expect(one("moved 500 to savings no place")).toMatchObject({
+      kind: "savings",
+      direction: "put_in",
+      ...said,
+    });
+  });
+
+  it("several in one line: each its own, said once it goes to the others to check", () => {
+    const all = (text: string) => {
+      const r = readTold(text, names);
+      if (!("entries" in r)) throw new Error("not read");
+      return r.entries;
+    };
+    expect(all("tea 70 and bun 50, no place")).toMatchObject([
+      { note: "Tea", noPlace: true, unsure: ["placeId"] },
+      { note: "Bun", noPlace: true, unsure: [] },
+    ]);
+    const two = all("tea 70 no place, bun 50 from wallet");
+    expect(two).toMatchObject([
+      { note: "Tea", noPlace: true },
+      { note: "Bun", placeId: "pl-wallet" },
+    ]);
+    expect(two[1]).not.toHaveProperty("noPlace");
+    expect(all("tea 70, no place, bun 50 from wallet")).toMatchObject([
+      { note: "Tea", noPlace: true },
+      { note: "Bun", placeId: "pl-wallet" },
+    ]);
+    expect(all("tea 70 no place, cake and juice 300 from wallet")).toMatchObject([
+      { note: "Tea", noPlace: true },
+      { note: "Cake juice", placeId: "pl-wallet" },
+    ]);
+  });
+
+  it("no place before them all goes to each, but not to one that names its own", () => {
+    const r = readTold("no place, bus money 60 for north bus and 80 for hill bus from wallet", names);
+    if (!("entries" in r)) throw new Error("not read");
+    expect(r.entries).toMatchObject([
+      { amountMinor: 6_000, placeId: null, noPlace: true },
+      { amountMinor: 8_000, placeId: "pl-wallet" },
+    ]);
+    expect(r.entries[1]).not.toHaveProperty("noPlace");
+  });
+
+  it('a place called Cash is not picked from "cash" when no place was said', () => {
+    const own = { ...names, places: [...names.places, { id: "pl-cash", name: "Cash", currency: "LKR" }] };
+    const e = one("small cash spend 40 yesterday from free money, no place", own);
+    expect(e).toMatchObject({ placeId: null, noPlace: true, potId: null, note: "Small", unsure: [] });
+    expect(one("small cash spend 40", own)).toMatchObject({ placeId: "pl-cash" });
+  });
+
+  it("the words alone are nothing to enter", () => {
+    expect(readTold("no place", names)).toEqual({ unread: true, amount: null });
+    expect(readTold("from free money, no place", names)).toEqual({ unread: true, amount: null });
+  });
+});

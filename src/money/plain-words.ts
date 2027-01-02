@@ -70,6 +70,8 @@ interface Base {
   on: Day;
   /** The place it came from or went into; null for not said (the app's usual one is used). */
   placeId: string | null;
+  /** "No place" was said (SAB-219): `placeId` is null and the usual one is not used. Left out when not said. */
+  noPlace?: true;
   /** Fields the reader guessed: shown with a "?" to check. */
   unsure: string[];
 }
@@ -273,6 +275,38 @@ function saidDay(text: string, today: Day): Day | null {
 }
 
 /** Words left out of a note: verbs, little words, days, money words. */
+/** "No place" said, in any of its ways (SAB-219); "no place like home" is a name, "no place to park" a reason. */
+const NO_PLACE =
+  /\b(?:(?:from|into|in|to|at|on|with)\s+)?no[\s-]+place\b(?!\s+(?:like|to\s+(?:park|sit|stay|sleep|eat|go|live|put))\b)|\bnot\s+(?:from|into|in|to)\s+(?:a|any)\s+place\b|\bwithout\s+(?:(?:a|any)\s+)?place\b/gi;
+/** "From free money": out of no pot. */
+const FREE_MONEY =
+  /\b(?:(?:from|out\s+of|of|with|using|in|into|to)\s+)?(?:(?:the|my)\s+)?free[\s-]+money\b/gi;
+
+/** The text without the words that say no place or no pot, and which were said. The user's own names win. */
+export function takeNone(
+  text: string,
+  names: TellNames,
+): { rest: string; noPlace: boolean; freeMoney: boolean } {
+  const t = norm(text);
+  const own = [names.pots, names.places, names.cards, names.people, names.bills, names.owed ?? []]
+    .flat()
+    .flatMap((x) => forms(x.name))
+    .filter((form) => t.includes(` ${form} `));
+  const take = (from: string, re: RegExp, core: RegExp) =>
+    own.some((form) => core.test(form))
+      ? from
+      : from.replace(re, (m, at: number) => (/\bnot\s+$/i.test(from.slice(0, at)) ? m : " "));
+  const placed = take(text, NO_PLACE, /\bplace\b/);
+  const rest = take(placed, FREE_MONEY, /\bfree money\b/);
+  return { rest, noPlace: placed !== text, freeMoney: rest !== placed };
+}
+
+/** Only the words that say no place or no pot. */
+const onlyNone = (text: string, names: TellNames) => {
+  const { rest, noPlace, freeMoney } = takeNone(text, names);
+  return (noPlace || freeMoney) && !norm(rest).trim();
+};
+
 const FILLER = new Set(
   `paid pay paying spent spend spending bought buy buying got get received receive earned earn
   for by on at in into to from with the a an my of via using some and was were is it this that
@@ -333,13 +367,29 @@ export function readTold(text: string, names: TellNames): TellReading {
   // Its first number may be an account's, so none is given to the form.
   if (isBankPaste(text, lines)) return { unread: true, amount: null };
   const entries: Told[] = [];
-  for (const line of lines) {
+  for (const line of joinNone(lines, names)) {
     const r = readWhole(line, names);
     if ("cant" in r) return r;
     if (!("entries" in r)) return { unread: true, amount: first };
     entries.push(...r.entries);
   }
   return { entries };
+}
+
+/** "no place" on a line of its own goes with the line before it, or the next when it is the first. */
+function joinNone(lines: string[], names: TellNames): string[] {
+  const out: string[] = [];
+  let held = "";
+  for (const line of lines) {
+    if (!onlyNone(line, names)) out.push(`${held} ${line}`.trim());
+    else if (out.length) out.push(`${out.pop()} ${line}`);
+    else {
+      held = `${held} ${line}`.trim();
+      continue;
+    }
+    held = "";
+  }
+  return held ? [held] : out;
 }
 
 type LineRead = { entry: Told } | { cant: TellCant } | { unread: true };
@@ -405,7 +455,7 @@ const ownKind = (t: string) =>
   ].some((re) => has(t, re));
 
 /** The line in parts of one amount each; null when it can't be cut so. */
-function partsOf(line: string, n: number): string[] | null {
+function partsOf(line: string, n: number, names: TellNames): string[] | null {
   // Amounts are blanked, so the comma in "2,000" does not cut.
   let masked = line;
   for (const a of readAmounts(line))
@@ -431,10 +481,11 @@ function partsOf(line: string, n: number): string[] | null {
       held = "";
     } else if (
       before !== undefined &&
-      (!endsInAmount(before) ||
+      (!endsInAmount(before, names) ||
         !cut.slice(i + 1).some((x) => readAmounts(x)[0]) ||
         // "lunch 900, 13:05, tea 300": a time alone is the one before's, unless that has its own.
-        (!norm(cutTimes(c)).trim() && !readTimes(before).length))
+        (!norm(cutTimes(c)).trim() && !readTimes(before).length) ||
+        onlyNone(c, names))
     )
       parts[parts.length - 1] = `${before} ${c}`;
     else held = `${held} ${c}`.trim();
@@ -448,7 +499,8 @@ function sides(part: string) {
   return { a, head: part.slice(0, a.start).trim(), tail: part.slice(a.end).trim() };
 }
 /** A time after the amount closes a part too: "lunch 900 at 13:05, tea and cake 300". */
-const endsInAmount = (part: string) => !cutTimes(sides(part).tail);
+const endsInAmount = (part: string, names: TellNames) =>
+  !cutTimes(takeNone(sides(part).tail, names).rest).trim();
 
 /** Several things in one line (SAB-182): all of them read, or none. */
 function readSeveral(
@@ -456,7 +508,7 @@ function readSeveral(
   n: number,
   names: TellNames,
 ): { entries: Told[] } | { cant: TellCant } | { unread: true } {
-  const parts = partsOf(line, n);
+  const parts = partsOf(line, n, names);
   if (!parts) return { unread: true };
 
   // "2 buns and tea 300": a number that counts things is no amount.
@@ -479,9 +531,12 @@ function readSeveral(
     if (!norm(head + tail).trim()) return { unread: true };
     const follows = i > 0 && !head && lead !== "";
     // Its time is this one's alone.
-    if (head) lead = tail ? cutTimes(head) : "";
-    const nextFollows = !!head && !!tail && i + 1 < parts.length && !sides(parts[i + 1]!).head;
-    const r = readLine(follows ? `${lead} ${part}` : part, names, follows || nextFollows ? tail : undefined);
+    const more = !!tail && !onlyNone(tail, names);
+    if (head) lead = more ? cutTimes(head) : "";
+    const nextFollows = !!head && more && i + 1 < parts.length && !sides(parts[i + 1]!).head;
+    // "No place" before them all is not for one that names its own.
+    const led = named(norm(part), names.places) ? takeNone(lead, names).rest : lead;
+    const r = readLine(follows ? `${led} ${part}` : part, names, follows || nextFollows ? tail : undefined);
     if (!("entry" in r)) return r;
     const { kind } = r.entry;
     if (follows ? kind !== leadKind : i > 0 && !ownKind(norm(part)) && !afterSpend(out.at(-1)!.entry))
@@ -499,7 +554,9 @@ const afterSpend = (e: Told) => e.kind === "spend" || e.kind === "payment";
 /** A day, place or card said once in the line goes to the others of its kind, to check. */
 function shareSaid(all: { entry: Told; day: boolean }[]): void {
   const days = all.filter((x) => x.day);
-  const paidFrom = all.filter((x) => x.entry.placeId || ("cardId" in x.entry && x.entry.cardId));
+  const paidFrom = all.filter(
+    (x) => x.entry.placeId || x.entry.noPlace || ("cardId" in x.entry && x.entry.cardId),
+  );
   for (const { entry: e, day } of all) {
     const from = days.length === 1 ? days[0]!.entry : null;
     if (from && !day && from.kind === e.kind) {
@@ -511,8 +568,9 @@ function shareSaid(all: { entry: Told; day: boolean }[]): void {
     if (src.kind === "spend" && e.kind === "spend" && src.cardId) {
       e.cardId = src.cardId;
       e.unsure.push("cardId");
-    } else if (src.placeId) {
+    } else if (src.placeId || src.noPlace) {
       e.placeId = src.placeId;
+      if (src.noPlace) e.noPlace = true;
       e.unsure.push("placeId");
     }
   }
@@ -682,7 +740,9 @@ function readLine(line: string, names: TellNames, noteFrom?: string): LineRead {
   if (amounts.length > 1) return { unread: true };
   const amount = amounts[0] ?? null;
   // Words without the amount, so "3 days ago" and names are read from the rest.
-  const rest = amount ? line.slice(0, amount.start) + " " + line.slice(amount.end) : line;
+  const typed = amount ? line.slice(0, amount.start) + " " + line.slice(amount.end) : line;
+  if (!amount && onlyNone(typed, names)) return { unread: true };
+  const { rest, noPlace, freeMoney } = takeNone(typed, names);
   const t = norm(rest);
   const said = userCurrency(amount?.said ?? null, names);
   if (said === undefined) return { unread: true };
@@ -697,9 +757,18 @@ function readLine(line: string, names: TellNames, noteFrom?: string): LineRead {
     on = names.today;
     unsure.push("on");
   }
-  const place = named(t, names.places);
+  const placeNamed = named(t, names.places);
+  const place = noPlace ? null : placeNamed;
   const minorIn = (cur: string) => (amount ? toldMinor(amount, cur) : null);
-  const base = (cur: string) => ({ currency: cur, on, placeId: place?.item.id ?? null, unsure });
+  const plain = (cur: string) => ({ currency: cur, on, placeId: place?.item.id ?? null, unsure });
+  // A place said as well: No place, to check.
+  const both =
+    noPlace && !!placeNamed && has(t, new RegExp(` (?:from|into|in|to|at|with) ${placeNamed.form} `));
+  const base = (cur: string) => ({
+    ...plain(cur),
+    ...(noPlace ? { noPlace } : {}),
+    ...(both ? { unsure: [...unsure, "placeId"] } : {}),
+  });
   const spendOrPay = has(t, RE.spendVerb) || has(t, RE.pay);
 
   // Savings: put in or take out (SAB-127).
@@ -727,7 +796,7 @@ function readLine(line: string, names: TellNames, noteFrom?: string): LineRead {
           potName,
           mode,
           amountMinor,
-          ...base(cur),
+          ...plain(cur),
           placeId: null,
         },
       };
@@ -746,7 +815,7 @@ function readLine(line: string, names: TellNames, noteFrom?: string): LineRead {
       const amountMinor = minorIn(cur);
       if ((said && said !== cur) || to.item.currency !== cur || amountMinor === null) return { unread: true };
       return {
-        entry: { kind: "move", amountMinor, ...base(cur), placeId: from.item.id, toPlaceId: to.item.id },
+        entry: { kind: "move", amountMinor, ...plain(cur), placeId: from.item.id, toPlaceId: to.item.id },
       };
     }
   }
@@ -807,12 +876,13 @@ function readLine(line: string, names: TellNames, noteFrom?: string): LineRead {
     const cur = said ?? place?.item.currency ?? names.spendingCurrency;
     const amountMinor = minorIn(cur);
     if (amountMinor === null) return { unread: true };
-    return { entry: { kind: "income", amountMinor, ...base(cur), note: noteOf(t, [place?.form]) } };
+    return { entry: { kind: "income", amountMinor, ...base(cur), note: noteOf(t, [placeNamed?.form]) } };
   }
 
   // A spend: the pot sets the currency; a card only in that currency.
-  let potId = pot?.item.id ?? null;
-  let cur = pot?.item.currency ?? said ?? names.spendingCurrency;
+  const from = freeMoney ? null : pot;
+  let potId = from?.item.id ?? null;
+  let cur = from?.item.currency ?? said ?? names.spendingCurrency;
   if (said && said !== cur) {
     potId = null;
     cur = said;
@@ -834,15 +904,18 @@ function readLine(line: string, names: TellNames, noteFrom?: string): LineRead {
     entry: {
       kind: "spend",
       amountMinor,
-      ...base(cur),
+      ...(cardId ? plain(cur) : base(cur)),
       ...(times.length === 1 ? { at: times[0]!.at } : {}),
       placeId: cardId ? null : (place?.item.id ?? null),
       potId,
       cardId,
       note:
         noteFrom === undefined
-          ? noteOf(norm(cutTimes(rest)), [pot?.form, place?.form, card?.form])
-          : noteOfPart(norm(cutTimes(noteFrom)), pot?.form, [place?.form, card?.form]),
+          ? noteOf(norm(cutTimes(rest)), [from?.form, placeNamed?.form, card?.form])
+          : noteOfPart(norm(cutTimes(takeNone(noteFrom, names).rest)), from?.form, [
+              placeNamed?.form,
+              card?.form,
+            ]),
       oneOff: has(t, RE.oneOff),
     },
   };
