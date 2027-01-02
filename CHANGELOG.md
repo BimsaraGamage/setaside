@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.107](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.106...setaside-v0.1.107) (2027-01-02)
+
+
+### Bug Fixes
+
+* **tell-it:** "no place" and "from free money" are read, not put in the note ([#355](https://github.com/BimsaraGamage/setaside/issues/355)) ([e5e3d59](https://github.com/BimsaraGamage/setaside/commit/e5e3d5982650a44c73d130e7dfbf94c8f3ace878))
+
 ## [0.1.106](https://github.com/BimsaraGamage/setaside/compare/setaside-v0.1.105...setaside-v0.1.106) (2027-01-02)
 
 
