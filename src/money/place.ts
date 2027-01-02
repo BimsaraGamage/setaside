@@ -303,6 +303,11 @@ export interface PlacesSay {
   shortMinor: Minor;
   /** Short with no gap, and dollars kept for it cover it all (spec 8): how many. Null otherwise. */
   dollarsMinor: Minor | null;
+  /**
+   * Short with no gap, and the dollars kept for it cover only a part (spec 8, SAB-218): how many, the part they
+   * cover, and the rest, which is really over (what Today says it is over by). Null otherwise.
+   */
+  partly: { dollarsMinor: Minor; coversMinor: Minor; overMinor: Minor } | null;
   /** Dollars missing while the rupee places hold more: likely changed and not entered. */
   likelyChanged: boolean;
 }
@@ -342,12 +347,69 @@ export function placesSay(totals: PlaceTotal[], entries: CycleEntries): PlacesSa
       keptMinor,
       shortMinor,
       dollarsMinor: covered ? reserved.dollarsMinor : null,
+      partly:
+        t.currency === entries.spendingCurrency && gapMinor === 0 && shortMinor > 0 && !covered
+          ? partlyCovered(shortMinor, others, entries)
+          : null,
       likelyChanged:
         t.currency !== entries.spendingCurrency &&
         gapMinor > 0 &&
         others.some((o) => (o.differenceMinor ?? 0) > 0),
     };
   });
+}
+
+/** What the kept dollars the places still hold cover of the rupees short, when that is only a part of them. */
+function partlyCovered(shortMinor: Minor, others: PlaceTotal[], entries: CycleEntries): PlacesSay["partly"] {
+  const r = reservedForRupees(entries);
+  const other = otherCurrency(entries);
+  if (!r || !other) return null;
+  // Dollars already changed are rupees in the places by now: only those still held cover anything.
+  const dollarsMinor = Math.min(r.dollarsMinor, ...others.map((o) => Math.max(0, o.afterMinor ?? 0)));
+  const coversMinor = atRate(dollarsMinor, r.rate, other, entries.spendingCurrency);
+  const overMinor = shortMinor - coversMinor;
+  return coversMinor > 0 && overMinor > 0 ? { dollarsMinor, coversMinor, overMinor } : null;
+}
+
+/** A place with its last typed balance, as `gapFrom` needs it. */
+export interface PlaceSet {
+  currency: string;
+  archived: boolean;
+  /** When it was typed; null while none was. */
+  checkedAt: number | null;
+  /** That balance less what the app had then: below zero, typed lower. Null or missing: nothing to hold it against. */
+  setByMinor?: Minor | null;
+}
+
+/** Where a gap came from. */
+export interface GapFrom<P> {
+  /** The typed balances that made it, the newest first; none when they say nothing. */
+  sets: { place: P; byMinor: Minor }[];
+  /** The part of the gap they do not explain. */
+  restMinor: Minor;
+}
+
+/**
+ * The typed balances that explain the gap of one currency (spec 6, SAB-218). Each place's last typed balance,
+ * newest first, moved the gap by how far it was from what the app had: lower makes it, higher closes it. As
+ * few of them as explain the whole gap are named; when they never do, the ones that explain the most. A
+ * place's first balance has nothing to be held against, and no gap was said before it: nothing older counts.
+ */
+export function gapFrom<P extends PlaceSet>(places: P[], currency: string, gapMinor: Minor): GapFrom<P> {
+  const newest = places
+    .filter((p) => !p.archived && p.currency === currency && p.checkedAt !== null)
+    .sort((a, b) => (b.checkedAt ?? 0) - (a.checkedAt ?? 0));
+  const seen: GapFrom<P>["sets"] = [];
+  let best: GapFrom<P> = { sets: [], restMinor: gapMinor };
+  let left = gapMinor;
+  for (const place of newest) {
+    if (left <= 0 || place.setByMinor == null) break;
+    if (place.setByMinor === 0) continue;
+    seen.push({ place, byMinor: place.setByMinor });
+    left += place.setByMinor;
+    if (left < best.restMinor) best = { sets: [...seen], restMinor: Math.max(0, left) };
+  }
+  return best;
 }
 
 /** One place in use, as Where my money is shows it (spec 6). */

@@ -77,6 +77,13 @@ const PLACE_MOVED: [sign: "-" | "+", column: string, from: string][] = [
   ["+", "received_minor", "conversion where to_place_id = p.id"],
 ];
 
+/** What those entries moved, over the ones that `when` picks by `created_at`. */
+const placeMoved = (when: string) =>
+  PLACE_MOVED.map(
+    ([sign, column, from]) =>
+      `${sign} coalesce((select sum(${column}) from ${from} and user_id = ?1 and ${when}), 0)`,
+  ).join(" ");
+
 /**
  * The rows of `savingsLines` as fixed SQL (spec 5): Today's batch reads them, and so does
  * a write that checks against today's savings (`SAVINGS_READS` in `savings.ts`, SAB-72).
@@ -222,14 +229,20 @@ const SQL = {
   goalLowered: `select id, goal_id as goalId, amount_minor as amountMinor, lowered_on as "on"
     from goal_lowered where user_id = ?1 order by lowered_on desc, created_at desc, id`,
   // Places with the balance last typed (ticket SAB-50) and what the entries saved since it was typed
-  // moved (SAB-51; money out is below zero), all in one statement.
+  // moved (SAB-51; money out is below zero), all in one statement. `o` is the balance typed before it:
+  // what the app had then is `o` moved by the entries saved between the two (SAB-218).
   places: `select p.id, p.name, p.currency, p.kind, p.archived, p.alert_below_minor as alertBelowMinor,
       k.amount_minor as balanceMinor,
       k.checked_at as checkedAt,
-      ${PLACE_MOVED.map(([sign, column, from]) => `${sign} coalesce((select sum(${column}) from ${from} and user_id = ?1 and created_at >= k.checked_at), 0)`).join(" ")}
-        as movedMinor
+      ${placeMoved("created_at >= k.checked_at")}
+        as movedMinor,
+      k.amount_minor - (o.amount_minor ${placeMoved("created_at >= o.checked_at and created_at < k.checked_at")})
+        as setByMinor
     from place p left join place_check k on k.id = (select id from place_check
       where user_id = ?1 and place_id = p.id order by checked_at desc, id desc limit 1)
+      left join place_check o on o.id = (select id from place_check
+      where user_id = ?1 and place_id = p.id and (checked_at, id) < (k.checked_at, k.id)
+      order by checked_at desc, id desc limit 1)
     where p.user_id = ?1 order by p.sort_order, p.created_at, p.id`,
 } as const satisfies Record<keyof TodayRows, string>;
 
@@ -357,6 +370,8 @@ export interface TodayRows {
     balanceMinor: number | null;
     checkedAt: number | null;
     movedMinor: number;
+    /** The balance last typed less what the app had then (SAB-218); null: the first one typed, or none. */
+    setByMinor: number | null;
   };
 }
 

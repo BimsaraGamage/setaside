@@ -141,6 +141,11 @@ export interface Place {
    * Move money in and out. Below zero: money out. The balance now is `placeBalanceMinor`.
    */
   movedMinor?: number;
+  /**
+   * How far the balance last typed was from what the app had then (SAB-218): below zero, typed lower.
+   * Null for the first one typed; missing from a copy an older version kept on the phone.
+   */
+  setByMinor?: number | null;
   /** Alert below this balance (SAB-102); null: no alert. */
   alertBelowMinor: number | null;
 }

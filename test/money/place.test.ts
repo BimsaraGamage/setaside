@@ -6,6 +6,7 @@ import {
   checkPlace,
   freeHeldMinor,
   freeMoney,
+  gapFrom,
   isAlertBelow,
   isPlaceBalance,
   type PlaceEntry,
@@ -496,6 +497,7 @@ describe("one gap, said the same on every screen (spec 6, SAB-151)", () => {
         keptMinor: 0,
         shortMinor: 0,
         dollarsMinor: null,
+        partly: null,
         likelyChanged: false,
       },
     ]);
@@ -576,8 +578,129 @@ describe("one gap, said the same on every screen (spec 6, SAB-151)", () => {
     // The dollars kept for the rupees are not left over: $900 of the $1,000, as free money says.
     expect(dollars).toMatchObject({ gapMinor: 0, shortMinor: 0, keptMinor: 10_000, leftMinor: 90_000 });
     expect(lkr?.keptMinor).toBe(0);
-    // Not dollars enough in the app: just short.
+    expect(lkr?.partly).toBeNull();
+    // Not dollars enough in the app: short, and only partly covered.
     const more = { ...rent, commitments: [{ ...rent.commitments?.[0], plannedMinor: 90_000_000 }] };
     expect(say([place("Bank", 1_000_000), usd(100_000)], more as CycleEntries)[0]?.dollarsMinor).toBeNull();
+  });
+
+  describe("rupees short that the kept dollars cover only in part (SAB-218)", () => {
+    /** Rs 340,000 of rent on Rs 10,000: Rs 330,000 short; the $1,000 covers Rs 300,000 at Rs 300. */
+    const rent: CycleEntries = {
+      ...two,
+      commitments: [{ dueOn: "2026-12-20", currency: "LKR", plannedMinor: 34_000_000, state: "open" }],
+    };
+
+    it("says the part covered and the part really over, as Today counts it", () => {
+      const [lkr] = say([place("Bank", 1_000_000), usd(100_000)], rent);
+      expect(lkr).toMatchObject({ gapMinor: 0, shortMinor: 33_000_000, dollarsMinor: null });
+      expect(lkr?.partly).toEqual({
+        dollarsMinor: 100_000,
+        coversMinor: 30_000_000,
+        overMinor: -freeMoney(rent),
+      });
+    });
+
+    it("dollars changed and not entered cover nothing more: what is over stays the same", () => {
+      const half = say([place("Bank", 16_000_000), usd(50_000)], rent)[0];
+      expect(half).toMatchObject({ gapMinor: 0, shortMinor: 18_000_000 });
+      expect(half?.partly).toEqual({
+        dollarsMinor: 50_000,
+        coversMinor: 15_000_000,
+        overMinor: -freeMoney(rent),
+      });
+      const all = say([place("Bank", 31_000_000), usd(0)], rent)[0];
+      expect(all).toMatchObject({ gapMinor: 0, shortMinor: -freeMoney(rent), partly: null });
+    });
+
+    it("says nothing with money to find, with no rate, or with one currency", () => {
+      expect(say([place("Bank", 900_000), usd(100_000)], rent)[0]?.partly).toBeNull();
+      const noRate = { ...rent, countingRate: null, reserveRate: null } as unknown as CycleEntries;
+      expect(say([place("Bank", 1_000_000), usd(100_000)], noRate)[0]?.partly).toBeNull();
+      const over = { ...one, commitments: rent.commitments } as CycleEntries;
+      expect(say([place("Bank", 9_600_000)], over)[0]).toMatchObject({ gapMinor: 0, partly: null });
+    });
+  });
+});
+
+describe("the typed balances that made the gap (spec 6, SAB-218)", () => {
+  /** Set on `day`, `setByMinor` away from what the app had then. */
+  const set = (name: string, day: number, setByMinor: number | null | undefined, more = {}) => ({
+    name,
+    currency: "LKR",
+    archived: false,
+    checkedAt: day as number | null,
+    setByMinor,
+    ...more,
+  });
+  const from = (places: ReturnType<typeof set>[], gapMinor: number, currency = "LKR") => {
+    const g = gapFrom(places, currency, gapMinor);
+    return { sets: g.sets.map((s) => [s.place.name, s.byMinor]), restMinor: g.restMinor };
+  };
+  const nothing = (restMinor: number) => ({ sets: [], restMinor });
+
+  it("the newest one, typed lower by the whole gap: that place, not the one set longest ago", () => {
+    expect(from([set("Bank", 1, 0), set("Cash", 9, -40_000)], 40_000)).toEqual({
+      sets: [["Cash", -40_000]],
+      restMinor: 0,
+    });
+  });
+
+  it("lower by more than the gap (part of it entered since): still explains it", () => {
+    expect(from([set("Cash", 9, -90_000)], 40_000)).toEqual({ sets: [["Cash", -90_000]], restMinor: 0 });
+  });
+
+  it("names no more than the gap needs", () => {
+    expect(from([set("Bank", 1, -70_000), set("Cash", 9, -40_000)], 40_000).sets).toEqual([
+      ["Cash", -40_000],
+    ]);
+  });
+
+  it("several typed lower: all that make it, past one that matched", () => {
+    expect(from([set("Bank", 7, -30_000), set("Tin", 8, 0), set("Cash", 9, -10_000)], 40_000)).toEqual({
+      sets: [
+        ["Cash", -10_000],
+        ["Bank", -30_000],
+      ],
+      restMinor: 0,
+    });
+  });
+
+  it("one higher, one lower (money moved between them): both, by what is left of the two", () => {
+    expect(from([set("Bank", 8, -500_000), set("Cash", 9, 460_000)], 40_000)).toEqual({
+      sets: [
+        ["Cash", 460_000],
+        ["Bank", -500_000],
+      ],
+      restMinor: 0,
+    });
+  });
+
+  it("a part of it: that part, and the rest", () => {
+    expect(from([set("Bank", 1, 20_000), set("Cash", 9, -30_000)], 40_000)).toEqual({
+      sets: [["Cash", -30_000]],
+      restMinor: 10_000,
+    });
+  });
+
+  it("typed higher, or as the app had it: nothing explained", () => {
+    expect(from([set("Cash", 9, 10_000)], 40_000)).toEqual(nothing(40_000));
+    expect(from([set("Cash", 9, 0)], 40_000)).toEqual(nothing(40_000));
+  });
+
+  it("a first balance, or an older copy that does not know: nothing, and nothing before it", () => {
+    for (const first of [null, undefined]) {
+      expect(from([set("Bank", 8, -40_000), set("Cash", 9, first)], 40_000)).toEqual(nothing(40_000));
+    }
+  });
+
+  it("only this currency's places in use with a balance; no gap, nothing", () => {
+    const others = [
+      set("Dollars", 9, -40_000, { currency: "USD" }),
+      set("Old", 8, -40_000, { archived: true }),
+      set("New", 0, null, { checkedAt: null }),
+    ];
+    expect(from(others, 40_000)).toEqual(nothing(40_000));
+    expect(from([set("Cash", 9, -40_000)], 0)).toEqual(nothing(0));
   });
 });
