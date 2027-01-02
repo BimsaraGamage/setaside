@@ -803,7 +803,7 @@ test("tell it a spend from free money and no place: no balance moves, and the pl
     await page.emulateMedia({ colorScheme: "light" });
   }
   await expect(card).toContainText("No place");
-  await expect(card).toContainText("Small");
+  await expect(card).toContainText("Small cash spend");
   await expect(card).not.toContainText("usual place");
   await expect(card).not.toContainText(/free money no place/i);
 

@@ -826,7 +826,7 @@ describe('"no place" and "from free money" said (SAB-219)', () => {
       noPlace: true,
       potId: null,
       cardId: null,
-      note: "Small",
+      note: "Small cash spend",
       oneOff: false,
       unsure: [],
     });
@@ -982,10 +982,34 @@ describe('"no place" and "from free money" said (SAB-219)', () => {
     expect(r.entries[1]).not.toHaveProperty("noPlace");
   });
 
+  it('"cash spend" says what it was when no place was said, so it stays in the note', () => {
+    const own = { ...names, places: [...names.places, { id: "pl-cash", name: "Cash", currency: "LKR" }] };
+    for (const mine of [names, own]) {
+      expect(one("small cash spend 70 from free money, no place", mine)).toMatchObject({
+        note: "Small cash spend",
+      });
+      expect(one("no place, 70 cash spend", mine)).toMatchObject({ note: "Cash spend", noPlace: true });
+      // A verb, or how it was paid: left out as on any line.
+      expect(one("spend 70 tea no place", mine)).toMatchObject({ note: "Tea" });
+      expect(one("tea 70 cash, no place", mine)).toMatchObject({ note: "Tea" });
+      // No place not said: as before.
+      expect(one("small cash spend 70", mine)).toMatchObject({ note: "Small" });
+      expect(one("small cash spend 70 from free money", mine)).toMatchObject({ note: "Small" });
+      expect(one("spend 70 tea", mine)).toMatchObject({ note: "Tea" });
+      expect(one("tea 70 cash", mine)).toMatchObject({ note: "Tea" });
+    }
+  });
+
   it('a place called Cash is not picked from "cash" when no place was said', () => {
     const own = { ...names, places: [...names.places, { id: "pl-cash", name: "Cash", currency: "LKR" }] };
     const e = one("small cash spend 40 yesterday from free money, no place", own);
-    expect(e).toMatchObject({ placeId: null, noPlace: true, potId: null, note: "Small", unsure: [] });
+    expect(e).toMatchObject({
+      placeId: null,
+      noPlace: true,
+      potId: null,
+      note: "Small cash spend",
+      unsure: [],
+    });
     expect(one("small cash spend 40", own)).toMatchObject({ placeId: "pl-cash" });
   });
 

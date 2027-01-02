@@ -880,6 +880,11 @@ function readLine(line: string, names: TellNames, noteFrom?: string): LineRead {
   }
 
   // A spend: the pot sets the currency; a card only in that currency.
+  // With no place said "cash spend" is what it was, not where from: kept as one word, so its two stay.
+  const noteText = (s: string) => {
+    const words = norm(cutTimes(s));
+    return noPlace ? words.replace(/ cash (spend|spending) /g, ` cash${JOINED}$1 `) : words;
+  };
   const from = freeMoney ? null : pot;
   let potId = from?.item.id ?? null;
   let cur = from?.item.currency ?? said ?? names.spendingCurrency;
@@ -911,11 +916,8 @@ function readLine(line: string, names: TellNames, noteFrom?: string): LineRead {
       cardId,
       note:
         noteFrom === undefined
-          ? noteOf(norm(cutTimes(rest)), [from?.form, placeNamed?.form, card?.form])
-          : noteOfPart(norm(cutTimes(takeNone(noteFrom, names).rest)), from?.form, [
-              placeNamed?.form,
-              card?.form,
-            ]),
+          ? noteOf(noteText(rest), [from?.form, placeNamed?.form, card?.form])
+          : noteOfPart(noteText(takeNone(noteFrom, names).rest), from?.form, [placeNamed?.form, card?.form]),
       oneOff: has(t, RE.oneOff),
     },
   };
@@ -979,6 +981,9 @@ function nameAfter(text: string, lead: RegExp): string | null {
   return nm.charAt(0).toUpperCase() + nm.slice(1);
 }
 
+/** Between words of a note that stay together, whatever each is alone. */
+const JOINED = "_";
+
 /** What is left once names, verbs and little words are out: "Lunch", "Logo job". */
 function noteOf(t: string, forms: (string | undefined)[]): string | null {
   let s = t;
@@ -988,7 +993,7 @@ function noteOf(t: string, forms: (string | undefined)[]): string | null {
     .split(/\s+/)
     .filter((w) => w && !FILLER.has(w) && !/^\d+$/.test(w));
   if (!words.length) return null;
-  const note = words.join(" ").slice(0, 80);
+  const note = words.join(" ").replaceAll(JOINED, " ").slice(0, 80);
   return note.charAt(0).toUpperCase() + note.slice(1);
 }
 
